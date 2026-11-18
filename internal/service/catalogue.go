@@ -1,0 +1,351 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+
+	"github.com/codemodify/appkatalog/akapi"
+	"github.com/codemodify/appkatalog/internal/format"
+	"github.com/codemodify/appkatalog/internal/registry"
+	"github.com/codemodify/appkatalog/internal/sign"
+)
+
+// listed is an app as one registry lists it.
+type listed struct {
+	registry *loadedRegistry
+	parsed   format.Parsed
+}
+
+// listings are the enabled registries listing id, in the registries'
+// order; under the lock.
+func (thisRef *Service) listings(id string) []listed {
+	var found []listed
+	for _, state := range thisRef.registries.Registries {
+		loaded, ok := thisRef.loaded[state.ID]
+		if !ok || !state.Enabled {
+			continue
+		}
+		if parsed, ok := loaded.manifests[id]; ok {
+			found = append(found, listed{registry: loaded, parsed: parsed})
+		}
+	}
+	return found
+}
+
+// source is the registry an app's installs and updates come from: its
+// source when set and listing it, else the first enabled registry listing
+// it; under the lock.
+func (thisRef *Service) source(id string) (listed, bool) {
+	all := thisRef.listings(id)
+	if app, ok := thisRef.installed.Apps[id]; ok && app.Source != "" {
+		for _, each := range all {
+			if each.registry.state.ID == app.Source {
+				return each, true
+			}
+		}
+		return listed{}, false // its source is off or gone: no updates
+	}
+	if len(all) == 0 {
+		return listed{}, false
+	}
+	return all[0], true
+}
+
+// allowed are the channels a subscription to channel takes versions from:
+// it and every more stable one (the app's list is most stable first).
+func allowed(app format.AppRecord, channel string) []string {
+	if channel == "" {
+		return app.Channels[:1]
+	}
+	i := slices.Index(app.Channels, channel)
+	if i < 0 {
+		return app.Channels[:1]
+	}
+	return app.Channels[:i+1]
+}
+
+// yanked is whether a registry yanked a version.
+func yanked(body format.IndexBody, app, version string) bool {
+	for _, yank := range body.Yanked {
+		if yank.App == app && yank.Version == version {
+			return true
+		}
+	}
+	return false
+}
+
+// revokedVersion is the reason a registry revoked a version, "" when not.
+func revokedVersion(body format.IndexBody, app, version, lang string) string {
+	for _, revoked := range body.Revoked.Versions {
+		if revoked.App == app && revoked.Version == version {
+			if reason := revoked.Reason.In(lang); reason != "" {
+				return reason
+			}
+			return "revoked"
+		}
+	}
+	return ""
+}
+
+// runsHere is whether a release has a build for this platform that this
+// OS is new enough for, and why not.
+func (thisRef *Service) runsHere(release format.Release) (format.Platform, error) {
+	build, ok := release.Platforms[thisRef.platform()]
+	if !ok {
+		var platforms []string
+		for platform := range release.Platforms {
+			platforms = append(platforms, platform)
+		}
+		sort.Strings(platforms)
+		return build, fmt.Errorf("%s %s has no build for %s (only %s)", release.App, release.Version, thisRef.platform(), strings.Join(platforms, ", "))
+	}
+	if running := thisRef.options.OSVersion(); !newEnough(running, build.MinOS) {
+		return build, fmt.Errorf("%s %s needs %s %s, this is %s", release.App, release.Version, thisRef.options.GOOS, build.MinOS, running)
+	}
+	return build, nil
+}
+
+// latest is the newest version of a listing for a subscription: the
+// highest seq in an allowed channel, not yanked, not revoked, running
+// here; -1 when none.
+func (thisRef *Service) latest(each listed, channel string) int {
+	channels := allowed(each.parsed.App, channel)
+	body := each.registry.verified.Body
+	for i := len(each.parsed.Releases) - 1; i >= 0; i-- {
+		release := each.parsed.Releases[i]
+		if !slices.ContainsFunc(release.Channels, func(c string) bool { return slices.Contains(channels, c) }) {
+			continue
+		}
+		if yanked(body, release.App, release.Version) || revokedVersion(body, release.App, release.Version, "") != "" {
+			continue
+		}
+		if _, err := thisRef.runsHere(release); err != nil {
+			continue
+		}
+		return i
+	}
+	return -1
+}
+
+// approvalKeys are the approval keys trusted for a registry: its keyring's
+// and the user's own.
+func (thisRef *Service) approvalKeys(loaded *loadedRegistry) []sign.Public {
+	keys := registry.ApprovalKeys(loaded.verified.Keyring)
+	for _, text := range thisRef.settings.ApprovalKeys {
+		if key, err := sign.ParseIDPublic(text); err == nil {
+			keys = append(keys, key)
+		}
+	}
+	return keys
+}
+
+// row is an app's row; under the lock.
+func (thisRef *Service) row(id string) (akapi.Row, bool) {
+	lang := thisRef.settings.Language
+	row := akapi.Row{ID: id}
+	all := thisRef.listings(id)
+	app, installed := thisRef.installed.Apps[id]
+	if len(all) == 0 && !installed {
+		return row, false
+	}
+	for _, each := range all {
+		row.Registries = append(row.Registries, each.registry.state.ID)
+	}
+	var record format.AppRecord
+	if len(all) > 0 {
+		record = all[0].parsed.App
+	} else if app.App != nil {
+		record, _ = format.ParseAppRecord(format.Raw(app.App))
+	}
+	row.Title, row.Summary, row.Publisher, row.Tags = record.Title.In(lang), record.Summary.In(lang), record.Publisher.ID, record.Tags
+	if row.Publisher == "" {
+		row.Publisher, _, _ = format.SplitAppID(id)
+	}
+	channel := ""
+	if installed {
+		channel = app.Channel
+		row.Policy, row.Hold, row.Active, row.Source = app.Policy, app.Hold, app.Active, app.Source
+		row.Installed = installedVersions(app)
+	}
+	if channel == "" {
+		channel = thisRef.settings.Channel
+	}
+	if source, ok := thisRef.source(id); ok {
+		row.Channel = allowed(source.parsed.App, channel)[len(allowed(source.parsed.App, channel))-1]
+		if source.registry.expired(thisRef.now()) {
+			row.Marks = append(row.Marks, "registry-expired")
+		}
+		if i := thisRef.latest(source, channel); i >= 0 {
+			release := source.parsed.Releases[i]
+			row.Latest = release.Version
+			if build, ok := release.Platforms[thisRef.platform()]; ok {
+				row.Size = build.File.Size
+			}
+			row.Approved = registry.Approved(source.parsed.Manifest.Versions[i], release, source.registry.verified.Body.Registry.ID, thisRef.approvalKeys(source.registry))
+			if installed && row.Policy != akapi.PolicyHold {
+				if active, ok := app.Versions[app.Active]; ok && release.Seq > active.Seq {
+					row.Update = true
+				}
+			}
+		}
+		if installed {
+			body := source.registry.verified.Body
+			for version := range app.Versions {
+				if revokedVersion(body, id, version, lang) != "" && !slices.Contains(row.Marks, "revoked") {
+					row.Marks = append(row.Marks, "revoked")
+				}
+				if yanked(body, id, version) && !slices.Contains(row.Marks, "yanked") {
+					row.Marks = append(row.Marks, "yanked")
+				}
+			}
+		}
+	} else if installed {
+		row.Marks = append(row.Marks, "source-unavailable")
+	}
+	if thisRef.keyState(row.Publisher) == "changed" {
+		row.Marks = append(row.Marks, "key-changed")
+	}
+	row.Job = thisRef.jobs.current(id)
+	return row, true
+}
+
+func installedVersions(app *installedApp) []string {
+	var versions []string
+	for version := range app.Versions {
+		versions = append(versions, version)
+	}
+	sort.Slice(versions, func(i, j int) bool { return app.Versions[versions[i]].Seq < app.Versions[versions[j]].Seq })
+	return versions
+}
+
+// knownIDs are every app a registry lists or that is installed; under the
+// lock.
+func (thisRef *Service) knownIDs() []string {
+	seen := map[string]bool{}
+	for _, state := range thisRef.registries.Registries {
+		if loaded, ok := thisRef.loaded[state.ID]; ok && state.Enabled {
+			for id := range loaded.manifests {
+				seen[id] = true
+			}
+		}
+	}
+	for id := range thisRef.installed.Apps {
+		seen[id] = true
+	}
+	ids := make([]string, 0, len(seen))
+	for id := range seen {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids
+}
+
+// Catalogue is the merged list (spec 6.3).
+func (thisRef *Service) Catalogue(_ context.Context, filter akapi.Filter) ([]akapi.Row, error) {
+	thisRef.lock.Lock()
+	defer thisRef.lock.Unlock()
+	words := strings.Fields(strings.ToLower(filter.Words))
+	rows := []akapi.Row{}
+	for _, id := range thisRef.knownIDs() {
+		row, ok := thisRef.row(id)
+		if !ok {
+			continue
+		}
+		if filter.Installed && len(row.Installed) == 0 || filter.Updates && !row.Update ||
+			filter.Registry != "" && !slices.Contains(row.Registries, filter.Registry) {
+			continue
+		}
+		text := strings.ToLower(row.ID + " " + row.Title + " " + row.Summary + " " + strings.Join(row.Tags, " "))
+		if !slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(text, word) }) {
+			rows = append(rows, row)
+		}
+	}
+	return rows, nil
+}
+
+// Find is the full IDs a name names.
+func (thisRef *Service) Find(_ context.Context, name string) ([]string, error) {
+	thisRef.lock.Lock()
+	defer thisRef.lock.Unlock()
+	found := []string{}
+	for _, id := range thisRef.knownIDs() {
+		if id == name {
+			return []string{id}, nil
+		}
+		if _, base, err := format.SplitAppID(id); err == nil && base == name {
+			found = append(found, id)
+		}
+	}
+	return found, nil
+}
+
+// App is an app's details.
+func (thisRef *Service) App(_ context.Context, id string) (akapi.Details, error) {
+	thisRef.lock.Lock()
+	defer thisRef.lock.Unlock()
+	row, ok := thisRef.row(id)
+	if !ok {
+		return akapi.Details{}, fmt.Errorf("no app %s in the registries or installed", id)
+	}
+	lang := thisRef.settings.Language
+	details := akapi.Details{Row: row, Versions: []akapi.VersionInfo{}, Key: thisRef.keyState(row.Publisher)}
+	app := thisRef.installed.Apps[id]
+	seen := map[string]bool{}
+	if source, ok := thisRef.source(id); ok {
+		record := source.parsed.App
+		details.Description, details.Links, details.Channels = record.Description.In(lang), record.Links, record.Channels
+		if record.License != nil {
+			details.License = strings.TrimSpace(record.License.SPDX + " " + record.License.URL)
+		}
+		body := source.registry.verified.Body
+		for i, release := range source.parsed.Releases {
+			info := akapi.VersionInfo{Version: release.Version, Seq: release.Seq, Channels: release.Channels, Published: release.Published,
+				State: "available", Yanked: yanked(body, id, release.Version), Revoked: revokedVersion(body, id, release.Version, lang),
+				Notes: release.Notes.In(lang)}
+			info.Approved = registry.Approved(source.parsed.Manifest.Versions[i], release, body.Registry.ID, thisRef.approvalKeys(source.registry))
+			if build, err := thisRef.runsHere(release); err == nil {
+				info.Runs, info.Size = true, build.File.Size
+			}
+			thisRef.versionState(app, &info)
+			details.Versions = append(details.Versions, info)
+			seen[release.Version] = true
+			if i == len(source.parsed.Releases)-1 {
+				for _, folders := range [][]string{release.Data["*"], release.Data[thisRef.options.GOOS]} {
+					details.Data = append(details.Data, folders...)
+				}
+			}
+		}
+	}
+	if app != nil {
+		for _, version := range installedVersions(app) {
+			if seen[version] {
+				continue
+			}
+			info := akapi.VersionInfo{Version: version, Seq: app.Versions[version].Seq, Runs: true}
+			thisRef.versionState(app, &info)
+			details.Versions = append(details.Versions, info)
+		}
+		sort.Slice(details.Versions, func(i, j int) bool { return details.Versions[i].Seq < details.Versions[j].Seq })
+	}
+	for _, pin := range thisRef.pins.Pins {
+		if pin.App == id {
+			details.Pins = append(details.Pins, thisRef.pinRow(pin))
+		}
+	}
+	return details, nil
+}
+
+func (thisRef *Service) versionState(app *installedApp, info *akapi.VersionInfo) {
+	if app == nil {
+		return
+	}
+	if _, ok := app.Versions[info.Version]; ok {
+		info.State = "installed"
+		if app.Active == info.Version {
+			info.State = "active"
+		}
+	}
+}

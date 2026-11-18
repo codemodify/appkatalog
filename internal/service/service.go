@@ -1,0 +1,369 @@
+// Package service is appkatalogd's core (spec 4, 5): it owns the state in
+// ~/.appkatalog (the registries and their verified copies, what is
+// installed, the pinned publisher keys, the folder pins, the settings),
+// refreshes registries, and runs the jobs (install, update, remove) through
+// the pipeline: resolve, download, verify, unpack, move, link, switch and
+// record, any failure leaving the previous state intact.
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/codemodify/appkatalog/akapi"
+	"github.com/codemodify/appkatalog/internal/desktop"
+	"github.com/codemodify/appkatalog/internal/launch"
+	httpclient "goframework.io/networking-http-client"
+	sysinfo "goframework.io/system-info-all"
+)
+
+// Options configure a Service; the zero value of each is the real one.
+type Options struct {
+	// Layout is where appkatalog's folder is: ~/.appkatalog by default.
+	Layout launch.Layout
+	// Home is the user's home folder, where apps' data folders are; the
+	// user's by default.
+	Home string
+	// HTTP fetches registries and proof files (bodies read within limits);
+	// Downloads fetches archives. Tests give their own.
+	HTTP, Downloads *http.Client
+	// Now is the clock.
+	Now func() time.Time
+	// OSVersion is the running OS's version as min_os compares it
+	// (Linux: the kernel's).
+	OSVersion func() string
+	// GOOS and GOARCH are the platform installed for.
+	GOOS, GOARCH string
+	// Desktop makes menu entries; nil: the platform's (Linux and the BSDs
+	// only in this milestone).
+	Desktop desktop.Integration
+	// Shim is appkatalog-shim's program, copied into bin when missing
+	// there: by default the one beside the daemon's own program.
+	Shim string
+	// Jobs is told the jobs each time they change; Log is told what to log.
+	Jobs func(akapi.JobsState)
+	Log  func(level, text string)
+}
+
+// Service is appkatalogd's state and its work.
+type Service struct {
+	options Options
+	layout  launch.Layout
+
+	lock       sync.Mutex
+	installed  installedState
+	registries registriesState
+	trust      trustState
+	pins       pinsState
+	settings   akapi.Settings
+	// loaded are the registries' verified copies, by ID.
+	loaded map[string]*loadedRegistry
+
+	jobs *jobs
+	// refreshing serialises refreshes of one registry.
+	refreshing sync.Map
+}
+
+// New loads the state (moving aside a state file that does not read) and
+// cleans what a crash left: staging folders, half-made version folders.
+func New(options Options) (*Service, error) {
+	if options.Layout.Root == "" {
+		layout, err := launch.UserLayout()
+		if err != nil {
+			return nil, err
+		}
+		options.Layout = layout
+	}
+	if options.Now == nil {
+		options.Now = time.Now
+	}
+	if options.Home == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil, err
+		}
+		options.Home = home
+	}
+	if options.GOOS == "" {
+		options.GOOS, options.GOARCH = runtime.GOOS, runtime.GOARCH
+	}
+	if options.OSVersion == nil {
+		options.OSVersion = runningOSVersion
+	}
+	if options.HTTP == nil {
+		options.HTTP = httpclient.Client(httpclient.AttemptTimeout(20*time.Second), httpclient.Timeout(2*time.Minute))
+	}
+	if options.Downloads == nil {
+		options.Downloads = httpclient.Client(httpclient.AttemptTimeout(30*time.Second), httpclient.IdleTimeout(time.Minute))
+	}
+	if options.Desktop == nil {
+		options.Desktop = desktop.ForPlatform(options.GOOS)
+	}
+	if options.Log == nil {
+		options.Log = func(string, string) {}
+	}
+	if options.Shim == "" {
+		if exe, err := os.Executable(); err == nil {
+			options.Shim = filepath.Join(filepath.Dir(exe), "appkatalog-shim"+exeSuffix(options.GOOS))
+		}
+	}
+	service := &Service{options: options, layout: options.Layout, loaded: map[string]*loadedRegistry{}}
+	service.installed.Apps = map[string]*installedApp{}
+	service.trust.Publishers = map[string]*pinnedPublisher{}
+	for _, folder := range []string{service.layout.Root, service.layout.Bin(), service.layout.Apps(), service.layout.State(),
+		filepath.Join(service.layout.State(), "shims"), service.layout.Cache(), service.layout.Staging()} {
+		if err := os.MkdirAll(folder, 0o700); err != nil {
+			return nil, err
+		}
+	}
+	for _, file := range []struct {
+		name  string
+		value any
+	}{
+		{"installed.json", &service.installed},
+		{"registries.json", &service.registries},
+		{"trust.json", &service.trust},
+		{"pins.json", &service.pins},
+		{"settings.json", &service.settings},
+	} {
+		problem, err := readState(filepath.Join(service.layout.State(), file.name), file.value)
+		if err != nil {
+			return nil, err
+		}
+		if problem != nil {
+			options.Log("warning", problem.Error())
+		}
+	}
+	if service.installed.Apps == nil {
+		service.installed.Apps = map[string]*installedApp{}
+	}
+	if service.trust.Publishers == nil {
+		service.trust.Publishers = map[string]*pinnedPublisher{}
+	}
+	service.settings = withDefaults(service.settings)
+	service.jobs = newJobs(service)
+	service.cleanAtStart()
+	for _, registry := range service.registries.Registries {
+		if loaded, err := service.loadCached(registry); err == nil {
+			service.loaded[registry.ID] = loaded
+		}
+	}
+	if err := service.ensureShim(); err != nil {
+		options.Log("warning", err.Error())
+	}
+	return service, nil
+}
+
+// Layout is the service's folder.
+func (thisRef *Service) Layout() launch.Layout { return thisRef.layout }
+
+// Close cancels the jobs and waits for them.
+func (thisRef *Service) Close() { thisRef.jobs.close() }
+
+// RefreshLoop refreshes every enabled registry now and then every
+// CheckHours, and applies the auto-update policy, until ctx ends.
+func (thisRef *Service) RefreshLoop(ctx context.Context) {
+	for {
+		thisRef.refreshAll(ctx)
+		thisRef.autoUpdate(ctx)
+		thisRef.lock.Lock()
+		every := time.Duration(thisRef.settings.CheckHours) * time.Hour
+		thisRef.lock.Unlock()
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(every):
+		}
+	}
+}
+
+func withDefaults(settings akapi.Settings) akapi.Settings {
+	if settings.Language == "" {
+		settings.Language = "en"
+	}
+	if settings.CheckHours <= 0 {
+		settings.CheckHours = 6
+	}
+	if settings.Policy == "" {
+		settings.Policy = akapi.PolicyNotify
+	}
+	if settings.Install == "" {
+		settings.Install = "signed"
+	}
+	if settings.Yanked == "" {
+		settings.Yanked = "allow-explicit"
+	}
+	if settings.KeyChange == "" {
+		settings.KeyChange = "ask"
+	}
+	if settings.Downloads <= 0 {
+		settings.Downloads = 3
+	}
+	if settings.CacheMiB <= 0 {
+		settings.CacheMiB = 2048
+	}
+	if settings.MaxUnpackedMiB <= 0 {
+		settings.MaxUnpackedMiB = 16 << 10
+	}
+	return settings
+}
+
+// save writes the state file name holds; under the lock.
+func (thisRef *Service) save(name string) error {
+	var value any
+	switch name {
+	case "installed.json":
+		value = thisRef.installed
+	case "registries.json":
+		value = thisRef.registries
+	case "trust.json":
+		value = thisRef.trust
+	case "pins.json":
+		value = thisRef.pins
+	case "settings.json":
+		value = thisRef.settings
+	default:
+		return fmt.Errorf("no state file %s", name)
+	}
+	return writeState(filepath.Join(thisRef.layout.State(), name), value)
+}
+
+// cleanAtStart removes what a crash left (spec 5.1): every staging folder
+// and every version folder without a record.
+func (thisRef *Service) cleanAtStart() {
+	if entries, err := os.ReadDir(thisRef.layout.Staging()); err == nil {
+		for _, entry := range entries {
+			os.RemoveAll(filepath.Join(thisRef.layout.Staging(), entry.Name()))
+		}
+	}
+	for id, app := range thisRef.installed.Apps {
+		entries, err := os.ReadDir(thisRef.layout.App(id))
+		if err != nil {
+			continue
+		}
+		for _, entry := range entries {
+			if entry.Name() == ".appkatalog" || !entry.IsDir() {
+				continue
+			}
+			if _, recorded := app.Versions[entry.Name()]; !recorded {
+				thisRef.options.Log("warning", fmt.Sprintf("%s: removing %s, a version folder without a record (an install that did not end)", id, entry.Name()))
+				os.RemoveAll(filepath.Join(thisRef.layout.App(id), entry.Name()))
+			}
+		}
+	}
+}
+
+// ensureShim copies appkatalog-shim into bin when it is missing there.
+func (thisRef *Service) ensureShim() error {
+	target := thisRef.shimProgram()
+	if _, err := os.Stat(target); err == nil {
+		return nil
+	}
+	if thisRef.options.Shim == "" {
+		return errors.New("appkatalog-shim is not in " + thisRef.layout.Bin() + " and its program is not known")
+	}
+	data, err := os.ReadFile(thisRef.options.Shim)
+	if err != nil {
+		return fmt.Errorf("appkatalog-shim is not in %s and %s does not read: %w", thisRef.layout.Bin(), thisRef.options.Shim, err)
+	}
+	return writeFile(target, data, 0o755)
+}
+
+func (thisRef *Service) shimProgram() string {
+	return filepath.Join(thisRef.layout.Bin(), "appkatalog-shim"+exeSuffix(thisRef.options.GOOS))
+}
+
+func exeSuffix(goos string) string {
+	if goos == "windows" {
+		return ".exe"
+	}
+	return ""
+}
+
+func (thisRef *Service) now() time.Time { return thisRef.options.Now().UTC() }
+
+func (thisRef *Service) stamp() string { return thisRef.now().Format(time.RFC3339) }
+
+func (thisRef *Service) platform() string { return thisRef.options.GOOS + "/" + thisRef.options.GOARCH }
+
+// runningOSVersion is the running OS's version as min_os compares it.
+func runningOSVersion() string {
+	os, err := sysinfo.OS()
+	if err != nil {
+		return ""
+	}
+	switch runtime.GOOS {
+	case "linux", "windows":
+		if os.KernelVersion != "" {
+			return os.KernelVersion
+		}
+	}
+	return os.Version
+}
+
+// newEnough is whether the running OS version is at least minimum,
+// compared part by part as numbers; an unknown running version passes.
+func newEnough(running, minimum string) bool {
+	if minimum == "" || running == "" {
+		return true
+	}
+	have, want := numbers(running), numbers(minimum)
+	for i := range max(len(have), len(want)) {
+		var a, b int
+		if i < len(have) {
+			a = have[i]
+		}
+		if i < len(want) {
+			b = want[i]
+		}
+		if a != b {
+			return a > b
+		}
+	}
+	return true
+}
+
+// numbers are the leading numeric parts of a version: "6.12.48+deb13" is
+// 6, 12, 48.
+func numbers(version string) []int {
+	var parts []int
+	for _, part := range strings.Split(version, ".") {
+		n, digits := 0, 0
+		for _, r := range part {
+			if r < '0' || r > '9' {
+				break
+			}
+			n, digits = n*10+int(r-'0'), digits+1
+		}
+		if digits == 0 {
+			break
+		}
+		parts = append(parts, n)
+		if digits < len(part) {
+			break
+		}
+	}
+	return parts
+}
+
+// errRefused marks an error as a refusal by policy or trust.
+type refusal struct{ err error }
+
+func (thisRef refusal) Error() string { return thisRef.err.Error() }
+func (thisRef refusal) Unwrap() error { return thisRef.err }
+
+func refused(format string, args ...any) error { return refusal{fmt.Errorf(format, args...)} }
+
+// isRefusal is whether err is a refusal.
+func isRefusal(err error) bool {
+	var r refusal
+	return errors.As(err, &r)
+}

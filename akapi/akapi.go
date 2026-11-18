@@ -1,0 +1,423 @@
+// Package akapi is the contract between appkatalogd, which owns every
+// piece of appkatalog's state (the registries, what is installed, the
+// trusted keys, the jobs), and its clients: the CLI now, the GUI, TUI and
+// WUI later (spec 4.2). Clients only draw what the daemon describes and
+// ask it to act.
+//
+// The stubs are generated:
+//
+//	go generate ./akapi
+package akapi
+
+import (
+	"context"
+
+	"goframework.io/app-spec/protocol"
+)
+
+//go:generate go run goframework.io/app-plugin/stub Katalog
+
+// Version is the API's version.
+const Version = "0.1.0"
+
+// SocketName is the daemon's Unix socket (a named pipe on Windows) in
+// the user's runtime folder (vfs-source-disk's UserPlaces("appkatalog")).
+const SocketName = "appkatalogd.sock"
+
+// Katalog is offered by appkatalogd to its clients.
+type Katalog interface {
+	// Catalogue is the merged list of every enabled registry's apps and
+	// every installed app (spec 6.3).
+	Catalogue(ctx context.Context, filter Filter) ([]Row, error)
+	// Find is the full IDs of the known apps a bare name names: a full ID
+	// is itself when known; "commander" every known */commander.
+	Find(ctx context.Context, name string) ([]string, error)
+	// App is an app's details.
+	App(ctx context.Context, id string) (Details, error)
+	// Install starts an install job.
+	Install(ctx context.Context, request InstallRequest) (Job, error)
+	// Update starts an update job for each app asked (all with All) that
+	// has an update and is not held.
+	Update(ctx context.Context, request UpdateRequest) ([]Job, error)
+	// Remove starts a job removing a version, or the whole app.
+	Remove(ctx context.Context, request RemoveRequest) (Job, error)
+	// SetActive switches the app's active version, at once.
+	SetActive(ctx context.Context, request SetActiveRequest) (SetActiveResult, error)
+	// SetPolicy sets how the app's updates are handled.
+	SetPolicy(ctx context.Context, request PolicyRequest) (Row, error)
+	// SetChannel subscribes the app to a channel.
+	SetChannel(ctx context.Context, request ChannelRequest) (Row, error)
+	// SetSource sets the registry the app's updates follow.
+	SetSource(ctx context.Context, request SourceRequest) (Row, error)
+	// Registries are the user's registries, in order.
+	Registries(ctx context.Context) ([]Registry, error)
+	// AddRegistry adds a registry, reading its index first.
+	AddRegistry(ctx context.Context, request AddRegistryRequest) (Registry, error)
+	// RemoveRegistry removes a registry (installed apps stay).
+	RemoveRegistry(ctx context.Context, id string) ([]Registry, error)
+	// EnableRegistry turns a registry on or off.
+	EnableRegistry(ctx context.Context, request EnableRequest) ([]Registry, error)
+	// MoveRegistry moves a registry to a position in the order.
+	MoveRegistry(ctx context.Context, request MoveRequest) ([]Registry, error)
+	// Refresh reads a registry again ("" every one) and waits for it.
+	Refresh(ctx context.Context, id string) ([]Registry, error)
+	// Settings are the user's settings.
+	Settings(ctx context.Context) (Settings, error)
+	// SetSettings changes the user's settings.
+	SetSettings(ctx context.Context, settings Settings) (Settings, error)
+	// Jobs are the jobs running, queued and recently ended.
+	Jobs(ctx context.Context) ([]Job, error)
+	// Cancel cancels a job.
+	Cancel(ctx context.Context, id string) (Job, error)
+	// Trust is the pinned publisher keys.
+	Trust(ctx context.Context) ([]Publisher, error)
+	// AcceptKey accepts a publisher's key: one a key change showed (by
+	// its ID), or one given whole ("<id>:ed25519:<key>"), pinned at once.
+	AcceptKey(ctx context.Context, request AcceptRequest) (Publisher, error)
+	// ForgetPublisher forgets a publisher's pinned keys.
+	ForgetPublisher(ctx context.Context, publisher string) ([]Publisher, error)
+	// Pins are the folder pins appkatalog wrote.
+	Pins(ctx context.Context) ([]Pin, error)
+	// Pin pins an app's version in a folder (its .appkatalog-pins).
+	Pin(ctx context.Context, request PinRequest) (Pin, error)
+	// Unpin takes an app's pin out of a folder.
+	Unpin(ctx context.Context, request UnpinRequest) ([]Pin, error)
+	// Storage is the sizes of the apps and the cache.
+	Storage(ctx context.Context) (Storage, error)
+	// ClearCache empties the download and picture cache.
+	ClearCache(ctx context.Context) (Storage, error)
+	// Doctor checks the daemon's side of things.
+	Doctor(ctx context.Context) (Doctor, error)
+}
+
+// JobsEvent is the jobs' state (app-spec's states): every client is given
+// the newest list at each connection, then each newer one.
+const JobsEvent = "katalog.jobs"
+
+// JobsState is JobsEvent's state.
+type JobsState struct {
+	Jobs []Job `json:"jobs"`
+}
+
+// KatalogStates are the states the daemon keeps.
+var KatalogStates = protocol.States{JobsEvent: JobsState{}}
+
+// Filter narrows the catalogue.
+type Filter struct {
+	// Words are matched in IDs, titles, summaries and tags.
+	Words string `json:"words,omitempty"`
+	// Installed keeps installed apps only.
+	Installed bool `json:"installed,omitempty"`
+	// Updates keeps apps with an update only.
+	Updates bool `json:"updates,omitempty"`
+	// Registry keeps one registry's apps.
+	Registry string `json:"registry,omitempty"`
+}
+
+// Row is an app in the catalogue.
+type Row struct {
+	ID        string   `json:"id"`
+	Title     string   `json:"title"`
+	Summary   string   `json:"summary"`
+	Publisher string   `json:"publisher"`
+	Tags      []string `json:"tags,omitempty"`
+	// Registries are the registries listing it.
+	Registries []string `json:"registries,omitempty"`
+	// Latest is the newest version on the subscribed channel, for this
+	// platform; "" when none runs here.
+	Latest string `json:"latest,omitempty"`
+	// Installed are the installed versions, oldest first.
+	Installed []string `json:"installed,omitempty"`
+	Active    string   `json:"active,omitempty"`
+	Update    bool     `json:"update,omitempty"`
+	Approved  bool     `json:"approved,omitempty"`
+	Channel   string   `json:"channel,omitempty"`
+	Policy    string   `json:"policy,omitempty"`
+	Hold      string   `json:"hold,omitempty"`
+	Source    string   `json:"source,omitempty"`
+	// Size is the latest version's download size for this platform.
+	Size int64 `json:"size,omitempty"`
+	// Marks: "revoked", "yanked", "key-changed", "source-unavailable",
+	// "registry-expired".
+	Marks []string `json:"marks,omitempty"`
+	// Job is the app's current job's ID.
+	Job string `json:"job,omitempty"`
+}
+
+// Details is an app's details.
+type Details struct {
+	Row
+	Description string            `json:"description,omitempty"`
+	License     string            `json:"license,omitempty"`
+	Links       map[string]string `json:"links,omitempty"`
+	Channels    []string          `json:"channels,omitempty"`
+	Versions    []VersionInfo     `json:"versions"`
+	// Key is the publisher key's state: "pinned", "first-install",
+	// "changed" (updates stop until accepted).
+	Key  string   `json:"key,omitempty"`
+	Data []string `json:"data,omitempty"`
+	Pins []Pin    `json:"pins,omitempty"`
+}
+
+// VersionInfo is a version of an app.
+type VersionInfo struct {
+	Version   string   `json:"version"`
+	Seq       int64    `json:"seq"`
+	Channels  []string `json:"channels,omitempty"`
+	Published string   `json:"published,omitempty"`
+	// State: "active", "installed", "available".
+	State    string `json:"state"`
+	Yanked   bool   `json:"yanked,omitempty"`
+	Revoked  string `json:"revoked,omitempty"`
+	Approved bool   `json:"approved,omitempty"`
+	Size     int64  `json:"size,omitempty"`
+	// Runs is whether it has a build for this platform and this OS is new
+	// enough.
+	Runs  bool   `json:"runs"`
+	Notes string `json:"notes,omitempty"`
+}
+
+// InstallRequest asks for an install.
+type InstallRequest struct {
+	ID string `json:"id"`
+	// Version is a version, or "" for Channel's (or the subscribed
+	// channel's) latest.
+	Version string `json:"version,omitempty"`
+	Channel string `json:"channel,omitempty"`
+	// Use makes it active even when it is not the newest installed.
+	Use bool `json:"use,omitempty"`
+	// AllowYanked installs a yanked version asked for explicitly (CLI
+	// only, spec 3.6).
+	AllowYanked bool `json:"allow_yanked,omitempty"`
+	// Defaults makes the app the default for its file types and URL
+	// schemes; Autostart starts it at login: the user said yes.
+	Defaults  bool `json:"defaults,omitempty"`
+	Autostart bool `json:"autostart,omitempty"`
+	// TakeCommands lets the app take command names another app owns.
+	TakeCommands bool `json:"take_commands,omitempty"`
+}
+
+// UpdateRequest asks for updates.
+type UpdateRequest struct {
+	IDs []string `json:"ids,omitempty"`
+	All bool     `json:"all,omitempty"`
+}
+
+// RemoveRequest asks to remove a version or an app.
+type RemoveRequest struct {
+	ID string `json:"id"`
+	// Version is "" for the whole app.
+	Version string `json:"version,omitempty"`
+	// Data also removes the app's data folders.
+	Data bool `json:"data,omitempty"`
+}
+
+// SetActiveRequest switches the active version.
+type SetActiveRequest struct {
+	ID      string `json:"id"`
+	Version string `json:"version"`
+}
+
+// SetActiveResult says what the switch did.
+type SetActiveResult struct {
+	Row Row `json:"row"`
+	// Held is set when an older version was made active: updates are
+	// held at it until the policy changes.
+	Held bool `json:"held,omitempty"`
+}
+
+// The update policies.
+const (
+	PolicyNotify = "notify"
+	PolicyAuto   = "auto"
+	PolicyHold   = "hold"
+)
+
+// PolicyRequest sets an app's update policy.
+type PolicyRequest struct {
+	ID     string `json:"id"`
+	Policy string `json:"policy"`
+	// Hold is the version held at (Policy hold); "" the active one.
+	Hold string `json:"hold,omitempty"`
+}
+
+// ChannelRequest subscribes an app to a channel.
+type ChannelRequest struct {
+	ID      string `json:"id"`
+	Channel string `json:"channel"`
+}
+
+// SourceRequest sets the registry an app's updates follow.
+type SourceRequest struct {
+	ID       string `json:"id"`
+	Registry string `json:"registry"`
+}
+
+// Registry is a registry as the daemon knows it.
+type Registry struct {
+	ID      string `json:"id"`
+	Name    string `json:"name,omitempty"`
+	URL     string `json:"url"`
+	Enabled bool   `json:"enabled"`
+	// Root is the pinned root key, "<id>:ed25519:<key>".
+	Root string `json:"root,omitempty"`
+	// FirstUse says the root was pinned at first use, not given.
+	FirstUse  bool   `json:"first_use,omitempty"`
+	Serial    int64  `json:"serial,omitempty"`
+	Refreshed string `json:"refreshed,omitempty"`
+	Expires   string `json:"expires,omitempty"`
+	// Problem is why the last refresh failed ("" when it did not).
+	Problem string `json:"problem,omitempty"`
+	Apps    int    `json:"apps"`
+}
+
+// AddRegistryRequest adds a registry.
+type AddRegistryRequest struct {
+	URL string `json:"url"`
+	// Key is its root key, "<id>:ed25519:<key>"; "" pins the one it shows
+	// (trust on first use, with a warning).
+	Key string `json:"key,omitempty"`
+}
+
+// EnableRequest turns a registry on or off.
+type EnableRequest struct {
+	ID      string `json:"id"`
+	Enabled bool   `json:"enabled"`
+}
+
+// MoveRequest moves a registry.
+type MoveRequest struct {
+	ID       string `json:"id"`
+	Position int    `json:"position"`
+}
+
+// Settings are the user's settings (spec 4.5).
+type Settings struct {
+	Language string `json:"language,omitempty"`
+	// CheckHours is how often registries are refreshed.
+	CheckHours int `json:"check_hours,omitempty"`
+	// Policy is a new install's update policy; Channel its channel ("" its
+	// app's most stable).
+	Policy  string `json:"policy,omitempty"`
+	Channel string `json:"channel,omitempty"`
+	// Install is "signed" (a valid publisher signature is enough) or
+	// "approved" (also a registry's approval).
+	Install string `json:"install,omitempty"`
+	// Yanked is "allow-explicit" or "refuse".
+	Yanked string `json:"yanked,omitempty"`
+	// KeyChange is "ask" or "refuse".
+	KeyChange   string `json:"key_change,omitempty"`
+	HTTPMirrors bool   `json:"http_mirrors,omitempty"`
+	Downloads   int    `json:"downloads,omitempty"`
+	// CacheMiB is the cache's cap.
+	CacheMiB int64 `json:"cache_mib,omitempty"`
+	// MaxUnpackedMiB caps any one archive's unpacked size.
+	MaxUnpackedMiB int64 `json:"max_unpacked_mib,omitempty"`
+	// ApprovalKeys are approval keys trusted beyond each registry's own.
+	ApprovalKeys []string `json:"approval_keys,omitempty"`
+}
+
+// The job phases (spec 4.2).
+const (
+	PhaseQueued    = "queued"
+	PhaseResolve   = "resolve"
+	PhaseDownload  = "download"
+	PhaseVerify    = "verify"
+	PhaseUnpack    = "unpack"
+	PhaseLink      = "link"
+	PhaseDone      = "done"
+	PhaseFailed    = "failed"
+	PhaseCancelled = "cancelled"
+)
+
+// Job is an install, update or remove.
+type Job struct {
+	ID      string `json:"id"`
+	App     string `json:"app"`
+	Version string `json:"version,omitempty"`
+	// Kind: "install", "update", "remove".
+	Kind  string `json:"kind"`
+	Phase string `json:"phase"`
+	Done  int64  `json:"done,omitempty"`
+	Total int64  `json:"total,omitempty"`
+	Error string `json:"error,omitempty"`
+	// Refused says the error is a refusal by policy or trust.
+	Refused bool `json:"refused,omitempty"`
+	// Nothing says there was nothing to do (already installed).
+	Nothing bool `json:"nothing,omitempty"`
+	// Notes are what the job wants the user told (a key pinned at first
+	// install, a hold set).
+	Notes   []string `json:"notes,omitempty"`
+	Started string   `json:"started,omitempty"`
+	Ended   string   `json:"ended,omitempty"`
+}
+
+// Over is whether the job has ended.
+func (thisRef Job) Over() bool {
+	return thisRef.Phase == PhaseDone || thisRef.Phase == PhaseFailed || thisRef.Phase == PhaseCancelled
+}
+
+// Publisher is a publisher's pinned keys.
+type Publisher struct {
+	ID     string `json:"id"`
+	Keys   []Key  `json:"keys"`
+	Pinned string `json:"pinned,omitempty"`
+	// Changed is a key the proof location shows that no signed rotation
+	// reaches: updates stop until it is accepted.
+	Changed *Key `json:"changed,omitempty"`
+}
+
+// Key is a publisher key.
+type Key struct {
+	ID      string `json:"id"`
+	Public  string `json:"public"`
+	Retired string `json:"retired,omitempty"`
+	Revoked string `json:"revoked,omitempty"`
+}
+
+// AcceptRequest accepts a publisher key.
+type AcceptRequest struct {
+	Publisher string `json:"publisher"`
+	Key       string `json:"key"`
+}
+
+// Pin is an app's version pinned in a folder.
+type Pin struct {
+	Dir     string `json:"dir"`
+	App     string `json:"app"`
+	Version string `json:"version"`
+	// Installed is whether that version is installed.
+	Installed bool `json:"installed"`
+}
+
+// PinRequest pins a version in a folder.
+type PinRequest struct {
+	Dir     string `json:"dir"`
+	App     string `json:"app"`
+	Version string `json:"version"`
+}
+
+// UnpinRequest takes a pin out of a folder.
+type UnpinRequest struct {
+	Dir string `json:"dir"`
+	App string `json:"app"`
+}
+
+// Storage is what appkatalog keeps on disk.
+type Storage struct {
+	Apps  int64 `json:"apps"`
+	Cache int64 `json:"cache"`
+}
+
+// Doctor is the daemon's checks.
+type Doctor struct {
+	Root   string        `json:"root"`
+	Checks []DoctorCheck `json:"checks"`
+}
+
+// DoctorCheck is one check.
+type DoctorCheck struct {
+	Name string `json:"name"`
+	OK   bool   `json:"ok"`
+	Text string `json:"text"`
+}

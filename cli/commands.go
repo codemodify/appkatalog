@@ -1,0 +1,782 @@
+package main
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/codemodify/appkatalog/akapi"
+	"goframework.io/cliflags"
+)
+
+type (
+	noFlags     struct{}
+	searchFlags struct {
+		Words string `flagName:"words" flagDescription:"The words to look for"`
+	}
+	listFlags struct {
+		Installed bool   `flagName:"installed" flagDescription:"Installed apps only"`
+		Updates   bool   `flagName:"updates" flagDescription:"Apps with an update only"`
+		Registry  string `flagName:"registry" flagDescription:"One registry's apps"`
+	}
+	infoFlags struct {
+		App      string `flagName:"app" flagDescription:"The app"`
+		Versions bool   `flagName:"versions" flagDescription:"Every version"`
+	}
+	installFlags struct {
+		App          string `flagName:"app" flagDescription:"The app: <id>[@version|#channel]"`
+		Use          bool   `flagName:"use" flagDescription:"Make it active even when it is not the newest installed"`
+		Yes          bool   `flagName:"yes" flagDescription:"Ask nothing (the CLI asks nothing in this milestone; --defaults and --autostart say yes)"`
+		AllowYanked  bool   `flagName:"allow-yanked" flagDescription:"Install a yanked version asked for explicitly (<app>@<version>)"`
+		Defaults     bool   `flagName:"defaults" flagDescription:"Make it the default for its file types and URL schemes"`
+		Autostart    bool   `flagName:"autostart" flagDescription:"Start it at login, as it asks"`
+		TakeCommands bool   `flagName:"take-commands" flagDescription:"Let it take command names another app owns"`
+	}
+	updateFlags struct {
+		Apps string `flagName:"apps" flagDescription:"The apps (default: --all)"`
+		All  bool   `flagName:"all" flagDescription:"Every installed app"`
+	}
+	removeFlags struct {
+		App  string `flagName:"app" flagDescription:"The app, or <app>@<version> for one version"`
+		Data bool   `flagName:"data" flagDescription:"Also delete its data folders"`
+		Yes  bool   `flagName:"yes" flagDescription:"Ask nothing"`
+	}
+	useFlags struct {
+		App     string `flagName:"app" flagDescription:"The app"`
+		Version string `flagName:"version-to-use" flagDescription:"The version"`
+	}
+	policyFlags struct {
+		App     string `flagName:"app" flagDescription:"The app"`
+		Policy  string `flagName:"policy" flagDescription:"notify, auto or hold"`
+		Version string `flagName:"hold-version" flagDescription:"The version held at (hold; default the active one)"`
+	}
+	channelFlags struct {
+		App     string `flagName:"app" flagDescription:"The app"`
+		Channel string `flagName:"channel" flagDescription:"The channel"`
+	}
+	sourceFlags struct {
+		App      string `flagName:"app" flagDescription:"The app"`
+		Registry string `flagName:"registry" flagDescription:"The registry its updates follow"`
+	}
+	pinFlags struct {
+		App     string `flagName:"app" flagDescription:"The app"`
+		Version string `flagName:"pin-version" flagDescription:"The version"`
+		Dir     string `flagName:"dir" flagDescription:"The folder (default: the current one)"`
+	}
+	unpinFlags struct {
+		App string `flagName:"app" flagDescription:"The app"`
+		Dir string `flagName:"dir" flagDescription:"The folder (default: the current one)"`
+	}
+	runFlags struct {
+		App string `flagName:"app" flagDescription:"The app, <app>@<version> for a version"`
+	}
+	registryAddFlags struct {
+		URL string `flagName:"url" flagDescription:"The registry's URL (https:// or file://)"`
+		Key string `flagName:"key" flagDescription:"Its root key, <id>:ed25519:<key> (without: pinned at first use, with a warning)"`
+	}
+	registryIDFlags struct {
+		ID string `flagName:"id" flagDescription:"The registry"`
+	}
+	registryMoveFlags struct {
+		ID       string `flagName:"id" flagDescription:"The registry"`
+		Position string `flagName:"position" flagDescription:"Its new position, from 0"`
+	}
+	trustAcceptFlags struct {
+		Publisher string `flagName:"publisher" flagDescription:"The publisher"`
+		Key       string `flagName:"key" flagDescription:"The key: its ID (a key change), or <id>:ed25519:<key>"`
+	}
+	trustForgetFlags struct {
+		Publisher string `flagName:"publisher" flagDescription:"The publisher"`
+	}
+	jobsFlags struct {
+		Follow bool `flagName:"follow" flagDescription:"Follow the jobs until they end"`
+	}
+	cancelFlags struct {
+		Job string `flagName:"job" flagDescription:"The job"`
+	}
+	setupFlags struct {
+		NoPath    bool `flagName:"no-path" flagDescription:"Do not put ~/.appkatalog/bin on PATH"`
+		NoService bool `flagName:"no-service" flagDescription:"Do not install appkatalogd as the user's service"`
+	}
+)
+
+// commands are the commands as the operand pass knows them.
+var commands = map[string]command{
+	"search":           {flags: &searchFlags{}, rest: "words"},
+	"list":             {flags: &listFlags{}},
+	"info":             {flags: &infoFlags{}, operands: []string{"app"}},
+	"install":          {flags: &installFlags{}, operands: []string{"app"}},
+	"update":           {flags: &updateFlags{}, rest: "apps"},
+	"remove":           {flags: &removeFlags{}, operands: []string{"app"}},
+	"use":              {flags: &useFlags{}, operands: []string{"app", "version-to-use"}},
+	"policy":           {flags: &policyFlags{}, operands: []string{"app", "policy", "hold-version"}},
+	"channel":          {flags: &channelFlags{}, operands: []string{"app", "channel"}},
+	"source":           {flags: &sourceFlags{}, operands: []string{"app", "registry"}},
+	"pin":              {flags: &pinFlags{}, operands: []string{"app", "pin-version"}},
+	"unpin":            {flags: &unpinFlags{}, operands: []string{"app"}},
+	"pins":             {flags: &noFlags{}},
+	"run":              {flags: &runFlags{}, operands: []string{"app"}},
+	"registry list":    {flags: &noFlags{}},
+	"registry add":     {flags: &registryAddFlags{}, operands: []string{"url"}},
+	"registry remove":  {flags: &registryIDFlags{}, operands: []string{"id"}},
+	"registry enable":  {flags: &registryIDFlags{}, operands: []string{"id"}},
+	"registry disable": {flags: &registryIDFlags{}, operands: []string{"id"}},
+	"registry move":    {flags: &registryMoveFlags{}, operands: []string{"id", "position"}},
+	"registry refresh": {flags: &registryIDFlags{}, operands: []string{"id"}},
+	"registry info":    {flags: &registryIDFlags{}, operands: []string{"id"}},
+	"trust list":       {flags: &noFlags{}},
+	"trust accept":     {flags: &trustAcceptFlags{}, operands: []string{"publisher", "key"}},
+	"trust forget":     {flags: &trustForgetFlags{}, operands: []string{"publisher"}},
+	"jobs":             {flags: &jobsFlags{}},
+	"cancel":           {flags: &cancelFlags{}, operands: []string{"job"}},
+	"cache status":     {flags: &noFlags{}},
+	"cache clear":      {flags: &noFlags{}},
+	"doctor":           {flags: &noFlags{}},
+	"setup":            {flags: &setupFlags{}},
+	"daemon status":    {flags: &noFlags{}},
+	"daemon start":     {flags: &noFlags{}},
+	"daemon stop":      {flags: &noFlags{}},
+	"daemon install":   {flags: &noFlags{}},
+	"daemon uninstall": {flags: &noFlags{}},
+	"remote":           {flags: &noFlags{}},
+	"fleet":            {flags: &noFlags{}},
+}
+
+// parents are the commands that only hold others.
+var parents = map[string]bool{"registry": true, "trust": true, "cache": true, "daemon": true}
+
+func leaf(name, description string, handler func(*cliflags.Invocation) error, examples ...string) *cliflags.Command {
+	return &cliflags.Command{Name: name, Description: description, Flags: commands[name].flags, Handler: handler, Examples: examples}
+}
+
+func sub(parent, name, description string, handler func(*cliflags.Invocation) error) *cliflags.Command {
+	return &cliflags.Command{Name: name, Description: description, Flags: commands[parent+" "+name].flags, Handler: handler}
+}
+
+func newCLI() (*cliflags.Command, error) {
+	root := &cliflags.Command{Name: program, Description: "Find, install, update and switch versions of apps from signed registries",
+		Flags: &Globals{}, Examples: []string{
+			program + " install commander",
+			program + " install codemodify.net/commander@2026.11.01 --use",
+			program + " list --updates --json",
+			program + " use commander 2026.10.20",
+			program + " pin commander 2026.11.01 --dir ~/site",
+			program + " registry add https://apps.acme.example/registry/ --key a9c3e7f01b22d846:ed25519:...",
+		}}
+	registry := &cliflags.Command{Name: "registry", Description: "The registries"}
+	if err := registry.AddCommand(
+		sub("registry", "list", "List the registries", registryList),
+		sub("registry", "add", "Add a registry: <url> [--key <id>:ed25519:<key>]", registryAdd),
+		sub("registry", "remove", "Remove a registry (installed apps stay)", registryRemove),
+		sub("registry", "enable", "Turn a registry on", registryEnable(true)),
+		sub("registry", "disable", "Turn a registry off", registryEnable(false)),
+		sub("registry", "move", "Move a registry: <id> <position>", registryMove),
+		sub("registry", "refresh", "Read the registries again ([<id>])", registryRefresh),
+		sub("registry", "info", "A registry's details", registryInfo),
+	); err != nil {
+		return nil, err
+	}
+	trust := &cliflags.Command{Name: "trust", Description: "The pinned publisher keys"}
+	if err := trust.AddCommand(
+		sub("trust", "list", "List the pinned keys", trustList),
+		sub("trust", "accept", "Accept a key: <publisher> <key id> (a key change) or <publisher> <id>:ed25519:<key>", trustAccept),
+		sub("trust", "forget", "Forget a publisher's keys", trustForget),
+	); err != nil {
+		return nil, err
+	}
+	cache := &cliflags.Command{Name: "cache", Description: "The download and picture cache"}
+	if err := cache.AddCommand(sub("cache", "status", "The sizes", cacheStatus), sub("cache", "clear", "Empty the cache", cacheClear)); err != nil {
+		return nil, err
+	}
+	daemon := &cliflags.Command{Name: "daemon", Description: "The daemon, appkatalogd"}
+	if err := daemon.AddCommand(
+		sub("daemon", "status", "Whether it answers", daemonStatus),
+		sub("daemon", "start", "Start it (the user's service, else the program)", daemonStart),
+		sub("daemon", "stop", "Stop the user's service", daemonStop),
+		sub("daemon", "install", "Start it at every login (the user's service)", daemonService("install")),
+		sub("daemon", "uninstall", "Stop starting it at login", daemonService("uninstall")),
+	); err != nil {
+		return nil, err
+	}
+	if err := root.AddGroup("Apps",
+		leaf("search", "Search the catalogue: <words>", search),
+		leaf("list", "The catalogue as a table", list),
+		leaf("info", "An app's details: <app>", info),
+		leaf("install", "Install: <app>[@version|#channel]", install, program+" install codemodify.net/commander#beta"),
+		leaf("update", "Update: [<app>...] [--all]", update),
+		leaf("remove", "Remove an app or a version: <app>[@version] [--data]", remove),
+		leaf("use", "Make a version active: <app> <version>", use),
+		leaf("policy", "Updates: <app> notify|auto|hold [<version>]", policy),
+		leaf("channel", "Subscribe to a channel: <app> <channel>", channel),
+		leaf("source", "The registry updates follow: <app> <registry>", source),
+		leaf("run", "Run an app's main command: <app>[@version] [-- args]", runApp),
+	); err != nil {
+		return nil, err
+	}
+	if err := root.AddGroup("Folder pins",
+		leaf("pin", "Pin a version in a folder: <app> <version> [--dir D]", pin),
+		leaf("unpin", "Unpin: <app> [--dir D]", unpin),
+		leaf("pins", "The folder pins", pins),
+	); err != nil {
+		return nil, err
+	}
+	if err := root.AddGroup("Setup and state",
+		registry, trust,
+		leaf("jobs", "The jobs [--follow]", jobsCommand),
+		leaf("cancel", "Cancel a job: <job>", cancel),
+		cache,
+		leaf("doctor", "Check PATH, the daemon, the registries", doctor),
+		leaf("setup", "First-run setup: ~/.appkatalog, the shim, PATH, the service, appk", setup),
+		daemon,
+		leaf("remote", "Remote access (a later milestone)", later("remote access")),
+		leaf("fleet", "Fleet client mode (a later milestone)", later("fleet client mode")),
+	); err != nil {
+		return nil, err
+	}
+	return root, nil
+}
+
+func later(what string) func(*cliflags.Invocation) error {
+	return func(*cliflags.Invocation) error { return usage("%s comes in a later milestone", what) }
+}
+
+func table(w io.Writer, header []string, rows [][]string) {
+	tab := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tab, strings.Join(header, "\t"))
+	for _, row := range rows {
+		fmt.Fprintln(tab, strings.Join(row, "\t"))
+	}
+	tab.Flush()
+}
+
+func orDash(text string) string {
+	if text == "" {
+		return "-"
+	}
+	return text
+}
+
+func search(inv *cliflags.Invocation) error {
+	flags := inv.Flags.(*searchFlags)
+	return showRows(akapi.Filter{Words: strings.Join(lines(flags.Words), " ")})
+}
+
+func list(inv *cliflags.Invocation) error {
+	flags := inv.Flags.(*listFlags)
+	return showRows(akapi.Filter{Installed: flags.Installed, Updates: flags.Updates, Registry: flags.Registry})
+}
+
+func showRows(filter akapi.Filter) error {
+	api, err := katalog()
+	if err != nil {
+		return err
+	}
+	rows, err := api.Catalogue(current.ctx, filter)
+	if err != nil {
+		return err
+	}
+	return out(map[string]any{"apps": rows}, func(w io.Writer) {
+		var lines [][]string
+		for _, row := range rows {
+			installed := "not installed"
+			if row.Active != "" {
+				installed = row.Active
+				if row.Update {
+					installed += " (update)"
+				}
+			}
+			lines = append(lines, []string{row.ID, orDash(row.Latest), installed, strings.Join(append(row.Registries, row.Marks...), " "), row.Title})
+		}
+		table(w, []string{"APP", "LATEST", "INSTALLED", "REGISTRIES", "TITLE"}, lines)
+	})
+}
+
+func info(inv *cliflags.Invocation) error {
+	flags := inv.Flags.(*infoFlags)
+	arg, err := parseApp(flags.App, true)
+	if err != nil {
+		return err
+	}
+	api, _ := katalog()
+	details, err := api.App(current.ctx, arg.ID)
+	if err != nil {
+		return err
+	}
+	return out(details, func(w io.Writer) {
+		fmt.Fprintf(w, "%s\n  %s\n  %s\n", details.ID, details.Title, details.Summary)
+		fmt.Fprintf(w, "publisher  %s (key %s)\n", details.Publisher, details.Key)
+		fmt.Fprintf(w, "latest     %s  installed %s  active %s\n", orDash(details.Latest), orDash(strings.Join(details.Installed, ", ")), orDash(details.Active))
+		fmt.Fprintf(w, "channel    %s  policy %s  registries %s\n", orDash(details.Channel), orDash(details.Policy), strings.Join(details.Registries, ", "))
+		if len(details.Marks) > 0 {
+			fmt.Fprintf(w, "marks      %s\n", strings.Join(details.Marks, ", "))
+		}
+		if details.License != "" {
+			fmt.Fprintf(w, "license    %s\n", details.License)
+		}
+		for _, pin := range details.Pins {
+			fmt.Fprintf(w, "pinned     %s in %s\n", pin.Version, pin.Dir)
+		}
+		if flags.Versions {
+			var rows [][]string
+			for _, version := range details.Versions {
+				marks := version.State
+				if version.Yanked {
+					marks += " yanked"
+				}
+				if version.Revoked != "" {
+					marks += " revoked: " + version.Revoked
+				}
+				if version.Approved {
+					marks += " approved"
+				}
+				if !version.Runs {
+					marks += " (not for this system)"
+				}
+				rows = append(rows, []string{version.Version, strconv.FormatInt(version.Seq, 10), strings.Join(version.Channels, ","), version.Published, marks})
+			}
+			table(w, []string{"VERSION", "SEQ", "CHANNELS", "PUBLISHED", "STATE"}, rows)
+		}
+	})
+}
+
+func install(inv *cliflags.Invocation) error {
+	flags := inv.Flags.(*installFlags)
+	arg, err := parseApp(flags.App, true)
+	if err != nil {
+		return err
+	}
+	if flags.AllowYanked && arg.Version == "" {
+		return usage("--allow-yanked takes an explicit version: %s install %s@<version> --allow-yanked", program, arg.ID)
+	}
+	api, _ := katalog()
+	job, err := api.Install(current.ctx, akapi.InstallRequest{ID: arg.ID, Version: arg.Version, Channel: arg.Channel, Use: flags.Use,
+		AllowYanked: flags.AllowYanked, Defaults: flags.Defaults, Autostart: flags.Autostart, TakeCommands: flags.TakeCommands})
+	if err != nil {
+		return err
+	}
+	return follow([]akapi.Job{job})
+}
+
+func update(inv *cliflags.Invocation) error {
+	flags := inv.Flags.(*updateFlags)
+	request := akapi.UpdateRequest{All: flags.All}
+	for _, name := range lines(flags.Apps) {
+		arg, err := parseApp(name, true)
+		if err != nil {
+			return err
+		}
+		request.IDs = append(request.IDs, arg.ID)
+	}
+	if len(request.IDs) == 0 {
+		request.All = true
+	}
+	api, err := katalog()
+	if err != nil {
+		return err
+	}
+	jobs, err := api.Update(current.ctx, request)
+	if err != nil {
+		return err
+	}
+	if len(jobs) == 0 {
+		out(map[string]any{"jobs": jobs}, func(w io.Writer) { fmt.Fprintln(w, "No updates.") })
+		return exit(3, "")
+	}
+	return follow(jobs)
+}
+
+func remove(inv *cliflags.Invocation) error {
+	flags := inv.Flags.(*removeFlags)
+	arg, err := parseApp(flags.App, true)
+	if err != nil {
+		return err
+	}
+	api, _ := katalog()
+	job, err := api.Remove(current.ctx, akapi.RemoveRequest{ID: arg.ID, Version: arg.Version, Data: flags.Data})
+	if err != nil {
+		return err
+	}
+	return follow([]akapi.Job{job})
+}
+
+func use(inv *cliflags.Invocation) error {
+	flags := inv.Flags.(*useFlags)
+	arg, err := parseApp(flags.App, true)
+	if err != nil {
+		return err
+	}
+	if flags.Version == "" {
+		return usage("use <app> <version>")
+	}
+	api, _ := katalog()
+	result, err := api.SetActive(current.ctx, akapi.SetActiveRequest{ID: arg.ID, Version: flags.Version})
+	if err != nil {
+		return err
+	}
+	return out(result, func(w io.Writer) {
+		fmt.Fprintf(w, "%s: %s is active.\n", arg.ID, flags.Version)
+		if result.Held {
+			fmt.Fprintf(w, "Updates are held at %s until you change it: %s policy %s notify\n", flags.Version, program, arg.ID)
+		}
+	})
+}
+
+func policy(inv *cliflags.Invocation) error {
+	flags := inv.Flags.(*policyFlags)
+	arg, err := parseApp(flags.App, true)
+	if err != nil {
+		return err
+	}
+	api, _ := katalog()
+	row, err := api.SetPolicy(current.ctx, akapi.PolicyRequest{ID: arg.ID, Policy: flags.Policy, Hold: flags.Version})
+	if err != nil {
+		return err
+	}
+	return out(row, func(w io.Writer) { fmt.Fprintf(w, "%s: %s %s\n", row.ID, row.Policy, row.Hold) })
+}
+
+func channel(inv *cliflags.Invocation) error {
+	flags := inv.Flags.(*channelFlags)
+	arg, err := parseApp(flags.App, true)
+	if err != nil {
+		return err
+	}
+	api, _ := katalog()
+	row, err := api.SetChannel(current.ctx, akapi.ChannelRequest{ID: arg.ID, Channel: flags.Channel})
+	if err != nil {
+		return err
+	}
+	return out(row, func(w io.Writer) {
+		fmt.Fprintf(w, "%s: channel %s, latest %s\n", row.ID, row.Channel, orDash(row.Latest))
+	})
+}
+
+func source(inv *cliflags.Invocation) error {
+	flags := inv.Flags.(*sourceFlags)
+	arg, err := parseApp(flags.App, true)
+	if err != nil {
+		return err
+	}
+	api, _ := katalog()
+	row, err := api.SetSource(current.ctx, akapi.SourceRequest{ID: arg.ID, Registry: flags.Registry})
+	if err != nil {
+		return err
+	}
+	return out(row, func(w io.Writer) { fmt.Fprintf(w, "%s: updates follow %s\n", row.ID, row.Source) })
+}
+
+func folder(dir string) (string, error) {
+	if dir == "" {
+		return os.Getwd()
+	}
+	return filepath.Abs(dir)
+}
+
+func pin(inv *cliflags.Invocation) error {
+	flags := inv.Flags.(*pinFlags)
+	arg, err := parseApp(flags.App, true)
+	if err != nil {
+		return err
+	}
+	if flags.Version == "" {
+		return usage("pin <app> <version> [--dir D]")
+	}
+	dir, err := folder(flags.Dir)
+	if err != nil {
+		return err
+	}
+	api, _ := katalog()
+	pinned, err := api.Pin(current.ctx, akapi.PinRequest{Dir: dir, App: arg.ID, Version: flags.Version})
+	if err != nil {
+		return err
+	}
+	return out(pinned, func(w io.Writer) {
+		fmt.Fprintf(w, "%s %s is pinned in %s\n", pinned.App, pinned.Version, pinned.Dir)
+		if !pinned.Installed {
+			fmt.Fprintf(w, "It is not installed: commands started there fail until it is (%s install %s@%s)\n", program, pinned.App, pinned.Version)
+		}
+	})
+}
+
+func unpin(inv *cliflags.Invocation) error {
+	flags := inv.Flags.(*unpinFlags)
+	arg, err := parseApp(flags.App, true)
+	if err != nil {
+		return err
+	}
+	dir, err := folder(flags.Dir)
+	if err != nil {
+		return err
+	}
+	api, _ := katalog()
+	left, err := api.Unpin(current.ctx, akapi.UnpinRequest{Dir: dir, App: arg.ID})
+	if err != nil {
+		return err
+	}
+	return out(map[string]any{"pins": left}, func(w io.Writer) { fmt.Fprintf(w, "%s is not pinned in %s any more\n", arg.ID, dir) })
+}
+
+func pins(*cliflags.Invocation) error {
+	api, err := katalog()
+	if err != nil {
+		return err
+	}
+	all, err := api.Pins(current.ctx)
+	if err != nil {
+		return err
+	}
+	return out(map[string]any{"pins": all}, func(w io.Writer) {
+		var rows [][]string
+		for _, each := range all {
+			installed := "installed"
+			if !each.Installed {
+				installed = "NOT INSTALLED"
+			}
+			rows = append(rows, []string{each.App, each.Version, installed, each.Dir})
+		}
+		table(w, []string{"APP", "VERSION", "", "FOLDER"}, rows)
+	})
+}
+
+func registryList(*cliflags.Invocation) error {
+	api, err := katalog()
+	if err != nil {
+		return err
+	}
+	registries, err := api.Registries(current.ctx)
+	if err != nil {
+		return err
+	}
+	return showRegistries(registries)
+}
+
+func showRegistries(registries []akapi.Registry) error {
+	return out(map[string]any{"registries": registries}, func(w io.Writer) {
+		var rows [][]string
+		for i, each := range registries {
+			state := "on"
+			if !each.Enabled {
+				state = "off"
+			}
+			rows = append(rows, []string{strconv.Itoa(i), each.ID, state, strconv.Itoa(each.Apps), each.URL, each.Problem})
+		}
+		table(w, []string{"#", "ID", "", "APPS", "URL", "PROBLEM"}, rows)
+	})
+}
+
+func registryAdd(inv *cliflags.Invocation) error {
+	flags := inv.Flags.(*registryAddFlags)
+	if flags.URL == "" {
+		return usage("registry add <url> [--key <id>:ed25519:<key>]")
+	}
+	api, err := katalog()
+	if err != nil {
+		return err
+	}
+	added, err := api.AddRegistry(current.ctx, akapi.AddRegistryRequest{URL: flags.URL, Key: flags.Key})
+	if err != nil {
+		return err
+	}
+	return out(added, func(w io.Writer) {
+		fmt.Fprintf(w, "Added %s (%s): %d apps.\n", added.ID, added.URL, added.Apps)
+		if added.FirstUse {
+			fmt.Fprintf(w, "WARNING: no key was given; its root key %s was pinned as it is now (trust on first use). Check it with the registry's operator.\n", added.Root)
+		}
+	})
+}
+
+func registryRemove(inv *cliflags.Invocation) error {
+	return registryCall(func(api akapi.Katalog, id string) ([]akapi.Registry, error) {
+		return api.RemoveRegistry(current.ctx, id)
+	}, inv)
+}
+
+func registryEnable(on bool) func(*cliflags.Invocation) error {
+	return func(inv *cliflags.Invocation) error {
+		return registryCall(func(api akapi.Katalog, id string) ([]akapi.Registry, error) {
+			return api.EnableRegistry(current.ctx, akapi.EnableRequest{ID: id, Enabled: on})
+		}, inv)
+	}
+}
+
+// registryRefresh reads the registries again; a registry not refreshed
+// ends it with 1, after the table.
+func registryRefresh(inv *cliflags.Invocation) error {
+	err := registryCall(func(api akapi.Katalog, id string) ([]akapi.Registry, error) {
+		registries, err := api.Refresh(current.ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		var problems []string
+		for _, each := range registries {
+			if strings.HasPrefix(each.Problem, "not refreshed") {
+				problems = append(problems, each.ID+": "+each.Problem)
+			}
+		}
+		if len(problems) > 0 {
+			showRegistries(registries)
+			return nil, exit(1, "%s", strings.Join(problems, "\n"))
+		}
+		return registries, nil
+	}, inv)
+	return err
+}
+
+func registryCall(call func(akapi.Katalog, string) ([]akapi.Registry, error), inv *cliflags.Invocation) error {
+	id := inv.Flags.(*registryIDFlags).ID
+	api, err := katalog()
+	if err != nil {
+		return err
+	}
+	registries, err := call(api, id)
+	if err != nil {
+		return err
+	}
+	return showRegistries(registries)
+}
+
+func registryMove(inv *cliflags.Invocation) error {
+	flags := inv.Flags.(*registryMoveFlags)
+	position, err := strconv.Atoi(flags.Position)
+	if err != nil {
+		return usage("registry move <id> <position>: the position is a number")
+	}
+	api, err := katalog()
+	if err != nil {
+		return err
+	}
+	registries, err := api.MoveRegistry(current.ctx, akapi.MoveRequest{ID: flags.ID, Position: position})
+	if err != nil {
+		return err
+	}
+	return showRegistries(registries)
+}
+
+func registryInfo(inv *cliflags.Invocation) error {
+	id := inv.Flags.(*registryIDFlags).ID
+	api, err := katalog()
+	if err != nil {
+		return err
+	}
+	registries, err := api.Registries(current.ctx)
+	if err != nil {
+		return err
+	}
+	for _, each := range registries {
+		if each.ID == id {
+			return out(each, func(w io.Writer) {
+				fmt.Fprintf(w, "%s  %s\nurl        %s\nroot key   %s\nserial     %d\nrefreshed  %s\nexpires    %s\napps       %d\n",
+					each.ID, each.Name, each.URL, each.Root, each.Serial, each.Refreshed, each.Expires, each.Apps)
+				if each.FirstUse {
+					fmt.Fprintln(w, "the root key was pinned at first use")
+				}
+				if each.Problem != "" {
+					fmt.Fprintf(w, "problem    %s\n", each.Problem)
+				}
+			})
+		}
+	}
+	return exit(1, "no registry %s", id)
+}
+
+func trustList(*cliflags.Invocation) error {
+	api, err := katalog()
+	if err != nil {
+		return err
+	}
+	publishers, err := api.Trust(current.ctx)
+	if err != nil {
+		return err
+	}
+	return out(map[string]any{"publishers": publishers}, func(w io.Writer) {
+		var rows [][]string
+		for _, publisher := range publishers {
+			for _, key := range publisher.Keys {
+				state := "valid"
+				if key.Retired != "" {
+					state = "retired " + key.Retired
+				}
+				if key.Revoked != "" {
+					state = "revoked since " + key.Revoked
+				}
+				rows = append(rows, []string{publisher.ID, key.ID, state})
+			}
+			if publisher.Changed != nil {
+				rows = append(rows, []string{publisher.ID, publisher.Changed.ID, "CHANGED without a signed rotation: updates stop until accepted"})
+			}
+		}
+		table(w, []string{"PUBLISHER", "KEY", "STATE"}, rows)
+	})
+}
+
+func trustAccept(inv *cliflags.Invocation) error {
+	flags := inv.Flags.(*trustAcceptFlags)
+	api, err := katalog()
+	if err != nil {
+		return err
+	}
+	publisher, err := api.AcceptKey(current.ctx, akapi.AcceptRequest{Publisher: flags.Publisher, Key: flags.Key})
+	if err != nil {
+		return err
+	}
+	return out(publisher, func(w io.Writer) { fmt.Fprintf(w, "%s: %d keys pinned\n", publisher.ID, len(publisher.Keys)) })
+}
+
+func trustForget(inv *cliflags.Invocation) error {
+	flags := inv.Flags.(*trustForgetFlags)
+	api, err := katalog()
+	if err != nil {
+		return err
+	}
+	publishers, err := api.ForgetPublisher(current.ctx, flags.Publisher)
+	if err != nil {
+		return err
+	}
+	return out(map[string]any{"publishers": publishers}, func(w io.Writer) { fmt.Fprintf(w, "%s's keys are forgotten\n", flags.Publisher) })
+}
+
+func cacheStatus(*cliflags.Invocation) error {
+	api, err := katalog()
+	if err != nil {
+		return err
+	}
+	storage, err := api.Storage(current.ctx)
+	if err != nil {
+		return err
+	}
+	return showStorage(storage)
+}
+
+func cacheClear(*cliflags.Invocation) error {
+	api, err := katalog()
+	if err != nil {
+		return err
+	}
+	storage, err := api.ClearCache(current.ctx)
+	if err != nil {
+		return err
+	}
+	return showStorage(storage)
+}
+
+func showStorage(storage akapi.Storage) error {
+	return out(storage, func(w io.Writer) {
+		fmt.Fprintf(w, "apps   %s\ncache  %s\n", size(storage.Apps), size(storage.Cache))
+	})
+}
+
+func size(bytes int64) string {
+	switch {
+	case bytes >= 1<<30:
+		return fmt.Sprintf("%.1f GiB", float64(bytes)/(1<<30))
+	case bytes >= 1<<20:
+		return fmt.Sprintf("%.1f MiB", float64(bytes)/(1<<20))
+	case bytes >= 1<<10:
+		return fmt.Sprintf("%.1f KiB", float64(bytes)/(1<<10))
+	}
+	return fmt.Sprintf("%d bytes", bytes)
+}
