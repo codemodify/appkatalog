@@ -1,0 +1,666 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/codemodify/appkatalog/internal/format"
+	"github.com/codemodify/appkatalog/internal/pack"
+	"github.com/codemodify/appkatalog/internal/registry"
+	"github.com/codemodify/appkatalog/internal/sign"
+	"goframework.io/cliflags"
+)
+
+type initFlags struct {
+	App       string `flagName:"app" flagDescription:"the app's ID, <publisher>/<name> (default example.com/<the folder's name>)"`
+	Platforms string `flagName:"platforms" flagDescription:"the platforms, <goos>/<goarch>, repeated or comma-separated (default the six suite systems on amd64 and arm64)"`
+	Dir       string `flagName:"dir" flagDefault:"." flagDescription:"the developer's folder (or the operand DIR)"`
+}
+
+type checkFlags struct {
+	Dir string `flagName:"dir" flagDefault:"." flagDescription:"the developer's folder (or the operand DIR)"`
+}
+
+type buildFlags struct {
+	Version   string `flagName:"version" flagRequired:"true" flagDescription:"the version to build"`
+	Channel   string `flagName:"channel" flagDescription:"the channels it is in, repeated or comma-separated (default the app's first)"`
+	Seq       int64  `flagName:"seq" flagDescription:"the release sequence number (default: from --registry, else from earlier builds in --out)"`
+	Registry  string `flagName:"registry" flagDescription:"a registry folder whose manifest of the app gives the sequence number"`
+	Out       string `flagName:"out" flagDescription:"the output folder (default DIR/out)"`
+	Platforms string `flagName:"platforms" flagDescription:"the platforms to build, repeated or comma-separated (default the source's)"`
+	Dir       string `flagName:"dir" flagDefault:"." flagDescription:"the developer's folder (or the operand DIR)"`
+}
+
+type signFlags struct {
+	Key    string `flagName:"key" flagDescription:"the publisher's secret key file"`
+	KeyEnv string `flagName:"key-env" flagDescription:"an environment variable holding the secret key file's text"`
+	Build  string `flagName:"build" flagDescription:"the build folder, out/<version> (or the operand OUT/VERSION)"`
+}
+
+type verifyFlags struct {
+	Build string `flagName:"build" flagDescription:"the build folder, out/<version> (or the operand OUT/VERSION)"`
+	Key   string `flagName:"key" flagDescription:"a public key <id>:ed25519:<key>, repeated"`
+	Proof string `flagName:"proof" flagDescription:"the publisher's proof file, whose keys verify"`
+}
+
+type keyNewFlags struct {
+	Out       string `flagName:"out" flagDescription:"the secret key file to write, 0600 (default <key id>.key)"`
+	Publisher string `flagName:"publisher" flagDescription:"a publisher ID: also print the proof file to publish"`
+	Name      string `flagName:"name" flagDescription:"the publisher's display name, in English, for the proof file"`
+	URL       string `flagName:"url" flagDescription:"the publisher's home page, for the proof file"`
+}
+
+type keyRotateFlags struct {
+	Old       string `flagName:"old" flagRequired:"true" flagDescription:"the old secret key file"`
+	New       string `flagName:"new" flagRequired:"true" flagDescription:"the new secret key file"`
+	Publisher string `flagName:"publisher" flagRequired:"true" flagDescription:"the publisher ID"`
+}
+
+type registryInitFlags struct {
+	Dir    string `flagName:"dir" flagDescription:"the registry folder (or the operand DIR)"`
+	ID     string `flagName:"id" flagRequired:"true" flagDescription:"the registry's ID, a domain or a slug"`
+	URL    string `flagName:"url" flagRequired:"true" flagDescription:"its base URL, https:// or file:// (a folder's path is its file:// URL)"`
+	Name   string `flagName:"name" flagDescription:"its name, in English (default the ID)"`
+	Home   string `flagName:"home" flagDescription:"its web page, https://"`
+	Expiry string `flagName:"expiry" flagDefault:"168h" flagDescription:"how long an index is valid"`
+}
+
+type registryKeyringFlags struct {
+	Dir      string `flagName:"dir" flagDescription:"the registry folder (or the operand DIR)"`
+	Root     string `flagName:"root" flagRequired:"true" flagDescription:"the root's secret key file (kept offline)"`
+	Index    string `flagName:"index" flagRequired:"true" flagDescription:"an index key <id>:ed25519:<key>, repeated"`
+	Approval string `flagName:"approval" flagDescription:"an approval key <id>:ed25519:<key>, repeated"`
+	Valid    string `flagName:"valid" flagDefault:"8760h" flagDescription:"how long the keyring is valid"`
+}
+
+type registryAddFlags struct {
+	Dir   string `flagName:"dir" flagDescription:"the registry folder (or the operand DIR)"`
+	Build string `flagName:"build" flagDescription:"the signed build, out/<version> (or the operand OUT/VERSION)"`
+	Proof string `flagName:"proof" flagDescription:"the publisher's proof file (required the first time)"`
+	Host  bool   `flagName:"host" flagDescription:"copy the files into the registry, its URL first"`
+}
+
+type registryApproveFlags struct {
+	Dir     string `flagName:"dir" flagDescription:"the registry folder (or the operand DIR)"`
+	Release string `flagName:"release" flagDescription:"<app>@<version> (or the operand APP@VERSION)"`
+	Key     string `flagName:"key" flagDescription:"an approval key's secret key file"`
+	KeyEnv  string `flagName:"key-env" flagDescription:"an environment variable holding it"`
+}
+
+type registryTakedownFlags struct {
+	Dir     string `flagName:"dir" flagDescription:"the registry folder (or the operand DIR)"`
+	Release string `flagName:"release" flagDescription:"<app>@<version> (or the operand APP@VERSION)"`
+	Reason  string `flagName:"reason" flagRequired:"true" flagDescription:"why, in English"`
+}
+
+type registryRevokeKeyFlags struct {
+	Dir       string `flagName:"dir" flagDescription:"the registry folder (or the operand DIR)"`
+	Publisher string `flagName:"publisher" flagDescription:"the publisher ID (or the operand PUBLISHER)"`
+	KeyID     string `flagName:"key-id" flagDescription:"the key's ID (or the operand KEYID)"`
+	Since     string `flagName:"since" flagRequired:"true" flagDescription:"compromised since, RFC 3339 (2026-11-01T00:00:00Z)"`
+	Reason    string `flagName:"reason" flagRequired:"true" flagDescription:"why, in English"`
+}
+
+type registryBuildFlags struct {
+	Dir         string `flagName:"dir" flagDescription:"the registry folder (or the operand DIR)"`
+	IndexKey    string `flagName:"index-key" flagDescription:"an index key's secret key file"`
+	IndexKeyEnv string `flagName:"index-key-env" flagDescription:"an environment variable holding it"`
+	Expiry      string `flagName:"expiry" flagDescription:"how long the index is valid (default registry.json's)"`
+}
+
+type registryCheckFlags struct {
+	Registry string `flagName:"registry" flagDescription:"the registry: a folder, file:// or https:// (or the operand DIR_OR_URL)"`
+	Root     string `flagName:"root" flagRequired:"true" flagDescription:"the registry's root key <id>:ed25519:<key>"`
+	Files    bool   `flagName:"files" flagDescription:"also fetch every file from each of its URLs and check it"`
+	Proof    string `flagName:"proof" flagDescription:"a publisher's proof file, repeated (a folder registry's publishers/ by default)"`
+}
+
+type releaseFlags struct {
+	Version     string `flagName:"version" flagRequired:"true" flagDescription:"the version to release"`
+	Channel     string `flagName:"channel" flagDescription:"the channels it is in, repeated or comma-separated (default the app's first)"`
+	Seq         int64  `flagName:"seq" flagDescription:"the release sequence number"`
+	Out         string `flagName:"out" flagDescription:"the output folder (default DIR/out)"`
+	Platforms   string `flagName:"platforms" flagDescription:"the platforms to build (default the source's)"`
+	Key         string `flagName:"key" flagDescription:"the publisher's secret key file"`
+	KeyEnv      string `flagName:"key-env" flagDescription:"an environment variable holding it (a CI secret)"`
+	To          string `flagName:"to" flagDescription:"a registry folder to add the release to and build (self-hosting)"`
+	Proof       string `flagName:"proof" flagDescription:"with --to: the publisher's proof file (required the first time)"`
+	IndexKey    string `flagName:"index-key" flagDescription:"with --to: an index key's secret key file"`
+	IndexKeyEnv string `flagName:"index-key-env" flagDescription:"with --to: an environment variable holding it"`
+	Store       string `flagName:"store" flagDescription:"a store's URL (not yet: milestone 3)"`
+	Dir         string `flagName:"dir" flagDefault:"." flagDescription:"the developer's folder (or the operand DIR)"`
+}
+
+// specs are the commands the operand pass rewrites, by path.
+var specs = map[string]spec{
+	"init":                {flags: initFlags{}, operands: []string{"dir"}, lists: []string{"platforms"}},
+	"check":               {flags: checkFlags{}, operands: []string{"dir"}},
+	"build":               {flags: buildFlags{}, operands: []string{"dir"}, lists: []string{"channel", "platforms"}},
+	"sign":                {flags: signFlags{}, operands: []string{"build"}},
+	"verify":              {flags: verifyFlags{}, operands: []string{"build"}, lists: []string{"key"}},
+	"key new":             {flags: keyNewFlags{}},
+	"key rotate":          {flags: keyRotateFlags{}},
+	"registry init":       {flags: registryInitFlags{}, operands: []string{"dir"}},
+	"registry keyring":    {flags: registryKeyringFlags{}, operands: []string{"dir"}, lists: []string{"index", "approval"}},
+	"registry add":        {flags: registryAddFlags{}, operands: []string{"dir", "build"}},
+	"registry approve":    {flags: registryApproveFlags{}, operands: []string{"dir", "release"}},
+	"registry yank":       {flags: registryTakedownFlags{}, operands: []string{"dir", "release"}},
+	"registry revoke":     {flags: registryTakedownFlags{}, operands: []string{"dir", "release"}},
+	"registry revoke-key": {flags: registryRevokeKeyFlags{}, operands: []string{"dir", "publisher", "key-id"}},
+	"registry build":      {flags: registryBuildFlags{}, operands: []string{"dir"}},
+	"registry check":      {flags: registryCheckFlags{}, operands: []string{"registry"}, lists: []string{"proof"}},
+	"release":             {flags: releaseFlags{}, operands: []string{"dir"}, lists: []string{"channel", "platforms"}},
+}
+
+// parents are the commands that only hold others.
+var parents = map[string]bool{"key": true, "registry": true}
+
+// newCLI is the command tree; handlers write to out.
+func newCLI(out io.Writer) (*cliflags.Command, error) {
+	ctx := context.Background()
+	command := func(name, description string, flags any, handler func(any) error, examples ...string) *cliflags.Command {
+		return &cliflags.Command{Name: name, Description: description, Flags: flags, Examples: examples,
+			Handler: func(invocation *cliflags.Invocation) error { return handler(invocation.Flags) }}
+	}
+	key := &cliflags.Command{Name: "key", Description: "Make a key pair; write a rotation statement"}
+	if err := key.AddCommand(
+		command("new", "Make an Ed25519 key pair: the secret key file (0600), the public key printed, and with --publisher the proof file to publish",
+			keyNewFlags{}, func(flags any) error { return keyNew(out, flags.(keyNewFlags)) },
+			name+" key new --out publisher.key --publisher example.com --name Example"),
+		command("rotate", "Print the rotation statement from the old key to the new one, signed by the old, for the proof file's rotations",
+			keyRotateFlags{}, func(flags any) error { return keyRotate(out, flags.(keyRotateFlags)) },
+			name+" key rotate --old old.key --new new.key --publisher example.com"),
+	); err != nil {
+		return nil, err
+	}
+	reg := &cliflags.Command{Name: "registry", Description: "Keep a company's own static registry folder"}
+	if err := reg.AddCommand(
+		command("init", "Make a registry folder: registry.json (DIR --id ID --url URL)",
+			registryInitFlags{}, func(flags any) error { return registryInit(out, flags.(registryInitFlags)) },
+			name+" registry init site/ --id apps.example.com --url https://apps.example.com/"),
+		command("keyring", "Write keyring.json: the index and approval keys, signed by the root key (DIR --root FILE --index KEY)",
+			registryKeyringFlags{}, func(flags any) error { return registryKeyring(out, flags.(registryKeyringFlags)) },
+			name+" registry keyring site/ --root root.key --index 72587f7e1ff3a79c:ed25519:... --approval 27f52a9ef9ecba16:ed25519:..."),
+		command("add", "Add a signed build to the registry (DIR OUT/VERSION)",
+			registryAddFlags{}, func(flags any) error { return registryAdd(out, flags.(registryAddFlags)) },
+			name+" registry add site/ out/1.2.0 --proof appkatalog.json --host"),
+		command("approve", "Approve a version with an approval key (DIR APP@VERSION)",
+			registryApproveFlags{}, func(flags any) error { return registryApprove(out, flags.(registryApproveFlags)) },
+			name+" registry approve site/ example.com/hello@1.2.0 --key approval.key"),
+		command("yank", "Hide a version from new installs (DIR APP@VERSION --reason TEXT)",
+			registryTakedownFlags{}, func(flags any) error { return registryTakedown(out, flags.(registryTakedownFlags), false) },
+			name+" registry yank site/ example.com/hello@1.2.0 --reason \"Crashes on start\""),
+		command("revoke", "Mark a version dangerous: clients warn and offer its removal (DIR APP@VERSION --reason TEXT)",
+			registryTakedownFlags{}, func(flags any) error { return registryTakedown(out, flags.(registryTakedownFlags), true) },
+			name+" registry revoke site/ example.com/hello@1.2.0 --reason \"Uploads files\""),
+		command("revoke-key", "Mark a publisher's key compromised since a time (DIR PUBLISHER KEYID --since TIME --reason TEXT)",
+			registryRevokeKeyFlags{}, func(flags any) error { return registryRevokeKey(out, flags.(registryRevokeKeyFlags)) },
+			name+" registry revoke-key site/ example.com 5be1c0de44a1f2e9 --since 2026-10-30T00:00:00Z --reason \"Stolen\""),
+		command("build", "Write and sign the index, the listing and the hash-named manifests; run again before the index expires (DIR)",
+			registryBuildFlags{}, func(flags any) error { return registryBuild(out, flags.(registryBuildFlags)) },
+			name+" registry build site/ --index-key-env AK_INDEX_KEY"),
+		command("check", "Check a registry as a client would (DIR_OR_URL --root KEY)",
+			registryCheckFlags{}, func(flags any) error { return registryCheck(out, flags.(registryCheckFlags)) },
+			name+" registry check https://apps.example.com/ --root a5f56afd8daed85a:ed25519:... --files"),
+	); err != nil {
+		return nil, err
+	}
+	root := &cliflags.Command{Name: name, Description: "Package apps for appkatalog and keep a static registry"}
+	if err := root.AddGroup("Release",
+		command("init", "Write a starter appkatalog-app.json and the dist/<os>-<arch>/ folders ([DIR])",
+			initFlags{}, func(flags any) error { return initApp(out, flags.(initFlags)) },
+			name+" init --app example.com/hello"),
+		command("check", "Check appkatalog-app.json and the dist folders as the store will ([DIR])",
+			checkFlags{}, func(flags any) error { return checkApp(out, flags.(checkFlags)) }),
+		command("build", "Build out/<version>/: the archives, the pictures, release.json, app.json, urls.json ([DIR])",
+			buildFlags{}, func(flags any) error { return buildApp(ctx, out, flags.(buildFlags)) },
+			name+" build --version 1.2.0 --channel beta"),
+		command("sign", "Sign a build's release and app records (OUT/VERSION --key FILE | --key-env NAME)",
+			signFlags{}, func(flags any) error { return signBuild(out, flags.(signFlags)) },
+			name+" sign out/1.2.0 --key-env AK_KEY"),
+		command("verify", "Verify a build's signatures and every file's checksum (OUT/VERSION --key KEY | --proof FILE)",
+			verifyFlags{}, func(flags any) error { return verifyBuild(out, flags.(verifyFlags)) },
+			name+" verify out/1.2.0 --proof appkatalog.json"),
+		command("release", "Check, build, sign and, with --to, add to a self-hosted registry and build it, in one step ([DIR])",
+			releaseFlags{}, func(flags any) error { return releaseApp(ctx, out, flags.(releaseFlags)) },
+			name+" release --version 1.2.0 --key-env AK_KEY --to site/ --index-key-env AK_INDEX_KEY"),
+	); err != nil {
+		return nil, err
+	}
+	if err := root.AddGroup("Keys and registries", key, reg); err != nil {
+		return nil, err
+	}
+	return root, nil
+}
+
+// secretFrom reads a secret key from a file or an environment variable:
+// exactly one of them.
+func secretFrom(file, env, fileFlag, envFlag string) (sign.Secret, error) {
+	switch {
+	case file != "" && env != "":
+		return sign.Secret{}, usage("--%s and --%s: one of them", fileFlag, envFlag)
+	case file != "":
+		return sign.ReadSecretFile(file)
+	case env != "":
+		return sign.ReadSecretEnv(env)
+	}
+	return sign.Secret{}, usage("missing --%s FILE or --%s NAME", fileFlag, envFlag)
+}
+
+func required(value, flag string) error {
+	if value == "" {
+		return usage("missing %s", flag)
+	}
+	return nil
+}
+
+func duration(value, flag string) (time.Duration, error) {
+	if value == "" {
+		return 0, nil
+	}
+	parsed, err := time.ParseDuration(value)
+	if err != nil || parsed <= 0 {
+		return 0, usage("%s %q: a duration such as 168h", flag, value)
+	}
+	return parsed, nil
+}
+
+func publicKeys(value, flag string) ([]sign.Public, error) {
+	var keys []sign.Public
+	for _, text := range splitList(value, true) {
+		key, err := sign.ParseIDPublic(text)
+		if err != nil {
+			return nil, usage("%s: %v", flag, err)
+		}
+		keys = append(keys, key)
+	}
+	return keys, nil
+}
+
+// proofKeys are a proof file's keys, read for the publisher it names.
+func proofKeys(path string) (string, []byte, []sign.Public, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	var head struct {
+		Publisher string `json:"publisher"`
+	}
+	if err := format.Decode(path, data, &head); err != nil {
+		return "", nil, nil, err
+	}
+	proof, err := format.ParseProof(data, head.Publisher)
+	if err != nil {
+		return "", nil, nil, fmt.Errorf("%s: %w", path, err)
+	}
+	var keys []sign.Public
+	for _, key := range proof.Keys {
+		public, err := sign.ParseIDPublic(key.ID + ":" + key.Public)
+		if err != nil {
+			return "", nil, nil, err
+		}
+		keys = append(keys, public)
+	}
+	return proof.Publisher, data, keys, nil
+}
+
+// appVersion splits <app>@<version>.
+func appVersion(value string) (string, string, error) {
+	cut := strings.LastIndexByte(value, '@')
+	if cut < 1 || cut == len(value)-1 {
+		return "", "", usage("%q: <app>@<version>", value)
+	}
+	return value[:cut], value[cut+1:], nil
+}
+
+func initApp(out io.Writer, flags initFlags) error {
+	platforms := splitList(flags.Platforms, true)
+	if err := pack.Init(flags.Dir, flags.App, platforms); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "wrote %s and the dist folders; fill dist/<os>-<arch>/ and edit the file, then: %s check\n", filepath.Join(flags.Dir, pack.SourceFile), name)
+	return nil
+}
+
+func checkApp(out io.Writer, flags checkFlags) error {
+	if err := pack.Check(flags.Dir); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "%s: ok\n", filepath.Join(flags.Dir, pack.SourceFile))
+	return nil
+}
+
+func buildOptions(dir, version, channel, platforms, out, registryDir string, seq int64) pack.BuildOptions {
+	return pack.BuildOptions{Dir: dir, Version: version, Channels: splitList(channel, true), Seq: seq,
+		Registry: registryDir, Out: out, Platforms: splitList(platforms, true)}
+}
+
+func buildApp(ctx context.Context, out io.Writer, flags buildFlags) error {
+	built, err := pack.Build(ctx, buildOptions(flags.Dir, flags.Version, flags.Channel, flags.Platforms, flags.Out, flags.Registry, flags.Seq))
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "built %s %s (seq %d, %s) in %s\n", built.Release.App, built.Release.Version, built.Release.Seq, strings.Join(built.Release.Channels, ", "), built.Dir)
+	return nil
+}
+
+func signBuild(out io.Writer, flags signFlags) error {
+	if err := required(flags.Build, "OUT/VERSION"); err != nil {
+		return err
+	}
+	secret, err := secretFrom(flags.Key, flags.KeyEnv, "key", "key-env")
+	if err != nil {
+		return err
+	}
+	if err := pack.Sign(flags.Build, secret); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "signed %s with %s\n", flags.Build, secret.ID)
+	return nil
+}
+
+func verifyBuild(out io.Writer, flags verifyFlags) error {
+	if err := required(flags.Build, "OUT/VERSION"); err != nil {
+		return err
+	}
+	keys, err := publicKeys(flags.Key, "--key")
+	if err != nil {
+		return err
+	}
+	if flags.Proof != "" {
+		_, _, proofKeys, err := proofKeys(flags.Proof)
+		if err != nil {
+			return err
+		}
+		keys = append(keys, proofKeys...)
+	}
+	if len(keys) == 0 {
+		return usage("missing --key ID:ed25519:KEY or --proof FILE")
+	}
+	if err := pack.Verify(flags.Build, keys); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "%s: the signatures and every file verify\n", flags.Build)
+	return nil
+}
+
+func keyNew(out io.Writer, flags keyNewFlags) error {
+	secret, err := sign.Generate()
+	if err != nil {
+		return err
+	}
+	path := flags.Out
+	if path == "" {
+		path = secret.ID + ".key"
+	}
+	var proof []byte
+	if flags.Publisher != "" {
+		var text format.Text
+		if flags.Name != "" {
+			text = format.Text{"en": flags.Name}
+		}
+		if proof, err = pack.ProofFile(flags.Publisher, text, flags.URL, []sign.Public{secret.Public()}, time.Now()); err != nil {
+			return err
+		}
+	}
+	if err := sign.WriteSecretFile(path, secret); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "%s\n", secret.Public())
+	if proof != nil {
+		location, _ := format.ProofURL(flags.Publisher)
+		fmt.Fprintf(out, "# the proof file, to publish at %s\n%s", location, proof)
+	}
+	return nil
+}
+
+func keyRotate(out io.Writer, flags keyRotateFlags) error {
+	old, err := sign.ReadSecretFile(flags.Old)
+	if err != nil {
+		return err
+	}
+	next, err := sign.ReadSecretFile(flags.New)
+	if err != nil {
+		return err
+	}
+	doc, err := pack.Rotation(flags.Publisher, old, next, time.Now())
+	if err != nil {
+		return err
+	}
+	data, err := format.Encode(doc)
+	if err != nil {
+		return err
+	}
+	_, err = out.Write(data)
+	return err
+}
+
+func registryInit(out io.Writer, flags registryInitFlags) error {
+	if err := required(flags.Dir, "DIR"); err != nil {
+		return err
+	}
+	expiry, err := duration(flags.Expiry, "--expiry")
+	if err != nil {
+		return err
+	}
+	location := flags.URL
+	if !strings.Contains(location, "://") {
+		if location, err = registry.FileURL(location); err != nil {
+			return err
+		}
+	}
+	var text format.Text
+	if flags.Name != "" {
+		text = format.Text{"en": flags.Name}
+	}
+	if err := pack.InitRegistry(flags.Dir, pack.RegistryInfo{ID: flags.ID, Name: text, URL: location, Home: flags.Home, Expiry: expiry}); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "made the registry %s in %s; next: %s registry keyring\n", flags.ID, flags.Dir, name)
+	return nil
+}
+
+func registryKeyring(out io.Writer, flags registryKeyringFlags) error {
+	if err := required(flags.Dir, "DIR"); err != nil {
+		return err
+	}
+	root, err := sign.ReadSecretFile(flags.Root)
+	if err != nil {
+		return err
+	}
+	index, err := publicKeys(flags.Index, "--index")
+	if err != nil {
+		return err
+	}
+	approval, err := publicKeys(flags.Approval, "--approval")
+	if err != nil {
+		return err
+	}
+	valid, err := duration(flags.Valid, "--valid")
+	if err != nil {
+		return err
+	}
+	if err := pack.Keyring(flags.Dir, root, index, approval, time.Now(), valid); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "wrote %s; users add the registry with its root key %s\n", filepath.Join(flags.Dir, pack.KeyringFile), root.Public())
+	return nil
+}
+
+func registryAdd(out io.Writer, flags registryAddFlags) error {
+	if err := required(flags.Dir, "DIR"); err != nil {
+		return err
+	}
+	if err := required(flags.Build, "OUT/VERSION"); err != nil {
+		return err
+	}
+	var proof []byte
+	if flags.Proof != "" {
+		var err error
+		if proof, err = os.ReadFile(flags.Proof); err != nil {
+			return err
+		}
+	}
+	if err := pack.Add(flags.Dir, flags.Build, pack.AddOptions{Proof: proof, Host: flags.Host}); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "added %s to %s; publish it with: %s registry build\n", flags.Build, flags.Dir, name)
+	return nil
+}
+
+func registryApprove(out io.Writer, flags registryApproveFlags) error {
+	if err := required(flags.Dir, "DIR"); err != nil {
+		return err
+	}
+	app, version, err := appVersion(flags.Release)
+	if err != nil {
+		return err
+	}
+	secret, err := secretFrom(flags.Key, flags.KeyEnv, "key", "key-env")
+	if err != nil {
+		return err
+	}
+	if err := pack.Approve(flags.Dir, app, version, secret, time.Now()); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "approved %s@%s with %s\n", app, version, secret.ID)
+	return nil
+}
+
+func registryTakedown(out io.Writer, flags registryTakedownFlags, revoke bool) error {
+	if err := required(flags.Dir, "DIR"); err != nil {
+		return err
+	}
+	app, version, err := appVersion(flags.Release)
+	if err != nil {
+		return err
+	}
+	reason := format.Text{"en": flags.Reason}
+	what := "yanked"
+	if revoke {
+		what = "revoked"
+		err = pack.RevokeVersion(flags.Dir, app, version, reason, time.Now())
+	} else {
+		err = pack.Yank(flags.Dir, app, version, reason, time.Now())
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "%s %s@%s; the next registry build publishes it\n", what, app, version)
+	return nil
+}
+
+func registryRevokeKey(out io.Writer, flags registryRevokeKeyFlags) error {
+	for _, each := range []struct{ value, flag string }{{flags.Dir, "DIR"}, {flags.Publisher, "PUBLISHER"}, {flags.KeyID, "KEYID"}} {
+		if err := required(each.value, each.flag); err != nil {
+			return err
+		}
+	}
+	since, err := format.ParseTime("--since", flags.Since)
+	if err != nil {
+		return usage("%v", err)
+	}
+	if err := pack.RevokeKey(flags.Dir, flags.Publisher, flags.KeyID, since, format.Text{"en": flags.Reason}); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "revoked %s's key %s; the next registry build publishes it\n", flags.Publisher, flags.KeyID)
+	return nil
+}
+
+func registryBuild(out io.Writer, flags registryBuildFlags) error {
+	if err := required(flags.Dir, "DIR"); err != nil {
+		return err
+	}
+	secret, err := secretFrom(flags.IndexKey, flags.IndexKeyEnv, "index-key", "index-key-env")
+	if err != nil {
+		return err
+	}
+	expiry, err := duration(flags.Expiry, "--expiry")
+	if err != nil {
+		return err
+	}
+	if err := pack.BuildIndex(flags.Dir, secret, pack.IndexOptions{Expiry: expiry}); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "wrote %s\n", filepath.Join(flags.Dir, pack.IndexFile))
+	return nil
+}
+
+func registryCheck(out io.Writer, flags registryCheckFlags) error {
+	if err := required(flags.Registry, "DIR_OR_URL"); err != nil {
+		return err
+	}
+	root, err := sign.ParseIDPublic(flags.Root)
+	if err != nil {
+		return usage("--root: %v", err)
+	}
+	options := pack.CheckOptions{Root: root, Files: flags.Files}
+	for _, path := range splitList(flags.Proof, false) {
+		publisher, data, _, err := proofKeys(path)
+		if err != nil {
+			return err
+		}
+		if options.Proofs == nil {
+			options.Proofs = map[string][]byte{}
+		}
+		options.Proofs[publisher] = data
+	}
+	if err := pack.CheckRegistry(context.Background(), flags.Registry, options); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "%s: ok\n", flags.Registry)
+	return nil
+}
+
+func releaseApp(ctx context.Context, out io.Writer, flags releaseFlags) error {
+	if flags.Store != "" {
+		return usage("--store: not yet (publishing to a store comes with milestone 3); use --to DIR to self-host")
+	}
+	secret, err := secretFrom(flags.Key, flags.KeyEnv, "key", "key-env")
+	if err != nil {
+		return err
+	}
+	var indexKey sign.Secret
+	var proof []byte
+	if flags.To != "" {
+		if indexKey, err = secretFrom(flags.IndexKey, flags.IndexKeyEnv, "index-key", "index-key-env"); err != nil {
+			return err
+		}
+		if flags.Proof != "" {
+			if proof, err = os.ReadFile(flags.Proof); err != nil {
+				return err
+			}
+		}
+	}
+	if err := pack.Check(flags.Dir); err != nil {
+		return err
+	}
+	registryDir := ""
+	if flags.To != "" && flags.Seq == 0 {
+		registryDir = flags.To
+	}
+	built, err := pack.Build(ctx, buildOptions(flags.Dir, flags.Version, flags.Channel, flags.Platforms, flags.Out, registryDir, flags.Seq))
+	if err != nil {
+		return err
+	}
+	if err := pack.Sign(built.Dir, secret); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "built and signed %s %s (seq %d) in %s\n", built.Release.App, built.Release.Version, built.Release.Seq, built.Dir)
+	if flags.To == "" {
+		return nil
+	}
+	if err := pack.Add(flags.To, built.Dir, pack.AddOptions{Proof: proof, Host: true}); err != nil {
+		return err
+	}
+	if err := pack.BuildIndex(flags.To, indexKey, pack.IndexOptions{}); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "added it to %s and wrote its index\n", flags.To)
+	return nil
+}

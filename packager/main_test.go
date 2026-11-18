@@ -1,0 +1,142 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func call(t *testing.T, want int, args ...string) string {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	if status := run(args, &stdout, &stderr); status != want {
+		t.Fatalf("%s: status %d, not %d\n%s%s", strings.Join(args, " "), status, want, stdout.String(), stderr.String())
+	}
+	if want != 0 && stderr.Len() == 0 {
+		t.Fatalf("%s: failed without a word", strings.Join(args, " "))
+	}
+	return stdout.String()
+}
+
+func put(t *testing.T, path string, data string, mode os.FileMode) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(data), mode); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// newKey makes a key file and gives its public key.
+func newKey(t *testing.T, path string, more ...string) (string, string) {
+	t.Helper()
+	out := call(t, 0, append([]string{"key", "new", "--out", path}, more...)...)
+	public, rest, _ := strings.Cut(out, "\n")
+	if !strings.Contains(public, ":ed25519:") {
+		t.Fatalf("key new printed %q", out)
+	}
+	return public, rest
+}
+
+func TestOperands(t *testing.T) {
+	cases := []struct{ in, want []string }{
+		{[]string{"registry", "add", "site", "out/1.0", "--host"}, []string{"registry", "add", "--host", "--dir=site", "--build=out/1.0"}},
+		{[]string{"build", "--version", "1.0", "--channel", "beta", "--channel", "stable", "app"}, []string{"build", "--version=1.0", "--dir=app", "--channel=beta\nstable"}},
+		{[]string{"registry", "yank", "site", "a.com/x@1", "--reason", "-bad", "help"}, []string{"registry", "yank", "--reason=-bad", "--dir=site", "--release=a.com/x@1", "help"}},
+		{[]string{"registry"}, []string{"registry"}},
+		{[]string{"key", "new", "--out=k"}, []string{"key", "new", "--out=k"}},
+	}
+	for _, each := range cases {
+		got, err := operands(each.in)
+		if err != nil || !slices.Equal(got, each.want) {
+			t.Errorf("%q: %q %v", each.in, got, err)
+		}
+	}
+	if _, err := operands([]string{"check", "a", "b"}); err == nil {
+		t.Error("two operands to check")
+	}
+}
+
+func TestUsage(t *testing.T) {
+	if out := call(t, 0, "--version"); !strings.HasPrefix(out, name+" ") {
+		t.Fatalf("--version: %q", out)
+	}
+	if out := call(t, 0, "help"); !strings.Contains(out, "registry") {
+		t.Fatalf("help: %q", out)
+	}
+	call(t, 0, "registry", "add", "help")
+	call(t, 2, "registry")
+	call(t, 2, "check", "--nonsense")
+	call(t, 2, "check", "a", "b")
+	call(t, 2, "build", t.TempDir())
+	call(t, 2, "sign", t.TempDir())
+	call(t, 2, "release", "--version", "1.0.0", "--store", "https://appkatalog.net")
+	call(t, 1, "check", t.TempDir())
+}
+
+func TestTheWholeFlow(t *testing.T) {
+	work := t.TempDir()
+	app := filepath.Join(work, "hello")
+	call(t, 0, "init", app, "--app", "example.com/hello", "--platforms", "linux/amd64", "--platforms", "windows/amd64")
+	call(t, 1, "check", app) // the dist folders are empty
+	put(t, filepath.Join(app, "dist/linux-amd64/bin/hello"), "#!/bin/sh\necho hello\n", 0o755)
+	put(t, filepath.Join(app, "dist/windows-amd64/bin/hello.exe"), "MZ stand-in", 0o755)
+	call(t, 0, "check", app)
+
+	publisher, proof := newKey(t, filepath.Join(work, "publisher.key"), "--publisher", "example.com", "--name", "Example")
+	_, proof, ok := strings.Cut(proof, "\n") // after the comment line
+	if !ok || !strings.Contains(proof, `"appkatalog/publisher"`) {
+		t.Fatalf("the proof: %q", proof)
+	}
+	put(t, filepath.Join(work, "appkatalog.json"), proof, 0o644)
+	other, _ := newKey(t, filepath.Join(work, "other.key"))
+	root, _ := newKey(t, filepath.Join(work, "root.key"))
+	index, _ := newKey(t, filepath.Join(work, "index.key"))
+	approval, _ := newKey(t, filepath.Join(work, "approval.key"))
+
+	call(t, 0, "build", app, "--version", "1.0.0")
+	built := filepath.Join(app, "out/1.0.0")
+	call(t, 2, "verify", built)
+	call(t, 1, "verify", built, "--key", publisher) // not signed yet
+	call(t, 0, "sign", built, "--key", filepath.Join(work, "publisher.key"))
+	call(t, 0, "verify", built, "--key", publisher)
+	call(t, 0, "verify", built, "--proof", filepath.Join(work, "appkatalog.json"))
+	call(t, 1, "verify", built, "--key", other)
+
+	site := filepath.Join(work, "site")
+	call(t, 0, "registry", "init", site, "--id", "registry.example.com", "--url", site)
+	call(t, 0, "registry", "keyring", site, "--root", filepath.Join(work, "root.key"), "--index", index, "--approval", approval)
+	call(t, 1, "registry", "add", site, built, "--host") // a new publisher without its proof
+	call(t, 0, "registry", "add", site, built, "--proof", filepath.Join(work, "appkatalog.json"), "--host")
+	call(t, 1, "registry", "approve", site, "example.com/hello@1.0.0", "--key", filepath.Join(work, "index.key"))
+	call(t, 0, "registry", "approve", site, "example.com/hello@1.0.0", "--key", filepath.Join(work, "approval.key"))
+	data, err := os.ReadFile(filepath.Join(work, "index.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("AK_TEST_INDEX_KEY", string(data))
+	call(t, 0, "registry", "build", site, "--index-key-env", "AK_TEST_INDEX_KEY")
+	call(t, 0, "registry", "check", site, "--root", root, "--files")
+	call(t, 1, "registry", "check", site, "--root", other)
+
+	// the next version in one step, into the self-hosted registry
+	call(t, 0, "release", app, "--version", "1.1.0", "--key", filepath.Join(work, "publisher.key"), "--to", site, "--index-key", filepath.Join(work, "index.key"))
+	call(t, 0, "registry", "check", site, "--root", root, "--files", "--proof", filepath.Join(work, "appkatalog.json"))
+	call(t, 0, "registry", "yank", site, "example.com/hello@1.0.0", "--reason", "Broken")
+	call(t, 0, "registry", "revoke-key", site, "example.com", "5be1c0de44a1f2e9", "--since", "2026-10-30T00:00:00Z", "--reason", "Stolen")
+	call(t, 0, "registry", "build", site, "--index-key", filepath.Join(work, "index.key"))
+	call(t, 0, "registry", "check", site, "--root", root)
+
+	call(t, 0, "key", "rotate", "--old", filepath.Join(work, "publisher.key"), "--new", filepath.Join(work, "other.key"), "--publisher", "example.com")
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(filepath.Join(work, "other.key"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		call(t, 1, "sign", built, "--key", filepath.Join(work, "other.key")) // a key file others may read
+	}
+}
