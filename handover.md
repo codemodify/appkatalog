@@ -3,57 +3,141 @@
 ## What it is
 A general, white-label, cross-platform app market, the rebuild of
 agoratool (frozen at its commit a29d0c3) on goframework. The owner owns
-appkatalog.com and appkatalog.net.
+appkatalog.com and appkatalog.net. docs/spec.md is the design (approved
+by the owner's "build everything agreed", 2026-11-18), docs/decisions.md
+every owner decision.
 
-Programs (planned): appkatalogd (daemon, owns state), appkatalog (CLI),
-appkatalog-gui (desktop-web; same page as the WUI), appkatalog-tui,
-appkatalog-wui, appkatalog-packager, appkatalog-registry (store service),
-appkatalog-fleet (company control), appkatalog-shim.
+Programs (spec 1): appkatalogd (daemon, owns state), appkatalog (CLI,
+also `appk`), appkatalog-shim, appkatalog-packager: **built (M1)**.
+appkatalog-gui (desktop-web), -tui, -wui (M2), appkatalog-registry (the
+store service, M3), appkatalog-fleet (M4): not yet.
+
+## Layout
+| folder | is |
+|---|---|
+| `akapi/` | the daemon's API, `akapi.Katalog` (stub generated: `go generate ./akapi`; drift test) and the jobs state event |
+| `daemon/` | appkatalogd: app-as-service-w-plugins, clients on a Unix socket only (LocalSockets), `install`/`uninstall` the user service |
+| `cli/` | appkatalog (and appk): cliflags with an operand pass (cliflags has no positional arguments, goframework R144), terminal-progress-line, `--json` |
+| `shim/` | appkatalog-shim: standard library only (internal/launch), exec on POSIX, a job object on Windows |
+| `packager/`, `internal/pack/` | appkatalog-packager and its library (the e2e fixtures use the library) |
+| `internal/format/` | every document of the registry format and the validation rules (spec 2.3) |
+| `internal/sign/` | the signed bytes (spec 3.4), key IDs, key files (goframework R306 closed app-only) |
+| `internal/registry/` | reading a static registry as a client: the index chain (spec 3.5), pinned files, approvals |
+| `internal/service/` | the daemon's core: state, registries, trust, jobs, the install pipeline, shims, pins, remove, switch, policies, cache |
+| `internal/launch/` | ~/.appkatalog's layout and the shim's resolution (owner, folder pin, active, commands.json); shared by the shim and `appkatalog run` |
+| `internal/desktop/` | desktop entries on Linux and the BSDs (the R304 workaround) |
+| `internal/link/` | the Go clients' connection (ensure starts the daemon on the default address) |
+| `e2e/` | the threats of spec 3.7 as tests (in process), TestSmoke (the built programs), `e2e/smoke/` the pre-try gate's entry |
 
 ## The owner's rules
 - docs/decisions.md holds every design decision (2026-11-17/18). Follow it.
 - The suite rules: ../CLAUDE.md (framework first, std lib only, the loop,
   capped.sh, GOPROXY=off, commit locally only, no attribution).
+- Keys (when the UIs come): only the approved ones (decisions.md 21).
 
-## Build, test, run
-Nothing to build yet (design stage). Wiring: go.work by
-goframework.io/tools/app-workspace.py.
+## Build, test, run (checked 2026-11-18)
+```sh
+B=/some/bin
+capped.sh env -i HOME=$HOME PATH=$PATH GOPROXY=off GOMEMLIMIT=2GiB GOFLAGS=-p=4 DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent \
+  sh -c "go build -o $B/appkatalogd ./daemon && go build -o $B/appkatalog ./cli && go build -o $B/appkatalog-shim ./shim && go build -o $B/appkatalog-packager ./packager"
+capped.sh env -i ... go test -race ./...                       # e2e included (about 40 s)
+capped.sh env -i ... GOOS=windows go vet ./...                 # linux, windows, darwin, freebsd: clean
+python3 ~/go/src/goframework.io/tools/pretry.py appkatalog     # the pre-try gate
+```
+A try by hand (a temp home; the runtime folder short: a socket path has at
+most 107 bytes):
+```sh
+appkatalog-packager key new --out pub.key --publisher example.com > pub.out   # 1st line: id:ed25519:key; then the proof file
+appkatalog-packager key new --out root.key; ... index.key; ... approval.key
+appkatalog-packager init --app example.com/hello --platforms linux/amd64 app/   # fill app/dist/linux-amd64/, edit appkatalog-app.json
+appkatalog-packager build --version 1.0 --seq 1 app/ && appkatalog-packager sign --key pub.key app/out/1.0
+appkatalog-packager registry init reg --id test.example --url file://$PWD/reg/
+appkatalog-packager registry keyring reg --root root.key --index <index pub> --approval <approval pub>
+appkatalog-packager registry add reg app/out/1.0 --proof proof.json --host && appkatalog-packager registry build reg --index-key index.key
+HOME=... XDG_RUNTIME_DIR=... appkatalogd &
+appkatalog registry add file://$PWD/reg/ --key <root pub>
+appkatalog trust accept example.com <publisher pub>      # offline: its proof location is on the internet
+appkatalog install hello && ~/.appkatalog/bin/hello
+```
 
 ## Where it stands
-- 2026-11-18: repository created (branch dev), design decided.
-- 2026-11-18: **docs/spec.md written for the owner's review** (sections
-  1-13: programs, registry format, trust, daemon, pipeline, UIs with ASCII
-  mockups, CLI, packager, store, fleet, framework use and gaps,
-  milestones, 21 open questions). docs/registry-examples/ holds the
-  example JSON (index, listing, a full manifest, proof files, the
-  authoring file, a brand, a fleet policy) with real Ed25519 signatures
-  from throwaway keys (the generator stays out of the repository; it
-  re-verifies every signature). Everything the spec adds beyond
-  decisions.md is marked "(filled in)".
-- 2026-11-18: the owner answered the spec's questions (decisions.md,
-  "Spec open questions, the owner's answers"); **spec.md revised to
-  follow them**: full IDs always (no short form), appkatalog's own ID
-  appkatalog.net/appkatalog, the authoring file renamed
-  appkatalog-app.json (the proof file stays appkatalog.json), DNS TXT
-  proofs dropped, ~/.appkatalog for every edition, the storage footer
-  kept (owner-approved exception), CLI alias `appk`, the keys approved
-  (Alt+X quits the TUI, no Ctrl+Q). Section 13 keeps the record; open:
-  12 (GUI chrome, pending the desktop-web embedding investigation) and
-  18 (code signing, later). The examples' signed content didn't change
-  (only authoring/appkatalog.json renamed); every JSON file parses and
-  every signature whose public key is in the files re-verifies (the
-  fleet policy's key was never written down; its file is unchanged).
-- Framework gaps filed: goframework app-requests.md R304-R310
-  (goframework 396c61a): desktop entries, PATH/Places.Bin, a signing
-  format, confined links and safe modes, desktop-web's tray menu and
-  badge, the app protocol over desktop-web's bridge, hashing while
-  downloading. "Version ordering" is not a gap (release sequence;
-  xtend-strings NaturalCompare for min_os).
+- 2026-11-18: repository created, design decided, docs/spec.md written and
+  revised with the owner's answers (see git log for the docs commits).
+- **2026-11-18: M1 built** (the owner: "build everything agreed"):
+  - goframework first: R305 (vfs-source-disk 06f50cc: Places.Bin and
+    `pathenv`; system-native-windows 18ad20c), R307 (vfs-operations
+    4dbeb66 ConfineLinks/SafeModes, vfs-tests 5d5a9bf), R310
+    (networking-http-client eb3be2b, hashing while downloading), R306
+    closed app-only; ledger goframework 2cc79d4.
+  - appkatalog b76a210 (format, sign, registry), d11a028 (packager),
+    7d37940 (gofmt), d23a1f2 (daemon, CLI, shim), ed7c9ff (e2e, smoke).
+  - `go test -race ./...` passes; vet clean on linux, windows, darwin,
+    freebsd. **Pre-try gate 2026-11-18: PASS** (tests 39 s, build 2 s,
+    VM 9/9 steps in desk: fixtures by the packager, daemon, registry by
+    root key, install and shim, menu entry and icons, update and switch,
+    folder pin, attacks refused, remove with data).
+  - TestHTTPSRegistry: a registry over TLS, a cut download resumed, other
+    bytes refused (R310 checked in real use); ledger goframework e9f2e58
+    (R305/R307/R310 closed, R317/R318 filed).
+- What M1 does not do yet (later milestones, the CLI says so): remote
+  daemons (`--daemon wss://`, `remote`), `--system` and fleet, the UIs,
+  the store service, brands, Windows/macOS desktop entries (the shim and
+  the pipeline build and vet for every OS; Windows' shim and job object
+  are untested in a VM).
+
+## Decisions made in M1 where the spec was silent (for the owner to confirm)
+1. **Offline/air-gapped publisher trust**: spec 3.2's "trust the
+   registry's publisher list" cannot work as written: the index's
+   `publishers[].keys` are key IDs, not keys. M1 pins a publisher's key by
+   hand instead: `appkatalog trust accept <publisher> <id>:ed25519:<key>`
+   (the key's ID is checked against the key). The smoke uses it.
+2. **One top folder** is stripped only when the commands are under it and
+   not at the archive's root (an archive holding only `bin/` keeps it).
+3. **An older version made active** sets the hold at once (the "Keep
+   using?" question answered yes); the CLI prints how to lift it.
+4. **The CLI asks nothing** in M1: defaults and autostart only with
+   `--defaults`/`--autostart`; `remove` asks nothing (data only with
+   `--data`); `--yes` is accepted.
+5. **Absolute entry names** (`/x`) in a tar are read as relative by
+   vfs-source-archive-tar (as GNU tar does) and land inside the version's
+   folder; entries with `..` are refused (the readers' `Skipped`). The
+   spec says absolute names are refused: that needs the raw names (a
+   framework row, R318).
+6. **Download failures with wrong bytes** (checksum, past the signed
+   size) are refusals (exit 4), other download failures failures (exit 1).
+7. The packager's provisional choices (its 24 items: seq from `--seq`,
+   `--registry` or out/'s history; unknown members of
+   appkatalog-app.json refused; `@file` texts; hosted URLs relative only
+   in file:// registries; CHANGELOG headings with trailing text...) are
+   in the packager's code comments; listed in the M1 report.
+8. Proof files are re-read when a release is signed by a key the pin
+   lacks; the daily re-read (spec 3.2) is not done yet (the index's
+   revocations reach the client at each refresh).
+
+## Framework modules used
+app-as-service-w-plugins, app-spec (clienthost, protocol, transport),
+app-plugin (client, ensure, ensure/userservice, stub), cliflags,
+terminal-progress-line/-spec, networking-http-client (Get, Download),
+vfs, vfs-source-disk (UserPlaces, Single, WriteFile, Usage, pathenv),
+vfs-source-archive-tar/-zip (open with MaxEntries/MaxUnpacked, Skipped;
+writers for the packager), vfs-operations (Copy, ConfineLinks,
+SafeModes), codecs-compress-xz, codecs-image-webp, graphics-svg,
+system-info-all (OS version), system-service-all (the user service),
+logging-config, flow (not yet: jobs are plain goroutines with contexts).
+Could use: networking-http-client Conditional for the registry refresh,
+flow for the jobs, xtend-strings NaturalCompare (min_os is compared by
+the daemon's own numeric parts today).
+
+## Gaps filed (goframework app-requests.md)
+- R304 desktop entries (workaround internal/desktop, Linux/BSD), R308,
+  R309 (M2) as before.
+- R317: the tar and zip writers can't make reproducible links and
+  folders (Mkdir takes no Modified, Symlink no options, zip no Link).
+- R318: the archive readers clean absolute names silently.
 
 ## Next steps
-1. Open question 12 (GUI chrome): the desktop-web embedding
-   investigation, then the owner decides; 18 (code signing) later.
-2. The owner approves docs/spec.md.
-3. M1 (spec section 12), after the owner approves: format, packager,
-   static registry, CLI, daemon install; its pre-try gate entry
-   (e2e/smoke/) with a local static registry.
+1. The owner tries M1 (the CLI) and answers the decisions above.
+2. tools/footprint-apps.json: add appkatalog's four programs (the
+   framework's tool; its baseline file had someone else's edits).
+3. M2: the UIs (open question 12 decided: page-drawn title bar, R315
+   built), then M3 store, M4 fleet, M5 brands/other OSes/packages.
