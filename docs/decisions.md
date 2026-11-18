@@ -1,0 +1,78 @@
+# appkatalog: the owner's decisions
+
+2026-11-17
+- Scope: a general, cross-platform, white-label app market (not only the suite/distro catalogue).
+- Registry format: designed from scratch; keep agoratool's good ideas (agoratool was inspired by the JetBrains Toolbox).
+- App files: hosted by the publisher or by the registry, either; checksums and signatures make both safe.
+- Trust ("approved"): all three layers. Checksums always; publisher signatures; optional curator approval signatures with a review queue on the registry server. Each user or company (brand) sets which keys it trusts.
+- Built entirely on goframework, in the suite's shape (daemon + GUI + TUI + WUI, plus CLI, packager, registry server).
+- Features kept: version swapping (versions side by side, switch instantly); per-folder version pins (a small file in a folder picks the version the shim runs there); central server mode (a company server pushes/allows installs to many machines); tray icon. Dropped: the Toolbox-style projects launcher.
+- Install scope: both; per-user by default (no admin rights), system-wide when run with admin rights.
+- Default registry: appkatalog.net, run and curated by the owner; brands can replace it.
+- Branding: build-time plus signed config; a brand's build bakes in name, logo, default registry and trusted keys; users can't silently swap registries (enforced by trust keys).
+- Layout: one repository, suite names: appkatalogd (daemon), appkatalog (CLI), appkatalog-gui, appkatalog-tui, appkatalog-wui, appkatalog-packager, appkatalog-registry.
+- Installing appkatalog itself: signed per-OS downloads on appkatalog.com (checksums + signature, HTTPS, never curl -k); OS packages (deb/rpm/pkg, MSI, macOS .pkg, the future distro's package); self-update through its own registry.
+- Old agoratool repo: commit the June work (without binaries, test payloads or tokens), then freeze it.
+- Programs (2026-11-17): appkatalogd, appkatalog (CLI), appkatalog-gui, appkatalog-tui, appkatalog-wui, appkatalog-packager (incl. a brand command), appkatalog-registry, appkatalog-shim. **appkatalog-gui is built on goframework.io/desktop-web** (the page in a desktop window, tray included), not desktop-ui.
+- Registry (2026-11-17): clients and daemons only ever read static files (a small signed index.json listing each app's latest version and manifest hash, plus one manifest per app), from any host: web server, CDN, S3, file share. A company hosting its own registry needs no server: it maintains the files with appkatalog-packager's offline registry commands (add, approve, build/sign, check). appkatalog-registry is the store operator's service (appkatalog.net): developer accounts and scoped tokens, publish/upload API, optional file hosting, curators' review queue (approval adds the store's signature); it writes the same static files.
+
+## Manifest (2026-11-17)
+- App identity: publisher/name ("codemodify/commander"), unique per publisher account.
+- Commands: each version lists its commands (name, path per platform) that get a shim on PATH, and which get a desktop menu entry (title, icon); one is the main one.
+- Versions: any string the publisher uses; order from a release sequence the manifest keeps (never text sorting); release channels (stable, beta, nightly...) users subscribe to.
+- Packages: portable archives only (tar.xz, zip), unpacked into appkatalog's own folders; native installers out of scope.
+- Kept from agoratool: app-level vs version-level fields; one archive per os/arch (Go's names); authoring URL templates ({app} {version} {os} {arch}) stripped at publish; vendor/publisher name and URL; strict slugs.
+- Media: icon and each screenshot listed as its own file with URL, size and checksum (PNG/JPEG/WebP; SVG only rasterised, never served raw); clients fetch only what they show.
+- Languages: every text field (title, summary, description, release notes) is a map by language code with an English fallback.
+- Dependencies: none; every package is fully self-contained.
+- Each version carries: release notes (markdown, per language), mirror URLs per file (tried in order; the checksum makes any mirror safe), minimum OS version per platform, declared permissions (network, files, camera...; shown to the user, informational until sandboxing).
+
+## Keys and trust (2026-11-17)
+- Ed25519 (standard library). A publisher signs a release record (version + checksum of every file, platform, screenshot): one signature per release.
+- Registry signs the index with a timestamp and an expiry; the expiry is set per registry (declared in the index; default 7 days); clients refuse an expired index (installed apps keep running).
+- Key rotation (new key signed by the old) and revocation (listed in the signed index).
+- Publisher identity = proof location, like Go module paths: `codemodify.net/commander` -> key at https://codemodify.net/.well-known/appkatalog.json or a DNS TXT record on the domain; `github.com/codemodify/commander` -> appkatalog.json in the repository github.com/codemodify/appkatalog (same rule for GitLab, Codeberg...). The UI may show a short form. The client pins the key at first install and warns loudly on a change without a proper rotation.
+- Private keys: the publisher's own business. The packager takes the key the developer provides (a key file or path given to it) and signs; appkatalog doesn't store or manage where it lives.
+- Default policy for the appkatalog.net edition: any validly signed version installs; curator approval is shown as a badge. (Brands may set stricter policies.)
+
+## Daemon and API (2026-11-17)
+- Transport: goframework's app service (local socket / named pipe + user-only token file); the WUI program serves the page and talks to the daemon over it. No token in pages, no open port by default.
+- Apps run directly through their shim, never as the daemon's children.
+- Jobs and live progress events (resolve, download, verify, unpack, link, done), kept from agoratool.
+- Updates: per app, notify (default) or auto-update, or hold at a version.
+- System-wide installs: administrators only; every user sees and runs them.
+- Remote management: opt-in remote access; a daemon can expose an authenticated, TLS-protected API to be managed from another machine; off by default.
+- Old versions: kept until the user removes them (no automatic cleanup).
+
+## Install pipeline (2026-11-17)
+- Steps: resolve (manifest, channel, os/arch, policy) -> download (mirrors in order, resume, hash while downloading) -> verify (every checksum, the publisher's signature on the release record, the brand policy; nothing unpacked before) -> unpack into staging safely (no absolute or .. paths, links confined, size and file-count limits) -> atomic move to apps/<publisher>/<name>/<version>/ -> shims + desktop entries -> switch current, record state. Any failure removes staging and leaves the previous state intact. Registry-supplied names/paths always validated against strict rules.
+- Shim: one tiny appkatalog-shim program, copied/hard-linked under each command's name, reads its own name, resolves the folder pin or current version, starts the app directly (all OSes, Windows included).
+- Folders: one folder in the home, the same on every OS: ~/.appkatalog (apps, cache, state, bin with the shims; bin added to PATH by appkatalog's own setup). System-wide installs in the OS's system location (decided later).
+- Desktop integration, all declared in the manifest and done by appkatalog: menu entries and icons (.desktop / Start menu / macOS Applications), file associations, URL handlers, autostart (asked first).
+- No install/uninstall scripts: declarative only; no publisher code runs at install time.
+- App data: the manifest may declare the app's data folders; on remove, appkatalog offers "also delete its data" (off by default) with its size.
+
+## UIs (2026-11-18, in progress)
+- GUI and WUI share one web page; the GUI is that page in a desktop-web window, plus tray, notifications and native dialogs.
+- Tray: update badge + menu (open, update all, quit); desktop notifications (updates available/installed, failures); start minimised at login (asked first).
+- Registries: one merged catalogue, each app showing which registry lists it, a filter per registry; check against how agoratool's UI does it.
+- Navigation (2026-11-18): agoratool's layout, with its glitches fixed: one page with the app list (app details and Settings as agoratool opens them); no Discover/Library/Updates sections; an "installed only" toggle filters the list. From Toolbox: the download size shown before installing. Glitches to fix: unlabelled icons (text labels/tooltips), red crosses for 'not installed', a progress bar that never moves and no feedback on the install button, page reload after every action, unlinked projects page (projects dropped anyway), registries shown only as URLs, silently hidden name clashes (publisher/name identity fixes it), installed apps hidden when their registry is off.
+- Rows, progress and updates (2026-11-18): agoratool's row kept: "☁ registry latest → 🖥 installed" version pair; "not installed" as plain text (no ×·×·×); red installed version = update available, with a labelled Update button; live progress (named phases, Cancel) both in the row and in the details window; no page reloads. Update count on the "installed only" toggle, an Update all button in the title bar while updates wait, the tray badge.
+- UI details: agoratool's details window (Overview, Versions) and Settings kept, fixed: a title and icon in the details window, screenshots as a strip, not stacked full width.
+
+## Packager (2026-11-18)
+- Commands: init (starter appkatalog.json, platform list), build (archive each platform folder as .tar.xz/.zip, checksums, sizes, commands, desktop entries, media), sign (with the key the developer provides), publish (upload to a store's appkatalog-registry with a token, or write files for self-hosting), key new (optional key pair), registry add|approve|build|check (a company's own static registry), brand (a branded appkatalog edition: name, logo, default registry, trusted keys).
+- Input: a folder per platform (dist/linux-amd64/, dist/windows-arm64/...), as agoratool.
+- CI: one command that works in any CI, plus documented GitHub Actions and GitLab CI recipes.
+- Metadata: appkatalog.json in the developer's repo (validated by the packager); per-version notes from a CHANGELOG or a notes file. Authoring URL templates ({app} {version} {os} {arch}) kept, stripped at publish.
+
+## Registry service, appkatalog-registry (2026-11-18)
+- Developer auth: the signature is the login. No developer accounts: an upload is accepted when signed by the key at the publisher's proof location; a new publisher's first publish waits for a curator's OK. Tokens only for the store's curators.
+- Review: a web page served by the registry: the queue, a diff of manifest changes, the checks run, approve/reject with a reason; curators log in with their token/key.
+- Takedown: yank (hidden from new installs; existing installs kept, shown as withdrawn), revoke with warning (a version or publisher key marked dangerous; clients warn and offer removal), remove publisher (dropped from the index with all their apps).
+- Hosting on appkatalog.net: publisher-hosted files only at first (metadata only); hosting later.
+
+## Companies and brands (2026-11-18)
+- Central server mode is a separate program, **appkatalog-fleet** (the program list grows to: appkatalogd, appkatalog, appkatalog-gui, -tui, -wui, -packager, -registry, -fleet, -shim). A company's fleet server tells machines (their daemons in client mode): allowed apps/publishers, required apps (installed and kept updated), pinned versions; machines report back what's installed and failures.
+- System-wide installs: OS standard places: /opt/appkatalog (Linux/BSD), /Library/appkatalog (macOS), %ProgramFiles%\appkatalog (Windows); shims in /usr/local/bin or on the Windows PATH.
+- A brand (appkatalog-packager brand) may change: name, logo, colours, About text; default registries and trusted keys, and whether users may add others; the install policy; and may remove the "powered by" credit.
