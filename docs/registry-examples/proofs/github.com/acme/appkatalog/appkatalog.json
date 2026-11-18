@@ -1,0 +1,27 @@
+{
+  "kind": "appkatalog/publisher",
+  "schema": 1,
+  "publisher": "github.com/acme",
+  "name": {
+    "en": "Acme Tools"
+  },
+  "url": "https://acme.example.com",
+  "keys": [
+    {
+      "id": "2c33f8f9b20bd600",
+      "public": "ed25519:CTkxBa8CbsV40iKVX6Sxgkn4j7epSeUsSLL7wGGT4ng",
+      "added": "2026-10-30T00:00:00Z"
+    }
+  ],
+  "rotations": [],
+  "revoked": [
+    {
+      "id": "5be1c0de44a1f2e9",
+      "public": "ed25519:Anzo0dKnN2TKgY8wOR7IgWjUpETP-LgR5Zq0f4pHwx8",
+      "compromised_since": "2026-10-30T00:00:00Z",
+      "reason": {
+        "en": "Stolen from a CI runner."
+      }
+    }
+  ]
+}

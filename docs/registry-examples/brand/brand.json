@@ -1,0 +1,67 @@
+{
+  "kind": "appkatalog/brand",
+  "schema": 1,
+  "id": "acme-apps",
+  "name": {
+    "en": "ACME Apps",
+    "de": "ACME-Apps"
+  },
+  "logo": "brand/acme-apps.svg",
+  "colours": {
+    "accent": "#1d5fbf",
+    "accent_dark": "#6aa1f0"
+  },
+  "about": {
+    "en": "ACME Corp's approved apps. Questions: the IT desk."
+  },
+  "powered_by": false,
+  "brand_key": {
+    "id": "c0a444e63e83f998",
+    "public": "ed25519:NkOFPuysftkVTQ-3mJbODVXu4i7KzNUqs2uXuuiHoQc"
+  },
+  "config_url": "https://apps.acme.example/brand-config.json",
+  "config": {
+    "signed": {
+      "kind": "appkatalog/brand-config",
+      "brand": "acme-apps",
+      "serial": 3,
+      "issued": "2026-11-18T00:00:00Z",
+      "registries": [
+        {
+          "id": "apps.acme.example",
+          "url": "https://apps.acme.example/registry/",
+          "root": {
+            "id": "a9c3e7f01b22d846",
+            "public": "ed25519:qLFAUHlzeudQvLZTwrOgSqJ5bei1yluU_-XAW4vvIQQ"
+          },
+          "locked": true
+        },
+        {
+          "id": "appkatalog.net",
+          "url": "https://appkatalog.net/registry/",
+          "root": {
+            "id": "a5f56afd8daed85a",
+            "public": "ed25519:EIR6oOqpIkrMgd_KjfsN-pUHmnzHanP3n7Iy8ZVz95Q"
+          },
+          "locked": false,
+          "enabled": false
+        }
+      ],
+      "user_registries": false,
+      "policy": {
+        "install": "approved",
+        "approval_keys": [
+          "0c4d9e1f7a3b5c62"
+        ],
+        "key_change": "refuse",
+        "http_mirrors": false,
+        "max_unpacked": "16GiB",
+        "yanked": "refuse"
+      }
+    },
+    "signature": {
+      "key": "c0a444e63e83f998",
+      "sig": "1QzpgZ1x6Dh/xk661/wgr1Xmxgu4eLHluS7VDI4LZPy/CwJRx7JRAlX1FuriiKRVOmGn3tfC2nDnEJT9Ae00Aw=="
+    }
+  }
+}

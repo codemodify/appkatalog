@@ -1,0 +1,65 @@
+{
+  "signed": {
+    "kind": "appkatalog/fleet-policy",
+    "fleet": "acme-it",
+    "serial": 12,
+    "issued": "2026-11-18T08:00:00Z",
+    "expires": "2026-12-18T08:00:00Z",
+    "groups": {
+      "*": {
+        "registries": [
+          "apps.acme.example"
+        ],
+        "allow": {
+          "publishers": [
+            "codemodify.net",
+            "github.com/acme"
+          ],
+          "apps": []
+        },
+        "deny": {
+          "apps": [
+            "github.com/acme/cli-search@1.2.0"
+          ]
+        },
+        "required": [
+          {
+            "app": "codemodify.net/commander",
+            "channel": "stable",
+            "scope": "system"
+          }
+        ],
+        "pinned": [],
+        "user_installs": "allowed-only",
+        "updates": {
+          "mode": "auto",
+          "window": "02:00-05:00",
+          "local_time": true
+        }
+      },
+      "build-servers": {
+        "required": [
+          {
+            "app": "github.com/acme/cli-search",
+            "channel": "stable",
+            "scope": "system"
+          }
+        ],
+        "pinned": [
+          {
+            "app": "codemodify.net/commander",
+            "version": "2026.11.01"
+          }
+        ],
+        "user_installs": "none"
+      }
+    },
+    "report_every": "6h"
+  },
+  "signatures": [
+    {
+      "key": "b2d03c1776d275c2",
+      "sig": "RO/oUi7lMzcBTalAr6UGVwxTAq2gkfyLTSec8ZDH47EjiLTpD91a0kEOZ5aodP8IRnSaLxeuSCUEF8ukzCMNBA=="
+    }
+  ]
+}

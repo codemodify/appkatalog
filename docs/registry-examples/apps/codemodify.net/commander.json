@@ -1,0 +1,496 @@
+{
+  "kind": "appkatalog/manifest",
+  "schema": 1,
+  "app": {
+    "signed": {
+      "kind": "appkatalog/app-record",
+      "id": "codemodify.net/commander",
+      "publisher": {
+        "id": "codemodify.net",
+        "name": {
+          "en": "codemodify"
+        },
+        "url": "https://codemodify.net"
+      },
+      "title": {
+        "en": "Commander",
+        "de": "Commander",
+        "ro": "Commander"
+      },
+      "summary": {
+        "en": "A two-pane file manager with terminal tabs",
+        "de": "Ein Dateimanager mit zwei Bereichen und Terminal-Tabs",
+        "ro": "Un manager de fișiere cu două panouri și file de terminal"
+      },
+      "description": {
+        "en": "# Commander\n\nTwo panes, **terminal tabs** (local and SSH), a quick viewer and plugins.\n\n- archives browsed as folders\n- remote folders over SFTP, WebDAV and S3\n",
+        "de": "# Commander\n\nZwei Bereiche, **Terminal-Tabs** (lokal und SSH), eine Schnellansicht und Plugins.\n"
+      },
+      "tags": [
+        "files",
+        "file-manager",
+        "terminal"
+      ],
+      "license": {
+        "spdx": "Apache-2.0",
+        "url": "https://codemodify.net/commander/license"
+      },
+      "links": {
+        "home": "https://codemodify.net/commander",
+        "support": "https://codemodify.net/commander/support",
+        "source": "https://github.com/codemodify/commander"
+      },
+      "channels": [
+        "stable",
+        "beta"
+      ]
+    },
+    "signature": {
+      "key": "f7c94b66862ac0c9",
+      "sig": "xAUmjx5BYVG6PeH/XobQm5uTbUU+QkTbx+mtY3mfe0tHAzG9RkN2TK2DcinMdjSa+AV2MbNQHfYYSc5GiU3wAg=="
+    }
+  },
+  "versions": [
+    {
+      "release": {
+        "kind": "appkatalog/release",
+        "app": "codemodify.net/commander",
+        "version": "2026.11.01",
+        "seq": 1,
+        "channels": [
+          "stable"
+        ],
+        "published": "2026-11-01T09:00:00Z",
+        "notes": {
+          "en": "First release on appkatalog.\n\n- two panes\n- terminal tabs",
+          "de": "Erste Version auf appkatalog."
+        },
+        "platforms": {
+          "linux/amd64": {
+            "file": {
+              "name": "commander-2026.11.01-linux-amd64.tar.xz",
+              "size": 24121344,
+              "sha256": "9473e4377e132167e506ff0ef0f436e332b73098578acdc0216c05228a3a26cf",
+              "format": "tar.xz",
+              "unpacked": 71311360
+            },
+            "min_os": "5.10"
+          },
+          "darwin/arm64": {
+            "file": {
+              "name": "commander-2026.11.01-darwin-arm64.tar.xz",
+              "size": 22024192,
+              "sha256": "8b66e1c04c5b18f6d3f5f4c0f70b4485b3669493b91597278f572f68f2db054b",
+              "format": "tar.xz",
+              "unpacked": 66068480
+            },
+            "min_os": "13.0"
+          },
+          "windows/amd64": {
+            "file": {
+              "name": "commander-2026.11.01-windows-amd64.zip",
+              "size": 23072768,
+              "sha256": "c5345687fa926edd79964eee881443a5386daffe611c0673b89102f83f7c2efe",
+              "format": "zip",
+              "unpacked": 69214208
+            },
+            "min_os": "10.0.19041"
+          }
+        },
+        "commands": [
+          {
+            "name": "commander",
+            "main": true,
+            "path": {
+              "linux": "bin/commander-gui",
+              "darwin": "bin/commander-gui",
+              "windows": "bin/commander-gui.exe"
+            },
+            "menu": {
+              "title": {
+                "en": "Commander",
+                "de": "Commander",
+                "ro": "Commander"
+              },
+              "comment": {
+                "en": "Manage files and folders",
+                "de": "Dateien und Ordner verwalten",
+                "ro": "Gestionează fișiere și dosare"
+              },
+              "icon": "icon",
+              "categories": [
+                "System",
+                "FileManager"
+              ]
+            },
+            "opens": {
+              "file_types": [
+                {
+                  "mime": "application/x-commander-session",
+                  "extensions": [
+                    "cmdsession"
+                  ],
+                  "description": {
+                    "en": "Commander session",
+                    "de": "Commander-Sitzung"
+                  },
+                  "default": "ask"
+                }
+              ],
+              "url_schemes": [
+                {
+                  "scheme": "commander",
+                  "default": "ask"
+                }
+              ]
+            },
+            "autostart": {
+              "args": [
+                "--tray"
+              ],
+              "ask": true
+            }
+          },
+          {
+            "name": "commanderd",
+            "path": {
+              "linux": "bin/commanderd",
+              "darwin": "bin/commanderd",
+              "windows": "bin/commanderd.exe"
+            }
+          },
+          {
+            "name": "commander-tui",
+            "path": {
+              "linux": "bin/commander-tui",
+              "darwin": "bin/commander-tui",
+              "windows": "bin/commander-tui.exe"
+            },
+            "menu": {
+              "title": {
+                "en": "Commander (terminal)",
+                "de": "Commander (Terminal)"
+              },
+              "icon": "icon",
+              "terminal": true,
+              "categories": [
+                "System",
+                "FileManager"
+              ]
+            }
+          }
+        ],
+        "media": {
+          "icon": {
+            "name": "icon-256.png",
+            "size": 18211,
+            "sha256": "275e3b30bcb78ab754ce5eb8557c5f9e3fcd45d890238875e4424e92b5a8e196",
+            "type": "image/png",
+            "width": 256,
+            "height": 256
+          },
+          "screenshots": [
+            {
+              "file": {
+                "name": "screenshot-2026.11.01-1.webp",
+                "size": 141022,
+                "sha256": "2d888f439eaa30873f627310d228719f4a8cd08a5f9c55cc48fa4ec83f2b7a89",
+                "type": "image/webp",
+                "width": 1200,
+                "height": 700
+              },
+              "caption": {
+                "en": "Two panes and the quick viewer",
+                "de": "Zwei Bereiche und die Schnellansicht"
+              }
+            },
+            {
+              "file": {
+                "name": "screenshot-2026.11.01-2.png",
+                "size": 201377,
+                "sha256": "86ad842f9e79b441e9d7692698053068ee076c5b50259e95395d7ffbd0d9170c",
+                "type": "image/png",
+                "width": 1200,
+                "height": 700
+              },
+              "caption": {
+                "en": "Terminal tabs"
+              }
+            }
+          ]
+        },
+        "permissions": [
+          "network",
+          "files-all",
+          "notifications",
+          "autostart"
+        ],
+        "data": {
+          "*": [
+            "{home}/.config/commander",
+            "{home}/.data/commander"
+          ]
+        }
+      },
+      "signature": {
+        "key": "4116eb0648f8a81b",
+        "sig": "CT+LdSyW64Xg4jIGBPfjXkWUaYceOM9Cu9USL5tGCUYcN56dJi6EEz0BkvTUsggSObdZT6wFKIgXs5HSjlufBQ=="
+      },
+      "approvals": [
+        {
+          "signed": {
+            "kind": "appkatalog/approval",
+            "registry": "appkatalog.net",
+            "app": "codemodify.net/commander",
+            "version": "2026.11.01",
+            "release_sha256": "087b3dc0fa6593c5957512391bba94019742dce2a007bfc158f3b755bcb5537b",
+            "at": "2026-11-02T08:00:00Z"
+          },
+          "signature": {
+            "key": "27f52a9ef9ecba16",
+            "sig": "SiSd/nYoSezMm5A9sUNht8S92CqZ+as7YXkv4L0h9uTrcmln99kc+YfJu3iyUpWIlhCRqR9SVmch/PM7xmttCQ=="
+          }
+        }
+      ],
+      "urls": {
+        "commander-2026.11.01-linux-amd64.tar.xz": [
+          "https://dl.codemodify.net/commander/2026.11.01/commander-2026.11.01-linux-amd64.tar.xz",
+          "https://mirror.example.org/codemodify/commander/commander-2026.11.01-linux-amd64.tar.xz"
+        ],
+        "commander-2026.11.01-darwin-arm64.tar.xz": [
+          "https://dl.codemodify.net/commander/2026.11.01/commander-2026.11.01-darwin-arm64.tar.xz",
+          "https://mirror.example.org/codemodify/commander/commander-2026.11.01-darwin-arm64.tar.xz"
+        ],
+        "commander-2026.11.01-windows-amd64.zip": [
+          "https://dl.codemodify.net/commander/2026.11.01/commander-2026.11.01-windows-amd64.zip",
+          "https://mirror.example.org/codemodify/commander/commander-2026.11.01-windows-amd64.zip"
+        ],
+        "icon-256.png": [
+          "https://dl.codemodify.net/commander/2026.11.01/icon-256.png"
+        ],
+        "screenshot-2026.11.01-1.webp": [
+          "https://dl.codemodify.net/commander/2026.11.01/screenshot-2026.11.01-1.webp"
+        ],
+        "screenshot-2026.11.01-2.png": [
+          "https://dl.codemodify.net/commander/2026.11.01/screenshot-2026.11.01-2.png"
+        ]
+      },
+      "registry": {
+        "seen": "2026-11-01T09:04:12Z"
+      }
+    },
+    {
+      "release": {
+        "kind": "appkatalog/release",
+        "app": "codemodify.net/commander",
+        "version": "2026.11.18",
+        "seq": 2,
+        "channels": [
+          "beta"
+        ],
+        "published": "2026-11-18T09:30:00Z",
+        "notes": {
+          "en": "- the quick viewer formats JSON for reading\n- SSH tabs keep the host name",
+          "de": "- die Schnellansicht formatiert JSON"
+        },
+        "platforms": {
+          "linux/amd64": {
+            "file": {
+              "name": "commander-2026.11.18-linux-amd64.tar.xz",
+              "size": 24125440,
+              "sha256": "59b1e5c4d81ad9ea069d9f0ba72cab572c5f515c1c1840ee2b25faa622808198",
+              "format": "tar.xz",
+              "unpacked": 71319552
+            },
+            "min_os": "5.10"
+          },
+          "darwin/arm64": {
+            "file": {
+              "name": "commander-2026.11.18-darwin-arm64.tar.xz",
+              "size": 22028288,
+              "sha256": "7329c6930ec95903e1d9b4de01989bf4c541f5cbf6ac0013fb9b8c20e137ad52",
+              "format": "tar.xz",
+              "unpacked": 66076672
+            },
+            "min_os": "13.0"
+          },
+          "windows/amd64": {
+            "file": {
+              "name": "commander-2026.11.18-windows-amd64.zip",
+              "size": 23076864,
+              "sha256": "fcbaf721c84a8f50fe6b8701a08878a3d96b8d4ed9b8fe12e7751a940b14b58d",
+              "format": "zip",
+              "unpacked": 69222400
+            },
+            "min_os": "10.0.19041"
+          }
+        },
+        "commands": [
+          {
+            "name": "commander",
+            "main": true,
+            "path": {
+              "linux": "bin/commander-gui",
+              "darwin": "bin/commander-gui",
+              "windows": "bin/commander-gui.exe"
+            },
+            "menu": {
+              "title": {
+                "en": "Commander",
+                "de": "Commander",
+                "ro": "Commander"
+              },
+              "comment": {
+                "en": "Manage files and folders",
+                "de": "Dateien und Ordner verwalten",
+                "ro": "Gestionează fișiere și dosare"
+              },
+              "icon": "icon",
+              "categories": [
+                "System",
+                "FileManager"
+              ]
+            },
+            "opens": {
+              "file_types": [
+                {
+                  "mime": "application/x-commander-session",
+                  "extensions": [
+                    "cmdsession"
+                  ],
+                  "description": {
+                    "en": "Commander session",
+                    "de": "Commander-Sitzung"
+                  },
+                  "default": "ask"
+                }
+              ],
+              "url_schemes": [
+                {
+                  "scheme": "commander",
+                  "default": "ask"
+                }
+              ]
+            },
+            "autostart": {
+              "args": [
+                "--tray"
+              ],
+              "ask": true
+            }
+          },
+          {
+            "name": "commanderd",
+            "path": {
+              "linux": "bin/commanderd",
+              "darwin": "bin/commanderd",
+              "windows": "bin/commanderd.exe"
+            }
+          },
+          {
+            "name": "commander-tui",
+            "path": {
+              "linux": "bin/commander-tui",
+              "darwin": "bin/commander-tui",
+              "windows": "bin/commander-tui.exe"
+            },
+            "menu": {
+              "title": {
+                "en": "Commander (terminal)",
+                "de": "Commander (Terminal)"
+              },
+              "icon": "icon",
+              "terminal": true,
+              "categories": [
+                "System",
+                "FileManager"
+              ]
+            }
+          }
+        ],
+        "media": {
+          "icon": {
+            "name": "icon-256.png",
+            "size": 18211,
+            "sha256": "275e3b30bcb78ab754ce5eb8557c5f9e3fcd45d890238875e4424e92b5a8e196",
+            "type": "image/png",
+            "width": 256,
+            "height": 256
+          },
+          "screenshots": [
+            {
+              "file": {
+                "name": "screenshot-2026.11.18-1.webp",
+                "size": 141022,
+                "sha256": "c8913cccdf52aec91e76afb07e82d84918c6f39055dc39e334a45c023b7fdefa",
+                "type": "image/webp",
+                "width": 1200,
+                "height": 700
+              },
+              "caption": {
+                "en": "Two panes and the quick viewer",
+                "de": "Zwei Bereiche und die Schnellansicht"
+              }
+            },
+            {
+              "file": {
+                "name": "screenshot-2026.11.18-2.png",
+                "size": 201377,
+                "sha256": "8dff89737696a94faa7b89b3dbd7eeb1fb200de32aa205da2ab6840639b42023",
+                "type": "image/png",
+                "width": 1200,
+                "height": 700
+              },
+              "caption": {
+                "en": "Terminal tabs"
+              }
+            }
+          ]
+        },
+        "permissions": [
+          "network",
+          "files-all",
+          "notifications",
+          "autostart"
+        ],
+        "data": {
+          "*": [
+            "{home}/.config/commander",
+            "{home}/.data/commander"
+          ]
+        }
+      },
+      "signature": {
+        "key": "f7c94b66862ac0c9",
+        "sig": "V1g3ovWUzpoBqOQ9MV8Zr15s1aW4zqct3Oa3T9hZi5ROwt0FkCe8QEnRlRCGuxDhWhESit4mi6Os5iMueo2LAg=="
+      },
+      "approvals": [],
+      "urls": {
+        "commander-2026.11.18-linux-amd64.tar.xz": [
+          "https://dl.codemodify.net/commander/2026.11.18/commander-2026.11.18-linux-amd64.tar.xz",
+          "https://mirror.example.org/codemodify/commander/commander-2026.11.18-linux-amd64.tar.xz"
+        ],
+        "commander-2026.11.18-darwin-arm64.tar.xz": [
+          "https://dl.codemodify.net/commander/2026.11.18/commander-2026.11.18-darwin-arm64.tar.xz",
+          "https://mirror.example.org/codemodify/commander/commander-2026.11.18-darwin-arm64.tar.xz"
+        ],
+        "commander-2026.11.18-windows-amd64.zip": [
+          "https://dl.codemodify.net/commander/2026.11.18/commander-2026.11.18-windows-amd64.zip",
+          "https://mirror.example.org/codemodify/commander/commander-2026.11.18-windows-amd64.zip"
+        ],
+        "icon-256.png": [
+          "https://dl.codemodify.net/commander/2026.11.18/icon-256.png"
+        ],
+        "screenshot-2026.11.18-1.webp": [
+          "https://dl.codemodify.net/commander/2026.11.18/screenshot-2026.11.18-1.webp"
+        ],
+        "screenshot-2026.11.18-2.png": [
+          "https://dl.codemodify.net/commander/2026.11.18/screenshot-2026.11.18-2.png"
+        ]
+      },
+      "registry": {
+        "seen": "2026-11-18T09:31:40Z"
+      }
+    }
+  ]
+}

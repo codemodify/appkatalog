@@ -1,0 +1,184 @@
+{
+  "kind": "appkatalog/source",
+  "schema": 1,
+  "app": "codemodify.net/commander",
+  "publisher": {
+    "name": {
+      "en": "codemodify"
+    },
+    "url": "https://codemodify.net"
+  },
+  "title": {
+    "en": "Commander",
+    "de": "Commander",
+    "ro": "Commander"
+  },
+  "summary": {
+    "en": "A two-pane file manager with terminal tabs",
+    "de": "Ein Dateimanager mit zwei Bereichen und Terminal-Tabs",
+    "ro": "Un manager de fișiere cu două panouri și file de terminal"
+  },
+  "description": {
+    "en": "@docs/store-description.md",
+    "de": "@docs/store-description.de.md"
+  },
+  "tags": [
+    "files",
+    "file-manager",
+    "terminal"
+  ],
+  "license": {
+    "spdx": "Apache-2.0",
+    "url": "https://codemodify.net/commander/license"
+  },
+  "links": {
+    "home": "https://codemodify.net/commander",
+    "support": "https://codemodify.net/commander/support",
+    "source": "https://github.com/codemodify/commander"
+  },
+  "channels": [
+    "stable",
+    "beta"
+  ],
+  "platforms": [
+    "linux/amd64",
+    "linux/arm64",
+    "darwin/amd64",
+    "darwin/arm64",
+    "windows/amd64",
+    "windows/arm64"
+  ],
+  "dist": "dist/{os}-{arch}",
+  "format": {
+    "*": "tar.xz",
+    "windows": "zip"
+  },
+  "urls": [
+    "https://dl.codemodify.net/commander/{version}/{file}",
+    "https://github.com/codemodify/commander/releases/download/v{version}/{file}"
+  ],
+  "media_urls": [
+    "https://dl.codemodify.net/commander/{version}/{file}"
+  ],
+  "notes": {
+    "from": "CHANGELOG.md"
+  },
+  "min_os": {
+    "linux": "5.10",
+    "darwin": "13.0",
+    "windows": "10.0.19041",
+    "freebsd": "14.0"
+  },
+  "commands": [
+    {
+      "name": "commander",
+      "main": true,
+      "path": {
+        "linux": "bin/commander-gui",
+        "darwin": "bin/commander-gui",
+        "windows": "bin/commander-gui.exe"
+      },
+      "menu": {
+        "title": {
+          "en": "Commander",
+          "de": "Commander",
+          "ro": "Commander"
+        },
+        "comment": {
+          "en": "Manage files and folders",
+          "de": "Dateien und Ordner verwalten",
+          "ro": "Gestionează fișiere și dosare"
+        },
+        "icon": "icon",
+        "categories": [
+          "System",
+          "FileManager"
+        ]
+      },
+      "opens": {
+        "file_types": [
+          {
+            "mime": "application/x-commander-session",
+            "extensions": [
+              "cmdsession"
+            ],
+            "description": {
+              "en": "Commander session",
+              "de": "Commander-Sitzung"
+            },
+            "default": "ask"
+          }
+        ],
+        "url_schemes": [
+          {
+            "scheme": "commander",
+            "default": "ask"
+          }
+        ]
+      },
+      "autostart": {
+        "args": [
+          "--tray"
+        ],
+        "ask": true
+      }
+    },
+    {
+      "name": "commanderd",
+      "path": {
+        "linux": "bin/commanderd",
+        "darwin": "bin/commanderd",
+        "windows": "bin/commanderd.exe"
+      }
+    },
+    {
+      "name": "commander-tui",
+      "path": {
+        "linux": "bin/commander-tui",
+        "darwin": "bin/commander-tui",
+        "windows": "bin/commander-tui.exe"
+      },
+      "menu": {
+        "title": {
+          "en": "Commander (terminal)",
+          "de": "Commander (Terminal)"
+        },
+        "icon": "icon",
+        "terminal": true,
+        "categories": [
+          "System",
+          "FileManager"
+        ]
+      }
+    }
+  ],
+  "media": {
+    "icon": "art/commander.svg",
+    "screenshots": [
+      {
+        "file": "art/screens/two-panes.png",
+        "caption": {
+          "en": "Two panes and the quick viewer"
+        }
+      },
+      {
+        "file": "art/screens/terminal.png",
+        "caption": {
+          "en": "Terminal tabs"
+        }
+      }
+    ]
+  },
+  "permissions": [
+    "network",
+    "files-all",
+    "notifications",
+    "autostart"
+  ],
+  "data": {
+    "*": [
+      "{home}/.config/commander",
+      "{home}/.data/commander"
+    ]
+  }
+}

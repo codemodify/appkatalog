@@ -20,10 +20,26 @@ Nothing to build yet (design stage). Wiring: go.work by
 goframework.io/tools/app-workspace.py.
 
 ## Where it stands
-- 2026-11-18: repository created (branch dev), design decided, spec in
-  progress (docs/spec.md).
+- 2026-11-18: repository created (branch dev), design decided.
+- 2026-11-18: **docs/spec.md written for the owner's review** (sections
+  1-13: programs, registry format, trust, daemon, pipeline, UIs with ASCII
+  mockups, CLI, packager, store, fleet, framework use and gaps,
+  milestones, 21 open questions). docs/registry-examples/ holds the
+  example JSON (index, listing, a full manifest, proof files, the
+  authoring file, a brand, a fleet policy) with real Ed25519 signatures
+  from throwaway keys (the generator stays out of the repository; it
+  re-verifies every signature). Everything the spec adds beyond
+  decisions.md is marked "(filled in)".
+- Framework gaps filed: goframework app-requests.md R304-R310
+  (goframework 396c61a): desktop entries, PATH/Places.Bin, a signing
+  format, confined links and safe modes, desktop-web's tray menu and
+  badge, the app protocol over desktop-web's bridge, hashing while
+  downloading. "Version ordering" is not a gap (release sequence;
+  xtend-strings NaturalCompare for min_os).
 
 ## Next steps
-1. The spec (docs/spec.md) for the owner's review.
-2. Framework gaps as ledger rows.
-3. Code, after the owner approves the spec.
+1. The owner reviews docs/spec.md and answers its section 13.
+2. Fold the answers into decisions.md and the spec.
+3. M1 (spec section 12), after the owner approves: format, packager,
+   static registry, CLI, daemon install; its pre-try gate entry
+   (e2e/smoke/) with a local static registry.

@@ -1,0 +1,39 @@
+{
+  "kind": "appkatalog/publisher",
+  "schema": 1,
+  "publisher": "codemodify.net",
+  "name": {
+    "en": "codemodify"
+  },
+  "url": "https://codemodify.net",
+  "keys": [
+    {
+      "id": "f7c94b66862ac0c9",
+      "public": "ed25519:3OQwZH90tBpAzm8VFj3p7wnpaj_0VZEkECXBLjvbGM8",
+      "added": "2026-11-10T00:00:00Z"
+    },
+    {
+      "id": "4116eb0648f8a81b",
+      "public": "ed25519:P1wiYnpBkH7CrZoKgSzCfCTnyDyO6Wm2BgEkvwZU9Os",
+      "added": "2026-10-01T00:00:00Z",
+      "retired": "2026-11-10T00:00:00Z"
+    }
+  ],
+  "rotations": [
+    {
+      "signed": {
+        "kind": "appkatalog/rotation",
+        "publisher": "codemodify.net",
+        "from": "4116eb0648f8a81b",
+        "to": "f7c94b66862ac0c9",
+        "to_public": "ed25519:3OQwZH90tBpAzm8VFj3p7wnpaj_0VZEkECXBLjvbGM8",
+        "at": "2026-11-10T00:00:00Z"
+      },
+      "signature": {
+        "key": "4116eb0648f8a81b",
+        "sig": "AOYIVh3T1WuxOl8yuG+c0Vu9EO1Q5+tV1T8KxHMlVOFGICPFR6ES/eQI4cqqh3mzuZSTymPUUFor5tAXo5kwBg=="
+      }
+    }
+  ],
+  "revoked": []
+}

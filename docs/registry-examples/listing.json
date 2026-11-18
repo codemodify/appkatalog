@@ -1,0 +1,115 @@
+{
+  "kind": "appkatalog/listing",
+  "schema": 1,
+  "registry": "appkatalog.net",
+  "serial": 18342,
+  "apps": [
+    {
+      "id": "codemodify.net/commander",
+      "publisher": {
+        "id": "codemodify.net",
+        "name": {
+          "en": "codemodify"
+        }
+      },
+      "title": {
+        "en": "Commander",
+        "de": "Commander",
+        "ro": "Commander"
+      },
+      "summary": {
+        "en": "A two-pane file manager with terminal tabs",
+        "de": "Ein Dateimanager mit zwei Bereichen und Terminal-Tabs",
+        "ro": "Un manager de fișiere cu două panouri și file de terminal"
+      },
+      "tags": [
+        "files",
+        "file-manager",
+        "terminal"
+      ],
+      "icon": {
+        "name": "icon-256.png",
+        "size": 18211,
+        "sha256": "275e3b30bcb78ab754ce5eb8557c5f9e3fcd45d890238875e4424e92b5a8e196",
+        "type": "image/png",
+        "width": 256,
+        "height": 256
+      },
+      "icon_urls": [
+        "https://dl.codemodify.net/commander/2026.11.18/icon-256.png"
+      ],
+      "latest": {
+        "stable": {
+          "version": "2026.11.01",
+          "seq": 1
+        },
+        "beta": {
+          "version": "2026.11.18",
+          "seq": 2
+        }
+      },
+      "sizes": {
+        "stable": {
+          "linux/amd64": 24121344,
+          "darwin/arm64": 22024192,
+          "windows/amd64": 23072768
+        },
+        "beta": {
+          "linux/amd64": 24125440,
+          "darwin/arm64": 22028288,
+          "windows/amd64": 23076864
+        }
+      },
+      "approved": {
+        "stable": true,
+        "beta": false
+      }
+    },
+    {
+      "id": "github.com/acme/cli-search",
+      "publisher": {
+        "id": "github.com/acme",
+        "name": {
+          "en": "Acme Tools"
+        }
+      },
+      "title": {
+        "en": "Search CLI"
+      },
+      "summary": {
+        "en": "Search files from the terminal"
+      },
+      "tags": [
+        "search",
+        "cli"
+      ],
+      "icon": {
+        "name": "cli-search-icon-128.png",
+        "size": 6120,
+        "sha256": "cb0e49de29b1cfaad7cde4bfb9fb4b20aaf94401471c3f2142e4c08e3d4760cd",
+        "type": "image/png",
+        "width": 128,
+        "height": 128
+      },
+      "icon_urls": [
+        "https://acme.example.com/cli-search/icon-128.png"
+      ],
+      "latest": {
+        "stable": {
+          "version": "1.4.0",
+          "seq": 9
+        }
+      },
+      "sizes": {
+        "stable": {
+          "linux/amd64": 3145728,
+          "linux/arm64": 2936012,
+          "windows/amd64": 3250585
+        }
+      },
+      "approved": {
+        "stable": false
+      }
+    }
+  ]
+}
