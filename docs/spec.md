@@ -1,13 +1,16 @@
 # appkatalog: the design spec
 
-Status: **draft for the owner's review**, 2026-11-18. No code is written
-until the owner approves it.
+Status: **draft for the owner's review**, 2026-11-18, revised the same day
+with the owner's answers to its open questions (decisions.md, "Spec open
+questions, the owner's answers"). Two stay open: 12 (the GUI's chrome,
+pending a desktop-web embedding investigation) and 18 (code signing,
+decided later). No code is written until the owner approves the spec.
 
 Sources, in order of authority:
-1. [decisions.md](decisions.md): every owner decision of 2026-11-17/18.
-   This spec follows each one. Where a decision reads as contradictory or
-   incomplete, the point is listed in [section 13](#13-open-questions-for-the-owner)
-   and not decided here.
+1. [decisions.md](decisions.md): every owner decision of 2026-11-17/18,
+   including the answers to this spec's questions. This spec follows each
+   one. [Section 13](#13-questions-for-the-owner-answered-and-open) keeps a
+   short record of each question and its answer, and the two still open.
 2. The suite rules (`../../CLAUDE.md`, `suite-handover.md`) and goframework's
    rules.
 3. [agoratool-review.md](agoratool-review.md) (what agoratool did, its
@@ -34,7 +37,7 @@ Contents
 10. [Fleet](#10-fleet-appkatalog-fleet)
 11. [Framework use and gaps](#11-framework-use-and-gaps)
 12. [Milestones](#12-milestones)
-13. [Open questions for the owner](#13-open-questions-for-the-owner)
+13. [Questions for the owner: answered and open](#13-questions-for-the-owner-answered-and-open)
 
 ---
 
@@ -63,12 +66,12 @@ a29d0c3). One repository, `github.com/codemodify/appkatalog`, branch
 | program | job | in | out | goframework modules (section 11 has the detail) |
 |---|---|---|---|---|
 | **appkatalogd** | the daemon: owns all state, refreshes registries, runs jobs (install, update, remove, switch), desktop integration, update policy, notices for the UIs, remote access (opt-in), fleet client mode | registries (HTTPS or `file://`), the publishers' proof locations, files from mirrors; calls from the UIs and the CLI | `~/.appkatalog/` (or the system places), shims, desktop entries; events | app-as-service-w-plugins, app-spec (kit/clienthost, protocol, transport, transport/tls, transport/websocket), app-plugin, networking-http-client, vfs, vfs-source-disk, vfs-source-archive-tar, vfs-source-archive-zip, vfs-operations, vfs-statefile, codecs-compress-xz, flow, events, resilience, logging-config, config-json, codecs-text-markdown, graphics-svg, codecs-image-webp, system-service-all, system-info-all (OS version), xtend-strings |
-| **appkatalog** | the CLI: every action, scriptable (`--json`) | arguments; the daemon over its socket (or a remote daemon) | text or JSON; exit codes | cliflags, app-plugin/client (+ ensure, ensure/userservice), terminal-progress-line, terminal-colors |
+| **appkatalog** (also `appk`) | the CLI: every action, scriptable (`--json`); `appk` is the same program under a second name (decision) | arguments; the daemon over its socket (or a remote daemon) | text or JSON; exit codes | cliflags, app-plugin/client (+ ensure, ensure/userservice), terminal-progress-line, terminal-colors |
 | **appkatalog-gui** | the desktop window: the shared page in a desktop-web window, plus tray, notifications, native dialogs | the daemon | a window, a tray icon | desktop-web (thin), app-plugin/client, networking-http-server (the page's local server, see 6.1), networking-websocket, system-process-all (Open starts an app from the GUI, never the daemon), graphics-fonts/webfonts |
 | **appkatalog-tui** | the terminal UI | the daemon | a terminal | terminal-ui, terminal-ui-widgets (list, table, markdown, dialog, owntheme), app-plugin/client |
 | **appkatalog-wui** | serves the same page to a browser on the loopback, passes its WebSocket to the daemon | the daemon | a page at `http://127.0.0.1:<port>/` | networking-http-server (Page, Hosts, Origins, SecurityHeaders, Launch), networking-websocket, app-client-typescript (in the page) |
 | **appkatalog-shim** | one tiny program, copied or hard-linked under each command's name; finds the version to run (folder pin or active) and runs it | its own name, the working folder, `~/.appkatalog` files | the app's process (exec on POSIX, a child it waits for on Windows) | **standard library only** (no goframework module: it must start in about a millisecond and stay under 2 MB) |
-| **appkatalog-packager** | the publisher's and the company's tool: init, build, sign, publish, key new, registry add/approve/build/check, brand | `appkatalog.json`, `dist/<os>-<arch>/` folders, a key file | archives, a manifest, signed records, a static registry, a brand | cliflags, vfs-source-disk, vfs-source-archive-tar (writing, `tar.Xz`), vfs-source-archive-zip (writing), vfs-operations, codecs-compress-xz, graphics-svg (icons rasterised), codecs-image-webp, networking-http-client, networking-http-signatures, codecs-text-markdown (notes checked) |
+| **appkatalog-packager** | the publisher's and the company's tool: init, build, sign, publish, key new, registry add/approve/build/check, brand | `appkatalog-app.json`, `dist/<os>-<arch>/` folders, a key file | archives, a manifest, signed records, a static registry, a brand | cliflags, vfs-source-disk, vfs-source-archive-tar (writing, `tar.Xz`), vfs-source-archive-zip (writing), vfs-operations, codecs-compress-xz, graphics-svg (icons rasterised), codecs-image-webp, networking-http-client, networking-http-signatures, codecs-text-markdown (notes checked) |
 | **appkatalog-registry** | the store operator's service (appkatalog.net): signed uploads, the curators' review queue and page, takedowns; writes the same static files | signed uploads; curators' decisions | static registry files (to disk or any vfs target) | app-as-service, networking-http-server, networking-acme, networking-http-signatures, networking-http-client, vfs-statefile, vfs-source-disk, vfs-source-remote-s3 (optional target), dsa-algorithms-diff (the review diff), codecs-text-markdown, logging-config |
 | **appkatalog-fleet** | a company's control server: signed policy, enrolment, machines' reports | the admin's policy file, machines' connections | signed policy, reports | app-as-service, app-spec kit/clienthost (wss:// with TLS), networking-acme, vfs-statefile, cliflags |
 
@@ -95,9 +98,11 @@ Rules every program keeps:
   (section 4.1), install appkatalogd as a user service template, and add
   `~/.appkatalog/bin` to PATH for new sessions.
 - **Self-update through its own registry**: appkatalog is an app in
-  appkatalog.net (`codemodify.net/appkatalog`, (filled in) the publisher
-  ID is the owner's to choose, open question 2). The daemon updates it like
-  any app, then restarts itself through the service manager. A branded
+  appkatalog.net with the ID **`appkatalog.net/appkatalog`** (decision:
+  its publisher ID is `appkatalog.net`, its proof file at
+  `https://appkatalog.net/.well-known/appkatalog.json`). The daemon
+  updates it like any app, then restarts itself through the service
+  manager. A branded
   edition updates from its brand's registry (section 8.5).
 - First run (`appkatalog setup`, also run by the OS packages and the GUI's
   first start): creates `~/.appkatalog`, installs the user service
@@ -461,14 +466,15 @@ publisher-signed **release record** (version-level fields).
 | `versions[].urls` | nobody (the checksums make any URL safe, decision) | file name: `[url, mirror, ...]`, tried in order |
 | `versions[].registry.seen` | (the index's hash) | when this registry first listed the version (used against `compromised_since`, section 3.3) |
 
-**What the publisher signs (filled in):** decisions.md says the release
-record covers "version + checksum of every file, platform, screenshot".
-This spec signs **everything about a version that changes what lands on
-the machine or what the user is told**: commands and their paths, menu
-entries, file types, URL handlers, autostart, permissions, data folders,
-the minimum OS, channels and the sequence number. Otherwise a registry or
-a mirror operator could add an autostart entry or a `mailto:` handler to a
-signed release. Only URLs stay unsigned. Open question 5.
+**What the publisher signs (decision, the owner's answer 5):** the
+release record covers **every field of a version except its download
+URLs**: the version and the checksum of every file, the platforms,
+screenshots, commands and their paths, menu entries, file types, URL
+handlers, autostart, permissions, data folders, the minimum OS, channels
+and the release order (`seq`). Otherwise a registry or a mirror operator
+could add an autostart entry or a `mailto:` handler to a signed release.
+App-level fields (texts) are in a separate signed **app record**. Only
+URLs stay unsigned.
 
 #### App record (`app.signed`)
 
@@ -484,7 +490,7 @@ signed release. Only URLs stay unsigned. Open question 5.
 | `tags` | at most 16, each a slug `^[a-z0-9][a-z0-9-]{0,31}$` |
 | `license` | `{spdx, url}`: an SPDX expression and/or an `https://` URL |
 | `links` | `home`, `support`, `source`, `privacy` (any of them): `https://` URLs |
-| `channels` | the app's channels, **most stable first** (filled in): `["stable", "beta", "nightly"]`; each a slug |
+| `channels` | the app's channels, **most stable first** (decision, answer 20): `["stable", "beta", "nightly"]`; each a slug |
 
 #### Release record (`versions[].release`)
 
@@ -501,7 +507,7 @@ signed release. Only URLs stay unsigned. Open question 5.
 | `platforms.*.file` | `{name, format, size, sha256, unpacked}`: `name` a safe file name, `format` `tar.xz` or `zip` (decision: portable archives only), `size` in bytes (the download is refused past it), `sha256` lowercase hex, `unpacked` the total size of its files (extraction is refused past it) |
 | `platforms.*.min_os` | the oldest OS version it runs on (decision), compared part by part as numbers (section 5.1): Windows `10.0.<build>`, macOS `13.0`, Linux the kernel `5.10`, FreeBSD `14.0`, OpenBSD `7.6`, NetBSD `10.0` |
 | `commands[]` | (decision) each `{name, main?, path, menu?, opens?, autostart?}` |
-| `commands[].name` | the shim's name on PATH: `^[a-z0-9][a-z0-9._-]{0,63}$`, not ending in `.`, not a Windows reserved name; never the name of a shim another app owns (section 5.4) |
+| `commands[].name` | the shim's name on PATH: `^[a-z0-9][a-z0-9._-]{0,63}$`, not ending in `.`, not a Windows reserved name; never the name of a shim another app owns (section 5.4); never `appk` or a name starting with `appkatalog` (filled in: appkatalog's own commands) |
 | `commands[].main` | exactly one command is the main one (the one the details window's "Open" starts) |
 | `commands[].path` | the program inside the archive, per OS (`linux`, `windows`...) or per platform (`linux/arm64` wins over `linux`): a **safe relative path** (below) |
 | `commands[].menu` | a desktop menu entry (decision): `title`, `comment` (text by language), `icon` (`"icon"`: the version's icon), `categories` (freedesktop main categories, mapped per OS), `terminal` (true: opened in a terminal) |
@@ -1083,11 +1089,13 @@ curator approvals**. Each user or brand sets which keys it trusts.
 ### 3.1 Publisher IDs are proof locations (decision)
 
 A publisher ID says where its key is published, as a Go module path says
-where its code is:
+where its code is. There are two kinds of proof location (decision, the
+owner's answer 4): a domain's HTTPS `.well-known` file and a code host's
+repository. DNS TXT records are not used.
 
 | publisher ID | key published at | app ID example |
 |---|---|---|
-| a domain, `codemodify.net` | `https://codemodify.net/.well-known/appkatalog.json`, or a DNS TXT record `_appkatalog.codemodify.net` | `codemodify.net/commander` |
+| a domain, `codemodify.net` | `https://codemodify.net/.well-known/appkatalog.json` | `codemodify.net/commander` |
 | a forge account, `github.com/codemodify` | the file `appkatalog.json` in the repository `github.com/codemodify/appkatalog`, read at the default branch: `https://raw.githubusercontent.com/codemodify/appkatalog/HEAD/appkatalog.json` | `github.com/codemodify/commander` |
 | `gitlab.com/<group>[/<subgroup>...]` | `https://gitlab.com/<group path>/appkatalog/-/raw/HEAD/appkatalog.json` | `gitlab.com/acme/tools/grep2` |
 | `codeberg.org/<user>` | `https://codeberg.org/<user>/appkatalog/raw/branch/HEAD/appkatalog.json` (filled in: Forgejo's default-branch form, to be checked) | `codeberg.org/ana/notes` |
@@ -1099,12 +1107,12 @@ where its code is:
   own (a company GitLab: `git.acme.example` with its raw-file URL
   template). Any other host with a path is refused.
 - The **app ID** is `<publisher id>/<name>` (decision: publisher/name).
-  The **short form** shown in the UI and accepted by the CLI (decision:
-  "the UI may show a short form") is `<owner>/<name>`, where the owner is
-  the account (`codemodify`) or the domain's first label
-  (`codemodify.net` -> `codemodify`). When two installed or listed apps
-  share a short form, the UI shows full IDs for both and the CLI asks for
-  the full one. Open question 1.
+  **Full IDs are always shown** (decision, the owner's answer 1):
+  `codemodify.net/commander`, `github.com/codemodify/commander`. There is
+  no short form anywhere: not in the UIs, the pin files, the CLI's output
+  or its examples. (The CLI still accepts a bare name such as `commander`
+  as input when exactly one known app has it, section 7; it prints the
+  full ID it chose.)
 - A registry never decides who a publisher is: the client checks the
   proof location itself at first install (3.2), and the store checks it
   at each upload (section 9).
@@ -1158,7 +1166,7 @@ The same format at every proof location
 
 | member | is |
 |---|---|
-| `kind` | `"appkatalog/publisher"` (filled in: the kind tells it apart from the packager's `appkatalog.json`, open question 3) |
+| `kind` | `"appkatalog/publisher"` (the proof file keeps the name `appkatalog.json`; the developer's authoring file is `appkatalog-app.json`, kind `appkatalog/source`: decision, the owner's answer 3) |
 | `publisher` | must equal the ID its location gives |
 | `name`, `url` | display name, home page |
 | `keys[]` | `{id, public, added, retired?}`: the keys valid for new releases (without `retired`) and the retired ones, still valid for releases first seen before `retired` |
@@ -1169,13 +1177,6 @@ The same format at every proof location
 unpadded base64url. The key ID is the first 16 hex digits of the SHA-256
 of the 32 raw bytes (`mIf1...` style IDs are avoided: an ID never starts
 with `-`, so the CLI can take it as an argument).
-
-**DNS TXT** (decision): `_appkatalog.<domain>` holding
-`v=ak1; k=ed25519:<key>` (one record per key; no rotations or revocations
-fit there, so a DNS-proved publisher rotates by changing the record, and
-clients that pinned the old key see a change without a rotation statement:
-the loud warning of 3.3). Read with the standard library's `net.LookupTXT`;
-without DNSSEC it is weaker than the HTTPS file (open question 4).
 
 **Where clients use it:**
 - At **first install** from a publisher (no pin yet), the daemon fetches
@@ -1204,8 +1205,8 @@ without DNSSEC it is weaker than the HTTPS file (open question 4).
   publisher lost its key, or that someone else took over its proof
   location."), and **updates from that publisher stop** until the user
   accepts the new key in the details window (or `appkatalog trust accept
-  <publisher>`). Installed versions keep running. A brand may forbid
-  accepting (`key_change: "refuse"`). Open question 6.
+  <publisher> <key>`). Installed versions keep running. A brand may forbid
+  accepting (`key_change: "refuse"`). (Decision, the owner's answer 6.)
 - **Revocation** (decision: listed in the signed index): the publisher
   lists the key under `revoked` with `compromised_since`; the registry
   copies it into its index. A release signed by a revoked key is refused
@@ -1250,7 +1251,8 @@ examples verifies every signature in them.
 
 ### 3.5 Registry keys, the index signature, approvals
 
-**(filled in) A registry has a root key and online keys:**
+**A registry has an offline root key and online keys** (decision, the
+owner's answer 7):
 - the **root key** is the registry's identity: given when a user adds the
   registry (`appkatalog registry add <url> --key <id>:<public>`), baked
   into a brand, or pinned at first use with a warning (TOFU) when neither
@@ -1260,7 +1262,8 @@ examples verifies every signature in them.
   (sign `index.json`, online on the store server or the company's build
   machine) and the **approval keys** (sign approvals);
 - a stolen index key is replaced by a new keyring without changing what
-  users trust. Open question 7.
+  users trust: a store-server compromise is recovered without every user
+  re-trusting appkatalog.net.
 
 **The index signature** (decision: signed with a timestamp and an
 expiry): `signatures[]` over `signed` with purpose `index`, by a key of
@@ -1290,7 +1293,7 @@ installs, approval shown as a badge):
 | `user_registries` | may the user add registries | yes |
 | `key_change` | `ask` (the user may accept a key change) or `refuse` | `ask` |
 | `http_mirrors` | allow `http://` mirrors | no |
-| `yanked` | `refuse` (decision) or `allow-explicit` (only with `--allow-yanked`, filled in) | `allow-explicit` |
+| `yanked` | `refuse` or `allow-explicit`: installable only when asked for explicitly, from the CLI only (`appkatalog install <app>@<v> --allow-yanked`; decision, the owner's answer 19); the GUI, the TUI and the WUI never offer a yanked version | `allow-explicit` |
 | `max_unpacked` | a cap on any one archive's unpacked size | 16 GiB |
 
 Precedence (filled in): fleet policy, then the brand's signed config,
@@ -1316,7 +1319,7 @@ Every hole of agoratool's review (its section 3.6) and the main others:
 | 12 | a registry alters a release (adds autostart, a URL handler, another command path) | everything but URLs is in the publisher-signed record (2.3) |
 | 13 | a registry invents a publisher | the client checks the proof location itself at first install (3.2) |
 | 14 | a publisher's key is stolen | revocation with `compromised_since` against the registry's `seen` time; the key-change warning |
-| 15 | a proof location is taken over (expired domain, deleted GitHub account re-registered) | the pinned key: a new key without a rotation signed by the old one stops updates and warns (3.3); new users of that publisher are not protected (open question 4) |
+| 15 | a proof location is taken over (expired domain, deleted GitHub account re-registered) | the pinned key: a new key without a rotation signed by the old one stops updates until the user accepts, and warns (3.3); new users of that publisher are not protected (a limit of proof locations) |
 | 16 | a malicious app (signed by its real publisher) | out of scope for signatures; curator approval (`install: approved`) for brands that need it; revoke with warning; the permissions shown before install; no install scripts (decision) |
 | 17 | a desktop entry hijacks a common file type or scheme | `default: "ask"` only; http/https/file and the like can't be claimed (2.3) |
 | 18 | one app's shim replaces another's or a system command | shims live only in appkatalog's own bin folder; a command name owned by another installed app is refused (5.4) |
@@ -1332,7 +1335,9 @@ Every hole of agoratool's review (its section 3.6) and the main others:
 
 ### 4.1 State on disk
 
-Per user (decision: one folder in the home, the same on every OS):
+Per user (decision: one folder in the home, the same on every OS, and
+the same for **every edition, brands included** (the owner's answer 8):
+one machine, one set of apps; a brand's name shows only in the UI):
 
 ```
 ~/.appkatalog/                         (%USERPROFILE%\.appkatalog on Windows)
@@ -1365,9 +1370,11 @@ Per user (decision: one folder in the home, the same on every OS):
   (vfs-source-disk `UserPlaces("appkatalog").Runtime`: `$XDG_RUNTIME_DIR/
   appkatalog` on Linux and the BSDs, the temp folder elsewhere), as every
   suite daemon's (filled in: decisions.md says one folder for "apps, cache,
-  state, bin", and a socket can't live in a synced or network home). Open
-  question 8 covers the difference from the suite's `~/.config` +
-  `~/.data` standard.
+  state, bin", and a socket can't live in a synced or network home).
+  `~/.appkatalog` is the owner's decision (answer 8) and takes the place
+  of the suite's `~/.config/<app>` + `~/.data/<app>` standard for
+  appkatalog: one place holds the apps, their shims and appkatalog's
+  state.
 - `bin` on PATH (decision: by appkatalog's own setup): Linux and the BSDs
   `~/.config/environment.d/appkatalog.conf` (systemd sessions) and a
   marked block in `~/.profile`; macOS `~/.zprofile` and `~/.profile`;
@@ -1438,13 +1445,13 @@ progress, so a slow UI gets the latest state, not a backlog):
 
 **Jobs** run under **flow** (structured concurrency, cancel through the
 context): one job at a time per app (later jobs for it queue), at most 3
-downloads at once (filled in). A job's journal in `state/jobs/` lets a
-download resume after a restart; staging is always started again.
+downloads at once (decision, answer 20). A job's journal in `state/jobs/`
+lets a download resume after a restart; staging is always started again.
 
 ### 4.3 Refreshing and updates
 
-- Registries are refreshed at start, then every 6 hours (filled in;
-  Settings changes it), and on demand. Each refresh: index (Conditional
+- Registries are refreshed at start, then every 6 hours (decision,
+  answer 20; Settings changes it), and on demand. Each refresh: index (Conditional
   validators), then only the manifests whose hash changed, then
   listing.json if changed. Each registry on its own goroutine; one dead
   registry delays nothing (threat 22).
@@ -1456,8 +1463,8 @@ download resume after a restart; staging is always started again.
   using 2026.11.01? Updates won't be offered until you change it" and, on
   yes, sets `hold`; the details window shows it with one button to undo.
 - **Old versions are kept until the user removes them** (decision). The
-  details window's Versions tab shows each with its size; Settings shows
-  the total.
+  details window's Versions tab shows each with its size; the storage
+  footer (6.2) shows the total.
 - An app whose registry is off, gone or expired stays installed and
   listed ("source unavailable: no updates"), never hidden (agoratool
   glitch).
@@ -1472,29 +1479,34 @@ download resume after a restart; staging is always started again.
 - Each remote client has its own token (`remote token new --name laptop
   --role manage|view`), shown once, stored as a SHA-256 digest. Roles
   (filled in): `view` reads; `manage` also installs, updates, removes.
-- The other side: `appkatalog --daemon wss://host:7443 --token-file f
-  --fingerprint sha256:...`; the TUI and the GUI take the same flags (the
-  GUI's in-window way to pick a machine is open question 16).
+- The other side (decision, the owner's answer 16): first the CLI and the
+  TUI, `appkatalog --daemon wss://host:7443 --token-file f --fingerprint
+  sha256:...` (`appkatalog-tui` takes the same flags). The GUI gets a
+  "Connect to..." entry in its Settings later; until then it manages the
+  local machine only.
 - Remote clients never get pages or files: the API only.
 
 ### 4.5 Settings (the user's, `state/settings.json`)
 Language, theme (Light/Dark), check interval, default policy for new
 installs, default channel, notifications on/off per kind, http mirrors
 (when the brand allows), tray at login (asked), parallel downloads, the
-cache size cap (filled in: 2 GiB, oldest archives first).
+cache size cap (decision, answer 20: 2 GiB; filled in: oldest archives
+first).
 
 ### 4.6 Folder pins (decision: a small file in a folder picks the version the shim runs there)
 
-The file **`.appkatalog-pins`** (filled in; open question 9), UTF-8 text:
+The file **`.appkatalog-pins`** (decision, the owner's answer 9), UTF-8
+text, one `<app> <version>` per line:
 
 ```
-# app ID (or short form)          version
+# app ID                          version
 codemodify.net/commander          2026.11.01
-acme/cli-search                   1.4.0
+github.com/acme/cli-search        1.4.0
 ```
 
-- One pin per line: an app ID or short form, spaces or tabs, a version.
-  `#` starts a comment. At most 64 KiB.
+- One pin per line: the full app ID (no short form, 3.1), spaces or
+  tabs, a version. `#` starts a comment. At most 64 KiB. The name is the
+  same in every edition, brands included (8.5).
 - **How the shim resolves** a command `X` started in folder `D`:
   1. `bin/X` reads its own name (`X`, `X.exe` -> `X`); it finds the app
      owning `X` in `state/shims/X` (one line: the app ID);
@@ -1510,7 +1522,9 @@ acme/cli-search                   1.4.0
   5. A pinned version that isn't installed: exit 127 and
      `commander: version 2026.11.01 is pinned in /home/me/site/.appkatalog-pins
      but not installed. Install it: appkatalog install codemodify.net/commander@2026.11.01`.
-     The shim never touches the network or the daemon.
+     The shim never touches the network or the daemon, and nothing
+     downloads a pinned version by itself (decision): the user runs the
+     install command.
 - `APPKATALOG_PINS=off` in the environment skips step 2 (for scripts).
 - `appkatalog pin <app> <version> [--dir D]` writes the file and records
   the folder in `state/pins.json`, so the details window can list "pinned
@@ -1524,8 +1538,11 @@ connection to the fleet server (it works behind NAT; filled in), fetches
 the signed policy, applies it (required installs, pins, allowed lists,
 update windows), and reports what is installed and what failed. The UIs
 show "Managed by ACME IT" in Settings and mark what the policy decides
-("required by your organisation", greyed Remove). Open question 15:
-system daemon only, or per-user daemons too.
+("required by your organisation", greyed Remove). **Only the system
+daemon enrols** (decision, the owner's answer 15): an administrator
+enrols the machine; a per-user daemon refuses `fleet join` and (filled
+in) applies the machine's policy (`user_installs`, allow, deny), which it
+reads from the system state (4.1).
 
 ---
 
@@ -1543,7 +1560,7 @@ resolve -> download -> verify -> unpack (staging) -> move -> link -> switch & re
      (3.5): keyring, signature, expiry, serial. Check the manifest's
      SHA-256 against the index.
    - Pick the version: the one asked, or the subscribed channel's highest
-     `seq` (a channel includes every more stable channel, filled in) that
+     `seq` (a channel includes every more stable channel, decision) that
      isn't yanked or revoked, isn't held back, and runs here:
      `runtime.GOOS/GOARCH` present and `min_os` met. `min_os` is compared
      with the running OS's version (system-info-all's `OS()`) element by
@@ -1617,7 +1634,7 @@ the previous state intact):
 | crash anywhere | at start: staging removed, half-made version folders (no record) removed, journals resumed (downloads only) | as before the job |
 | cancel | as the phase's failure | as before |
 
-### 5.2 Limits (filled in values)
+### 5.2 Limits (filled in values; the 16 GiB cap confirmed by the owner, answer 20)
 | limit | value |
 |---|---|
 | download | the signed `size`, exactly |
@@ -1711,48 +1728,57 @@ question 18).
   - In the **GUI** the port is `127.0.0.1:0` (random), lives only while the
     window is open, and the window gets the launch link; desktop-web's
     `Permissions.Origins` allows only that origin, `CallOrigins` only it.
-    (filled in) This keeps one code path for both programs. A cleaner way
-    without any port is gap R309 (the protocol's streams over desktop-web's
-    bridge); open question 11.
-  - In the **WUI** the port is fixed per user (filled in: `50140`), sign-in
-    on by default (`appkatalog-wui link` prints the link, `open` opens it).
+    This keeps one code path for both programs. Decision (the owner's
+    answer 11): the GUI uses this loopback server now (it is the WUI's
+    code) and moves to desktop-web's bridge when gap R309 lands (the
+    protocol's streams over the bridge, no port at all).
+  - In the **WUI** the port is fixed per user (decision, answer 20:
+    `50140`), sign-in on by default (`appkatalog-wui link` prints the
+    link, `open` opens it).
 - The page never holds a token (decision), never builds HTML from data
   (text nodes only; markdown arrives as the daemon's safe HTML), and has a
   strict CSP. Every picture comes from the daemon as PNG through the
   server (`/media/<sha256>.png`).
 - **Themes**: Light (default) and Dark (the suite's rule for pages);
-  open question 12 for the GUI.
+  the GUI's chrome and theme wait on open question 12.
 
 ### 6.2 The one list page (decision: agoratool's layout, glitches fixed)
 
 ```
 +--------------------------------------------------------------------------------------+
-| [K] appkatalog                          [Update all (2)] [Refresh] [Settings] [-][o][x]|  <- title bar (6.6)
+| [K] appkatalog                       [Update all (2)] [Refresh] [Settings] [-][o][x] |  <- title bar (6.6)
 +--------------------------------------------------------------------------------------+
-| [ Search apps                                   ] [x] Installed only (2)  Registries: |
-|                                                      [All v]                          |
+| [ Search apps                    ]  [x] Installed only (2)       Registries: [All v] |
 +--------------------------------------------------------------------------------------+
-| [ic] Commander                         (cloud) 2026.11.18 -> (pc) 2026.11.01 [Update]  |
-|      codemodify . A two-pane file manager      appkatalog.net  Approved  [Details]    |
+| [ic] Commander                       (cloud) 2026.11.18 -> (pc) 2026.11.01  [Update] |
+|      codemodify.net/commander                               appkatalog.net  Approved |
+|      A two-pane file manager                                               [Details] |
 |--------------------------------------------------------------------------------------|
-| [ic] Search CLI                        (cloud) 1.4.0     not installed  [Install 3 MB] |
-|      acme . Search files from the terminal     appkatalog.net +1         [Details]    |
+| [ic] Search CLI                         (cloud) 1.4.0  not installed  [Install 3 MB] |
+|      github.com/acme/cli-search                                    appkatalog.net +1 |
+|      Search files from the terminal                                        [Details] |
 |--------------------------------------------------------------------------------------|
-| [ic] Pixel Editor                      Downloading  8.1 of 24 MB  ======-----  [Cancel]|
-|      pixelstudio . Paint and edit pictures     ACME internal             [Details]    |
+| [ic] Pixel Editor                   Downloading  8.1 of 24 MB  ======-----  [Cancel] |
+|      acme.example/pixel-editor                                         ACME internal |
+|      Paint and edit pictures                                               [Details] |
 |--------------------------------------------------------------------------------------|
-| [ic] Lambda Runtime                    (cloud) 0.5.2 -> (pc) 0.5.2      [Open]        |
-|      lambda-lab . A small runtime              appkatalog.net            [Details]    |
+| [ic] Lambda Runtime                              (cloud) 0.5.2 -> (pc) 0.5.2  [Open] |
+|      github.com/lambda-lab/runtime                                    appkatalog.net |
+|      A small runtime                                                       [Details] |
 |--------------------------------------------------------------------------------------|
-| [ic] Old Tool                          (pc) 2.1.0  Withdrawn by appkatalog.net         |
-|      acme . No longer listed: no updates       source unavailable        [Details]    |
+| [ic] Old Tool                                (pc) 2.1.0  Withdrawn by appkatalog.net |
+|      github.com/acme/old-tool                                     source unavailable |
+|      No longer listed: no updates                                          [Details] |
++--------------------------------------------------------------------------------------+
+| Apps 1.4 GB (old versions 310 MB) . Cache 412 MB                       [Clear cache] |  <- storage footer (decision)
 +--------------------------------------------------------------------------------------+
 ```
 
 **Row anatomy** (decision, agoratool's row kept, fixed):
 - icon (the daemon's PNG; a letter tile while loading or when none), the
-  **title**, then the **publisher** (short form; full ID in the tooltip
-  and when ambiguous), the summary, and the **registry chip(s)**: the
+  **title**, then the **full app ID** (decision, the owner's answer 1: no
+  short form; the publisher's display name in the tooltip), the summary,
+  and the **registry chip(s)**: the
   registry's name from its signed index, never its URL (decision:
   registries shown as names; "+1" when more list it, the list in the
   tooltip).
@@ -1792,8 +1818,11 @@ question 18).
   registry; installed apps from removed registries show under "All".
 - **Update all** sits in the title bar **only while updates wait**
   (decision), with the count.
-- Storage (agoratool's footer) moves into Settings: the suite has no
-  status bar unless the owner asks (open question 13).
+- **The storage footer** (decision, the owner's answer 13: agoratool's
+  footer kept, an owner-approved exception to the suite's no-status-bar
+  rule): the apps' size (with the old versions' share), the cache's size
+  and **Clear cache**. It shows nothing else; problems stay in their
+  strip (6.6).
 
 Sorting (filled in): installed apps with updates first, then installed,
 then the rest, each by title; while searching, by match quality.
@@ -1891,8 +1920,8 @@ A dialog with sections in one scroll (filled in):
   notifications.
 - **Startup**: start minimised in the tray at login (asked at first run,
   decision).
-- **Storage**: apps (per app sizes, old versions' share), cache, Clear
-  cache (agoratool's footer).
+- **Storage**: the cache size cap (2 GiB). The totals and Clear cache are
+  in the storage footer (6.2); each app's sizes in its details window.
 - **Trust**: publishers pinned (ID, key, since), key changes waiting.
 - **Remote access**: off; Enable (listen address, certificate, tokens).
 - **Organisation** (only when enrolled): the fleet, policy serial, last
@@ -1905,18 +1934,21 @@ From the suite's standing rules (CLAUDE.md, suite-handover.md):
 - No menus, no menu bar; actions where the thing is; no window system-menu
   button.
 - Controls in the title bar: Update all (while updates wait), Refresh,
-  Settings just before minimise. desktop-web's thin renderer keeps the
-  system's title bar, so **in the GUI these sit at the right end of the
-  page's top bar** directly under it, as the suite's WUIs and TUIs place
-  them; a frameless window with the page's own title bar needs the fat
-  renderer (CEF, 1.5 GB). Open question 12.
+  Settings just before minimise. How the GUI gets them is **open question
+  12** (pending): the owner expected desktop-web's renderers to draw
+  inside a desktop-ui frame (which would give the suite's own title bar);
+  today each renderer has its own native window, whose system title bar
+  would push these controls to the right end of the page's top bar. An
+  investigation (prototypes in the VMs) decides it. The WUI and the TUI
+  place them at the right of their top bar.
 - The first window fits 1366x768 with a border: 1200x700; the details
   window and dialogs fit inside it; no horizontal scroll at 1024 wide (the
   page also works narrow, for the WUI).
 - Icon buttons only with text labels or tooltips; here, text labels on
   every row action (decision).
-- Problems as a strip while they last (registry failures, key changes),
-  no status bar.
+- Problems as a strip while they last (registry failures, key changes).
+  No status bar, with one owner-approved exception: the storage footer
+  (6.2; the owner's answer 13).
 
 ### 6.7 Tray and notifications (decision)
 - Tray icon (desktop-web `Config.Tray`) with an **update badge** and a
@@ -1932,10 +1964,10 @@ From the suite's standing rules (CLAUDE.md, suite-handover.md):
 - Close hides to the tray when the tray is on (desktop-web's
   `--close-to-tray`), quits otherwise.
 
-### 6.8 Keys: a proposal FOR THE OWNER TO APPROVE
-None of these is decided. The suite's rules apply once approved: the TUI
-and WUI use exactly the GUI's keys; the WUI captures what a browser tab
-allows (no Ctrl+N/T/W/Tab); old terminals get Alt+ the same key.
+### 6.8 Keys (decision: approved by the owner, 2026-11-18, answer 21)
+The suite's rules apply: the TUI and WUI use exactly the GUI's keys; the
+WUI captures what a browser tab allows (no Ctrl+N/T/W/Tab); old terminals
+get Alt+ the same key.
 
 | key | action |
 |---|---|
@@ -1947,11 +1979,15 @@ allows (no Ctrl+N/T/W/Tab); old terminals get Alt+ the same key.
 | Ctrl+I | Installed only on/off |
 | Ctrl+Shift+U | Update all |
 | F5 | refresh registries (the browser's reload is taken over in the WUI) |
-| Ctrl+Comma | Settings |
+| Ctrl+, (comma) | Settings |
 | Delete | Remove... (asks) |
-| Ctrl+Period | Cancel the selected row's job |
+| Ctrl+. (period) | Cancel the selected row's job |
 | Left / Right | in the details window: switch Overview / Versions when the tab strip has focus; in the large picture: previous / next |
-| Ctrl+Q | quit (GUI, TUI) |
+| Alt+X | quit the TUI |
+
+There is **no Ctrl+Q** (decision). The GUI quits from the tray's Quit, or
+by closing the window when the tray is off (6.7); the WUI is a browser
+tab.
 
 ### 6.9 The TUI (appkatalog-tui)
 
@@ -1960,26 +1996,38 @@ tabs, Settings as a dialog. Light and Dark only (suite rule).
 
 ```
  appkatalog                                    Update all (2)   Refresh   Settings
- Search: [comm_____________]   [x] Installed only (2)   Registries: All
- -------------------------------------------------------------------------------
- > Commander        2026.11.18 -> 2026.11.01  Update     codemodify   appkatalog.net
-   Search CLI       1.4.0      not installed  Install 3M acme         appkatalog.net +1
-   Pixel Editor     Downloading 8.1/24 MB [#####------]  Cancel       ACME internal
- -------------------------------------------------------------------------------
+ Search: [comm_____________]   [x] Installed only (2)              Registries: All
+ ---------------------------------------------------------------------------------
+ > Commander     codemodify.net/commander     2026.11.18 -> 2026.11.01  Update
+   Search CLI    github.com/acme/cli-search   1.4.0  not installed    Install 3M
+   Pixel Editor  acme.example/pixel-editor    Downloading 8.1/24 MB [##---] Cancel
+ ---------------------------------------------------------------------------------
+ Apps 1.4 GB (old versions 310 MB) . Cache 412 MB                      Clear cache
 ```
 
 - The update (red) is also marked with a word ("Update") for terminals
-  without colour; progress with terminal-ui-widgets' bar.
+  without colour; progress with terminal-ui-widgets' bar. Each row shows
+  the full app ID (no short form); the registry chips and the summary are
+  in the details. The storage footer as in 6.2.
 - Details: a dialog with the same tabs; markdown through
-  terminal-ui-widgets' markdown; screenshots are not shown (a line "3
-  screenshots: open in the GUI or the browser"), or as terminal pictures
-  where terminal-ui supports them (filled in; open question 14).
+  terminal-ui-widgets' markdown; **screenshots as terminal pictures**
+  where the terminal can show them (its picture protocol, through
+  terminal-ui), drawn in half blocks elsewhere (decision, the owner's
+  answer 14).
 - Buttons are terminal-ui buttons with their labels; every action reachable
-  by Tab and Enter; the keys of 6.8 once approved.
+  by Tab and Enter; the keys of 6.8 (Alt+X quits).
+- `--daemon`, `--token-file`, `--fingerprint` manage a remote daemon, as
+  in the CLI (4.4).
 
 ---
 
 ## 7. The CLI (appkatalog)
+
+**`appk`** is a second name for the CLI (decision, the owner's answer
+17): the same program, installed beside `appkatalog` as a hard link (a
+copy where links fail) by `appkatalog setup` and the OS packages, so
+`appk install ...` is `appkatalog install ...`. Help and errors name the
+program as it was called. No app may take either name (2.3).
 
 cliflags: commands, global flags, `--version`, completion. Every command
 takes `--json` (one JSON document on stdout; errors as JSON on stderr)
@@ -1987,15 +2035,17 @@ and `--daemon <address>` (default: the local daemon, started with
 `ensure` when not running), `--token-file`, `--fingerprint` for remote
 daemons, and `--system` (act on the system daemon; needs admin).
 
-App arguments are an ID, a short form, or a bare name when it's
-unambiguous among known apps; `@<version>` or `#<channel>` after it.
+App arguments are a full app ID, or a bare name (`commander`) when
+exactly one known app has it; otherwise the CLI lists the full IDs and
+asks for one. There is no `<owner>/<name>` short form (3.1). Output always
+shows full IDs. `@<version>` or `#<channel>` after it.
 
 | command | does |
 |---|---|
 | `appkatalog search <words>` | search the catalogue |
 | `appkatalog list [--installed] [--updates] [--registry R]` | the list page as a table |
 | `appkatalog info <app>` | details; `--versions` the Versions tab |
-| `appkatalog install <app>[@v\|#channel] [--use] [--yes] [--allow-yanked] [--defaults] [--autostart]` | install; questions asked on a terminal, refused with `--yes` unless their flags say yes |
+| `appkatalog install <app>[@v\|#channel] [--use] [--yes] [--allow-yanked] [--defaults] [--autostart]` | install; questions asked on a terminal, refused with `--yes` unless their flags say yes; `--allow-yanked` only with an explicit `@v` (the only way to install a yanked version, 3.6) |
 | `appkatalog update [<app>...] [--all]` | update |
 | `appkatalog remove <app>[@v] [--data] [--yes]` | remove a version or the app; `--data` also its data folders |
 | `appkatalog use <app> <version>` | make a version active (switch) |
@@ -2010,7 +2060,7 @@ unambiguous among known apps; `@<version>` or `#<channel>` after it.
 | `appkatalog doctor` | PATH, service, socket, registries, disk, clock skew against the index |
 | `appkatalog setup [--no-path] [--no-service]` | first-run setup (1.1) |
 | `appkatalog remote enable --listen A [--cert F --key F\|--acme NAME]\|disable\|token new --name N --role R\|token list\|token revoke <name>` | remote access |
-| `appkatalog fleet join <url> --code C --key K\|leave\|status` | fleet client mode |
+| `appkatalog --system fleet join <url> --code C --key K\|leave\|status` | fleet client mode: the system daemon only (4.7) |
 | `appkatalog daemon status\|start\|stop\|install\|uninstall` | the service (system-service-all) |
 
 Progress on a terminal: terminal-progress-line, one line per job with
@@ -2026,7 +2076,7 @@ Examples:
 ```sh
 appkatalog install commander                    # the stable channel's latest
 appkatalog install codemodify.net/commander@2026.11.01 --use
-appkatalog install codemodify/commander#beta
+appk install codemodify.net/commander#beta     # appk: the same CLI
 appkatalog list --updates --json | jq -r '.apps[].id'
 appkatalog update --all
 appkatalog use commander 2026.10.20             # instant rollback
@@ -2041,7 +2091,12 @@ appkatalog --daemon wss://build-01.example:7443 --token-file ~/.ak-build-01 list
 
 ## 8. The packager (appkatalog-packager)
 
-### 8.1 appkatalog.json: the authoring file in the developer's repository (decision)
+### 8.1 appkatalog-app.json: the authoring file in the developer's repository (decision)
+
+The file is named **`appkatalog-app.json`** (decision, the owner's answer
+3), so it never shares a name or a path with a publisher's proof file
+`appkatalog.json` (3.2), even in a GitHub repository named `appkatalog`.
+The example: registry-examples/authoring/appkatalog-app.json.
 
 The packager reads it, validates it, and makes the manifest's records
 from it. Authoring-only members (`dist`, `format`, `urls`, `media_urls`,
@@ -2236,7 +2291,8 @@ publish; filled in: `{file}` too).
 }
 ```
 
-- `kind: "appkatalog/source"` tells it from a proof file (open question 3).
+- `kind: "appkatalog/source"`; the packager refuses any other kind (so a
+  proof file given by mistake is refused by name).
 - `dist` is the folder per platform (decision: `dist/linux-amd64/`...,
   as agoratool); `platforms` the ones to build (the six suite systems on
   two architectures by default, from `init`).
@@ -2253,13 +2309,13 @@ publish; filled in: `{file}` too).
 
 | command | does |
 |---|---|
-| `init [--app ID] [--platforms ...]` | writes a starter `appkatalog.json` and the `dist/<os>-<arch>/` folders (decision: platform list) |
-| `check` | validates appkatalog.json and the dist folders, as the store will (filled in) |
+| `init [--app ID] [--platforms ...]` | writes a starter `appkatalog-app.json` and the `dist/<os>-<arch>/` folders (decision: platform list) |
+| `check` | validates appkatalog-app.json and the dist folders, as the store will (filled in) |
 | `build --version V [--channel C] [--out out/]` | archives each platform folder (tar.xz, zip for Windows by default) reproducibly (sorted names, fixed times and owners), checksums, sizes, unpacked sizes; media; the release and app records; writes `out/<version>/`: archives, pictures, `release.json`, `app.json`, `urls.json`. Never reuses an archive it didn't verify (agoratool reused half-written ones). Symlinks are packed as links with their real targets (agoratool packed empty ones), refused when absolute or escaping |
 | `sign --key FILE \| --key-env NAME [out/<version>/]` | signs the release record and the app record (decision: the key the developer provides); writes `release.sig.json`, `app.sig.json` |
 | `publish --store URL [--key ...]` | uploads the signed records (and files, once the store hosts them) to an appkatalog-registry, signing the upload (section 9) |
 | `publish --to DIR\|S3 URL` | writes files for self-hosting: the archives and pictures laid out as the `urls` say, for the developer to upload |
-| `key new [--out FILE]` | makes an Ed25519 key pair (decision: optional); the secret file 0600, and prints the public key and the proof file snippet to publish (`.well-known/appkatalog.json`, the DNS TXT line, or the forge file) |
+| `key new [--out FILE]` | makes an Ed25519 key pair (decision: optional); the secret file 0600, and prints the public key and the proof file to publish (`.well-known/appkatalog.json` on the domain, or `appkatalog.json` in the code host's `appkatalog` repository) |
 | `key rotate --old FILE --new FILE` | writes the rotation statement for the proof file (filled in) |
 | `key revoke --key FILE --since TIME` | writes the revocation entry for the proof file (filled in) |
 | `verify <archive or out dir>` | checks signatures and checksums (also how users check appkatalog's own downloads) |
@@ -2441,9 +2497,12 @@ Two parts (filled in):
 }
 ```
 
-What a brand can't change (filled in): the trust rules of section 3 (a
-brand can only add keys and make policy stricter than "any signed"), the
-pin-file name and the program names (open question 10).
+What a brand can't change: the trust rules of section 3 (filled in: a
+brand can only add keys and make policy stricter than "any signed"); the
+**program names** (`appkatalog*`, `appk`), the pin-file name and the
+folder `~/.appkatalog` (decision, the owner's answers 8 and 10: scripts
+and docs keep working, one machine has one set of apps). A brand changes
+only what people see: its name, logo, colours and About text in the UI.
 
 ---
 
@@ -2541,8 +2600,9 @@ take its policy and report back.
 ### 10.1 Enrolment (filled in)
 - `appkatalog-fleet enrol new --group build-servers` prints a one-time code
   and the fleet's policy key ID.
-- On the machine (admin): `appkatalog --system fleet join
-  https://fleet.acme.example --code K7Q-4MD-PX2 --key b2d03c1776d275c2:ed25519:...`.
+- On the machine (admin; only the system daemon enrols, decision, 4.7):
+  `appkatalog --system fleet join https://fleet.acme.example --code
+  K7Q-4MD-PX2 --key b2d03c1776d275c2:ed25519:...`.
   The daemon pins the fleet's TLS certificate and its policy key, gets a
   machine token (0600 in its state), and opens its connection.
 - A brand may bake the fleet URL and key in, so `join` takes only the code.
@@ -2706,7 +2766,6 @@ or says why it may not. Rows R304 to R310 in app-requests.md (2026-11-18):
   xtend-json's readme says).
 - **Download resume, size cap, checksum**: networking-http-client
   `Download` has them.
-- **DNS TXT**: `net.LookupTXT` (stdlib).
 - tray, notifications, deep links, single instance: desktop-web (besides
   R308).
 
@@ -2729,112 +2788,58 @@ a named smoke step.
 | **M1: format, packager, static registry, CLI, daemon install** | the record types, validation, canonical signing; packager `init`, `check`, `build`, `sign`, `key new`, `verify`, `registry add/approve/build/check/keyring`; appkatalogd (state, refresh, trust, the pipeline, shims, pins, remove, switch, policies, cache); appkatalog-shim; the CLI; desktop entries on Linux | unit tests and fuzzing of every parser (manifest, index, proof, pin file, archives' names); e2e: packager -> registry -> daemon -> install, update, switch, pin, remove; every threat of 3.7 as a test (a tampered manifest, an expired index, a rolled-back serial, a bomb, an escaping link, a revoked key, a key change, a wrong mirror) | host: TestSmoke drives the CLI; VM: install a fixture app, run it through its shim, a folder pin picks another version, the menu entry appears (the .desktop file and its icon), remove with data |
 | **M2: the UIs** | the page (list, details, settings), appkatalog-wui, appkatalog-gui (desktop-web, tray, notifications), appkatalog-tui | the page's own tests (node), terminal-ui tests headless, e2e | VM: GUI at its first size within 1366x768, a row's Install shows live progress and becomes the version pair without a reload, the Update button and Update all, details tabs, screenshot strip, Settings registries; TUI in a real terminal the same tasks; WUI in Chromium by its launch link. The GUI's controls get accessible names (the gate drives by them) |
 | **M3: the store service** | appkatalog-registry: signed uploads, checks, queue, review page, takedowns, static output, ACME | e2e: packager `publish` to a local registry service, a first publisher waiting, a curator approving in the page, yank/revoke reaching a daemon | VM: the service with a test CA, publish, approve in Chromium, the daemon sees the badge, then a yank |
-| **M4: fleet** | appkatalog-fleet, the daemon's client mode, system-wide installs | e2e: enrol, required install, pinned version, deny, reports, failures reported | VM: two daemons (two homes) enrolled; system-wide install (as root in the VM) seen by a user |
+| **M4: fleet** | appkatalog-fleet, the daemon's client mode, system-wide installs | e2e: enrol (the system daemon; a user's daemon refuses `fleet join`), required install, pinned version, deny, `user_installs` applied to a user's daemon, reports, failures reported | VM: the system daemon enrolled; a required system-wide install (as root in the VM) seen by a user |
 | **M5: brands, other OSes, packages** | packager `brand`; Windows and macOS desktop integration; OS packages; self-update | e2e: a branded build with a locked registry refusing a swapped config; self-update from a local registry | VM: the branded GUI shows the brand's name and colours; w11 VM: Start menu entry and file type (vm-tests.py) |
 
-Before M1 starts: the owner's answers to section 13, and the ledger rows
-R304 to R310 dispatched (M1 can start with the workarounds).
+Before M1 starts: the owner's approval of this spec (section 13's
+answers are folded in), and the ledger rows R304 to R310 dispatched (M1
+can start with the workarounds). Open question 12 (the GUI's chrome) is
+needed before M2's GUI; open question 18 (code signing) before M5's
+packages.
 
 ---
 
-## 13. Open questions for the owner
+## 13. Questions for the owner: answered and open
 
-Each with a recommendation. None is decided by this spec.
+The owner answered on 2026-11-18 (decisions.md, "Spec open questions, the
+owner's answers"); the spec above follows each answer. A short record:
 
-1. **App ID and its short form.** decisions.md says "publisher/name
-   (codemodify/commander), unique per publisher account" and also "no
-   developer accounts" and "publisher identity = proof location"
-   (`codemodify.net/commander`). This spec reads the full ID as the proof
-   location plus the name, and `codemodify/commander` as the display form,
-   with full IDs shown when two short forms clash (3.1).
-   *Recommendation:* confirm.
-2. **appkatalog's own publisher ID** for self-update:
-   `codemodify.net/appkatalog`, `appkatalog.com/appkatalog`, or
-   `github.com/codemodify/appkatalog`? *Recommendation:*
-   `appkatalog.com/appkatalog` (the product's own domain; the proof file
-   at appkatalog.com/.well-known).
-3. **Two files called appkatalog.json**: the publisher's proof file
-   (decision) and the packager's authoring file in the developer's repo
-   (decision). For a GitHub publisher whose app lives in a repository
-   named `appkatalog` they'd even be the same path. *Recommendation:* keep
-   the names as decided and tell them apart by `kind`
-   (`appkatalog/publisher`, `appkatalog/source`); or rename the authoring
-   file `appkatalog-app.json`.
-4. **DNS TXT and taken-over proof locations.** TXT without DNSSEC can be
-   spoofed for a first install; a lapsed domain or re-registered GitHub
-   name gives a newcomer the proof location. Pins protect existing users
-   only. *Recommendation:* keep TXT (decision) but prefer the HTTPS file
-   when both exist; show the publisher's age in the registry ("listed
-   since") in the details window.
-5. **What the publisher signs.** decisions.md lists "version + checksum of
-   every file, platform, screenshot". This spec signs every field of a
-   version except URLs (commands, desktop entries, permissions, data
-   folders, min OS, channels, seq) and adds a signed app record.
-   *Recommendation:* confirm.
-6. **A key change without a rotation.** decisions.md: "warns loudly".
-   Does it also block updates until the user accepts? *Recommendation:*
-   block (3.3), with Accept in the details window; brands may forbid
-   accepting.
-7. **Registry root key and online keys** (keyring, 3.5): the decisions
-   speak of "the registry signs the index". *Recommendation:* the root
-   key offline, index and approval keys online on the store server
-   (separate keys), so a server compromise is recoverable without every
-   user re-trusting appkatalog.net.
-8. **Folders.** decisions.md: `~/.appkatalog` on every OS. The suite's
-   standard (vfs-source-disk UserPlaces, the owner's 2026-11-13) is
-   `~/.config/<app>` + `~/.data/<app>`. *Recommendation:* keep
-   `~/.appkatalog` as decided (it is also where shims live, one place to
-   find everything), the socket in the runtime folder (4.1). And for a
-   brand: `~/.<brand id>` or still `~/.appkatalog`? *Recommendation:*
-   `~/.appkatalog` for all editions (one machine, one set of apps),
-   brand names only in the UI.
-9. **The pin file's name and format**: `.appkatalog-pins`, one
-   `<app> <version>` per line (4.6)? A pinned version that isn't
-   installed: the shim fails with the install command (recommended), or
-   the daemon installs it on first use?
-10. **Brands and names**: do a brand's program names, pin file and folder
-    follow the brand (`acme-apps install ...`)? *Recommendation:* no:
-    program names stay `appkatalog*` (scripts and docs keep working);
-    the brand changes what people see.
-11. **The GUI's link to the daemon**: a loopback server per window (6.1,
-    works now) or wait for desktop-web to carry the protocol over its
-    bridge (R309, no port at all)? *Recommendation:* build with the
-    loopback server (it is the WUI's code), move to R309 when it lands.
-12. **The GUI's chrome and theme.** The suite's GUI rules (title-bar
-    controls, Breeze light, a theme picker) are desktop-ui's; this GUI is
-    a page in desktop-web (decision). With the thin renderer the window
-    keeps the system's title bar, so "Update all in the title bar"
-    (decision) becomes the page's top bar under it; a frameless window
-    needs the fat renderer (CEF, 1.5 GB). Themes: Light/Dark like the
-    pages? *Recommendation:* thin, controls at the right of the page's top
-    bar, Light (default) and Dark.
-13. **agoratool's storage footer.** The suite has no status bars; this
-    spec moves storage to Settings (6.2). *Recommendation:* confirm.
-14. **Screenshots in the TUI**: a line pointing to the GUI/WUI, or terminal
-    pictures where the terminal can show them? *Recommendation:* the line
-    first; pictures later if terminal-ui's picture support fits.
-15. **Fleet client mode**: only the system daemon (admin enrols the
-    machine), or per-user daemons too (a user joins their own laptop)?
-    *Recommendation:* system daemon only at first.
-16. **Managing another machine from the GUI** (remote access, decision):
-    the single-page layout has no machine switcher (Toolbox has one).
-    *Recommendation:* CLI and TUI `--daemon` first; a "Connect to..."
-    entry in Settings later.
-17. **A short command name** (agoratool's readme promised `atool`): add
-    `ak` as a second name for the CLI? *Recommendation:* no alias at
-    first (fewer clashes on PATH); the owner decides.
-18. **Code signing on Windows and macOS.** appkatalog's own programs need
-    Authenticode and Apple notarisation for a smooth install (SmartScreen,
-    Gatekeeper). Apps installed through appkatalog are not quarantined,
-    so they run unsigned. *Recommendation:* sign appkatalog's own
-    downloads and packages from M5; keep apps as they are, and say so in
-    the docs.
-19. **Yanked versions**: never installable (decision: "hidden from new
-    installs"), or installable only explicitly (`--allow-yanked`, for a
-    folder pin that needs it)? *Recommendation:* explicit only, CLI only.
-20. **Defaults filled in** for the owner to confirm or change: index
-    expiry 7 days (decided), refresh every 6 hours, 3 parallel downloads,
-    a 2 GiB cache cap, 16 GiB unpacked cap, the WUI on port 50140, channels
-    "most stable first" with a channel including the more stable ones,
-    the store's `seen` time used against `compromised_since`.
-21. **The keys of 6.8**: approve, change or replace.
+| # | question | answer | where |
+|---|---|---|---|
+| 1 | app ID and a short form | full IDs always shown (`codemodify.net/commander`); no short form | 3.1, 4.6, 6.2, 6.9, 7 |
+| 2 | appkatalog's own publisher ID | `appkatalog.net/appkatalog` | 1.1 |
+| 3 | two files called appkatalog.json | the authoring file is `appkatalog-app.json`; the proof file stays `appkatalog.json` | 3.2, 8.1, 8.2 |
+| 4 | DNS TXT proofs | dropped: only the HTTPS `.well-known` file and the code host's repository | 3.1, 3.2 |
+| 5 | what the publisher signs | every field of a version except its download URLs, plus a signed app record | 2.3 |
+| 6 | a key change without a rotation | blocks that app's updates until the user accepts (Accept in the details window); brands may forbid accepting | 3.3 |
+| 7 | registry keys | an offline root key signs separate online keys (index, approvals) | 3.5 |
+| 8 | folders | `~/.appkatalog` for every edition, brands included; brand names only in the UI | 4.1, 8.5 |
+| 9 | the pin file | `.appkatalog-pins`, one `<app> <version>` per line; a pinned version not installed makes the shim fail with the install command, never a download | 4.6 |
+| 10 | brands and program names | programs keep the `appkatalog*` names; a brand changes only what people see | 8.5 |
+| 11 | the GUI's link to the daemon | a loopback server now (the WUI's code); desktop-web's bridge (R309) later | 6.1 |
+| 13 | agoratool's storage footer | kept (apps and cache size, Clear cache): an owner-approved exception to the no-status-bar rule | 6.2, 6.5, 6.6 |
+| 14 | screenshots in the TUI | terminal pictures where the terminal can show them, half blocks elsewhere | 6.9 |
+| 15 | fleet enrolment | the system daemon only (an admin enrols the machine) | 4.7, 10.1 |
+| 16 | managing another machine | CLI and TUI `--daemon` first; a "Connect to..." entry in the GUI's Settings later | 4.4, 6.9 |
+| 17 | a short command name | `appk`, a second name for the CLI | 7 |
+| 19 | yanked versions | installable only explicitly, from the CLI only (`install <app>@<v> --allow-yanked`) | 3.6, 7 |
+| 20 | the defaults | confirmed: index expiry 7 days; refresh every 6 h; 3 parallel downloads; 2 GiB cache cap; 16 GiB unpacked cap per package; WUI port 50140; a channel includes the more stable ones | 2.1, 4.2, 4.3, 4.5, 5.2, 6.1 |
+| 21 | the keys | approved as proposed, with Alt+X quitting the TUI and no Ctrl+Q | 6.8 |
+
+**Still open:**
+
+12. **The GUI's chrome and theme** (pending). The suite's GUI rules
+    (title-bar controls, Breeze light, a theme picker) are desktop-ui's;
+    this GUI is a page in desktop-web (decision). The owner expected
+    desktop-web's thin and fat renderers to draw inside a desktop-ui
+    frame; today each has its own native window (the thin one keeps the
+    system's title bar, so "Update all in the title bar" would become the
+    page's top bar under it; a frameless window needs the fat renderer,
+    CEF, 1.5 GB). An investigation (prototypes in the VMs) comes before
+    the decision. Themes until then: Light (default) and Dark, as the
+    pages.
+18. **Code signing of appkatalog's own Windows and macOS downloads**
+    (decided later). Its programs would need Authenticode and Apple
+    notarisation for a smooth install (SmartScreen, Gatekeeper). Apps
+    installed through appkatalog are not quarantined, so they run
+    unsigned (5.5).

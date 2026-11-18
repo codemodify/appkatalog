@@ -30,6 +30,19 @@ goframework.io/tools/app-workspace.py.
   from throwaway keys (the generator stays out of the repository; it
   re-verifies every signature). Everything the spec adds beyond
   decisions.md is marked "(filled in)".
+- 2026-11-18: the owner answered the spec's questions (decisions.md,
+  "Spec open questions, the owner's answers"); **spec.md revised to
+  follow them**: full IDs always (no short form), appkatalog's own ID
+  appkatalog.net/appkatalog, the authoring file renamed
+  appkatalog-app.json (the proof file stays appkatalog.json), DNS TXT
+  proofs dropped, ~/.appkatalog for every edition, the storage footer
+  kept (owner-approved exception), CLI alias `appk`, the keys approved
+  (Alt+X quits the TUI, no Ctrl+Q). Section 13 keeps the record; open:
+  12 (GUI chrome, pending the desktop-web embedding investigation) and
+  18 (code signing, later). The examples' signed content didn't change
+  (only authoring/appkatalog.json renamed); every JSON file parses and
+  every signature whose public key is in the files re-verifies (the
+  fleet policy's key was never written down; its file is unchanged).
 - Framework gaps filed: goframework app-requests.md R304-R310
   (goframework 396c61a): desktop entries, PATH/Places.Bin, a signing
   format, confined links and safe modes, desktop-web's tray menu and
@@ -38,8 +51,9 @@ goframework.io/tools/app-workspace.py.
   xtend-strings NaturalCompare for min_os).
 
 ## Next steps
-1. The owner reviews docs/spec.md and answers its section 13.
-2. Fold the answers into decisions.md and the spec.
+1. Open question 12 (GUI chrome): the desktop-web embedding
+   investigation, then the owner decides; 18 (code signing) later.
+2. The owner approves docs/spec.md.
 3. M1 (spec section 12), after the owner approves: format, packager,
    static registry, CLI, daemon install; its pre-try gate entry
    (e2e/smoke/) with a local static registry.
