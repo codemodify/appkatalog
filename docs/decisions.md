@@ -99,3 +99,9 @@
 20. Defaults OK: index expiry 7 days; refresh every 6 h; 3 parallel downloads; 2 GiB cache cap; 16 GiB unpacked cap per package; WUI port 50140; a channel includes the more stable ones.
 18. Code signing of appkatalog's own Windows/macOS downloads: decide later.
 21. Keys approved: Ctrl+F search; Escape clear/close; Up/Down, PgUp/PgDn, Home/End move; Enter details; Ctrl+Enter the row's main action; Ctrl+I installed only; Ctrl+Shift+U update all; F5 refresh; Ctrl+, Settings; Delete remove (asks); Ctrl+. cancel the row's job; Left/Right tabs or pictures in details; Alt+X quits the TUI (no Ctrl+Q).
+
+## After M1 (owner, 2026-11-18)
+- The signed index carries each publisher's public keys (not only key IDs), so air-gapped registries work without the proof file (the registry vouches); manual pinning (trust accept) stays as an extra.
+- R305's Windows registry key Software\goframework.io\pathenv (who added each PATH entry): approved.
+- appkatalog-gui uses desktop-web **fat** (CEF), the page drawing its own title bar (the page-titlebar flag).
+- The packager's 24 provisional choices (handover.md) accepted; revisit if one bites.
