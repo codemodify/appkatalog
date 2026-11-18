@@ -89,7 +89,7 @@
 9. Folder pins: '.appkatalog-pins', one '<app> <version>' per line; a pinned version not installed makes the shim fail with the install command (never downloads by itself).
 10. Brands keep the appkatalog* program names; the brand changes only what people see.
 11. GUI <-> daemon: a loopback server now (the WUI's code), desktop-web's bridge (R309) later.
-12. GUI chrome: pending. The owner expected desktop-web's thin/fat renderers to draw inside a desktop-ui frame; today each has its own native window. An investigation (prototypes in the VMs) is under way before deciding.
+12. GUI chrome (2026-11-18): desktop-web's model, like the original appkit-desktop-web: the page draws its own title bar (frameless). Fat (CEF) does it today; thin frameless is framework row R315. Linux thin uses WebKitGTK in its own window. Renderer choice for appkatalog-gui still to pick (thin or fat).
 13. Storage: keep agoratool's footer (apps and cache size, Clear cache) — an owner-approved exception to the suite's no-status-bar rule.
 14. TUI screenshots: terminal pictures where the terminal can show them (half blocks elsewhere).
 15. Fleet enrolment: the system daemon only (an admin enrols the machine).
