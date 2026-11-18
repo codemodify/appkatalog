@@ -1,0 +1,14 @@
+{
+  "app": "appkatalog",
+  "programs": [
+    {"name": "appkatalogd", "dir": ".", "package": "./daemon"},
+    {"name": "appkatalog", "dir": ".", "package": "./cli"},
+    {"name": "appkatalog-shim", "dir": ".", "package": "./shim"},
+    {"name": "appkatalog-packager", "dir": ".", "package": "./packager"}
+  ],
+  "links": {"appk": "appkatalog"},
+  "tests": [
+    {"dir": ".", "go": "-race ./..."}
+  ],
+  "vm": {"timeout": 600, "screen": [1366, 768]}
+}

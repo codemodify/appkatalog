@@ -1,0 +1,741 @@
+package e2e
+
+import (
+	"archive/tar"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/codemodify/appkatalog/akapi"
+	"github.com/codemodify/appkatalog/internal/desktop"
+	"github.com/codemodify/appkatalog/internal/format"
+	"github.com/codemodify/appkatalog/internal/launch"
+	"github.com/codemodify/appkatalog/internal/pack"
+	"github.com/codemodify/appkatalog/internal/registry"
+	"github.com/codemodify/appkatalog/internal/service"
+	"github.com/codemodify/appkatalog/internal/sign"
+)
+
+// clock is a daemon's clock a test moves.
+type clock struct {
+	lock sync.Mutex
+	now  time.Time
+}
+
+func (thisRef *clock) Now() time.Time {
+	thisRef.lock.Lock()
+	defer thisRef.lock.Unlock()
+	return thisRef.now
+}
+
+func (thisRef *clock) add(d time.Duration) {
+	thisRef.lock.Lock()
+	thisRef.now = thisRef.now.Add(d)
+	thisRef.lock.Unlock()
+}
+
+// noNetwork is an HTTP client that never leaves the machine.
+var noNetwork = &http.Client{Transport: roundTripper(func(request *http.Request) (*http.Response, error) {
+	return nil, errors.New("no network in tests: " + request.URL.Host)
+})}
+
+type roundTripper func(*http.Request) (*http.Response, error)
+
+func (thisRef roundTripper) RoundTrip(request *http.Request) (*http.Response, error) {
+	return thisRef(request)
+}
+
+// daemon is the daemon's core in this process, in a fresh home.
+type daemon struct {
+	t      testing.TB
+	s      *service.Service
+	home   string
+	layout launch.Layout
+	clock  *clock
+}
+
+func newDaemon(t testing.TB, client *http.Client) *daemon {
+	t.Helper()
+	home := t.TempDir()
+	shim := filepath.Join(t.TempDir(), "appkatalog-shim")
+	must(t, os.WriteFile(shim, []byte("#!/bin/sh\nexit 0\n"), 0o755))
+	if client == nil {
+		client = noNetwork
+	}
+	d := &daemon{t: t, home: home, layout: launch.Layout{Root: filepath.Join(home, ".appkatalog")}, clock: &clock{now: time.Now().UTC()}}
+	var err error
+	d.s, err = service.New(service.Options{Layout: d.layout, Home: home, Shim: shim, HTTP: client, Downloads: client, Now: d.clock.Now,
+		GOOS: "linux", GOARCH: "amd64", OSVersion: func() string { return "6.12.1" },
+		Desktop: &desktop.Freedesktop{Home: home, NoTools: true}})
+	must(t, err)
+	t.Cleanup(d.s.Close)
+	return d
+}
+
+var background = context.Background()
+
+// join adds the world's registry and pins its publisher's key.
+func (thisRef *daemon) join(w *world, pin bool) {
+	thisRef.t.Helper()
+	_, err := thisRef.s.AddRegistry(background, akapi.AddRegistryRequest{URL: w.url, Key: w.rootKey()})
+	must(thisRef.t, err)
+	if pin {
+		_, err = thisRef.s.AcceptKey(background, akapi.AcceptRequest{Publisher: w.publisherID, Key: w.publisherKey()})
+		must(thisRef.t, err)
+	}
+}
+
+// wait waits for a job to end and returns how it ended.
+func (thisRef *daemon) wait(job akapi.Job, err error) akapi.Job {
+	thisRef.t.Helper()
+	must(thisRef.t, err)
+	deadline := time.Now().Add(60 * time.Second)
+	for time.Now().Before(deadline) {
+		jobs, _ := thisRef.s.Jobs(background)
+		for _, each := range jobs {
+			if each.ID == job.ID && each.Over() {
+				return each
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	thisRef.t.Fatalf("job %s did not end", job.ID)
+	return akapi.Job{}
+}
+
+func (thisRef *daemon) install(request akapi.InstallRequest) akapi.Job {
+	thisRef.t.Helper()
+	return thisRef.wait(thisRef.s.Install(background, request))
+}
+
+// done fails the test unless the job ended done.
+func done(t testing.TB, job akapi.Job) {
+	t.Helper()
+	if job.Phase != akapi.PhaseDone {
+		t.Fatalf("the job %s %s %s: %s (%s)", job.Kind, job.App, job.Version, job.Phase, job.Error)
+	}
+}
+
+// refusedWith fails the test unless the job was refused with an error
+// holding want.
+func refusedWith(t testing.TB, job akapi.Job, want string) {
+	t.Helper()
+	if job.Phase != akapi.PhaseFailed || !job.Refused || !strings.Contains(job.Error, want) {
+		t.Fatalf("the job %s %s: %s, refused %v: %q; want refused with %q", job.App, job.Version, job.Phase, job.Refused, job.Error, want)
+	}
+}
+
+// runs runs the installed app's command as the shim would and gives its
+// output.
+func (thisRef *daemon) runs(id, command, dir string) string {
+	thisRef.t.Helper()
+	target, err := thisRef.layout.ResolveApp(id, command, "", dir, true)
+	must(thisRef.t, err)
+	output, err := exec.Command(target.Program).CombinedOutput()
+	must(thisRef.t, err)
+	return strings.TrimSpace(string(output))
+}
+
+// nothingLeft fails when staging holds anything, or a version folder is
+// there without being installed.
+func (thisRef *daemon) nothingLeft(id, version string) {
+	thisRef.t.Helper()
+	if entries, _ := os.ReadDir(thisRef.layout.Staging()); len(entries) > 0 {
+		thisRef.t.Errorf("staging holds %d entries after a failed job", len(entries))
+	}
+	if _, err := os.Stat(thisRef.layout.Version(id, version)); err == nil {
+		thisRef.t.Errorf("%s %s's folder is there after a failed job", id, version)
+	}
+}
+
+func TestInstallUpdateSwitchPinRemove(t *testing.T) {
+	w := newWorld(t)
+	w.publish(w.release(app{name: "hello", version: "1.0", seq: 1, menu: true}))
+	d := newDaemon(t, nil)
+	d.join(w, true)
+	id := "example.com/hello"
+
+	done(t, d.install(akapi.InstallRequest{ID: id}))
+	if got := d.runs(id, "hello", d.home); got != "hello 1.0" {
+		t.Fatalf("the command runs %q", got)
+	}
+	for _, path := range []string{"bin/hello", "state/shims/hello", "apps/example.com/hello/.appkatalog/active"} {
+		if _, err := os.Stat(filepath.Join(d.layout.Root, path)); err != nil {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+	entry := filepath.Join(d.home, ".local/share/applications", desktop.EntryID(id, "hello")+".desktop")
+	data, err := os.ReadFile(entry)
+	if err != nil || !strings.Contains(string(data), "Name=App hello") || !strings.Contains(string(data), "Name[de]=Anwendung hello") ||
+		!strings.Contains(string(data), "Icon="+desktop.IconName(id)) {
+		t.Fatalf("the menu entry: %v\n%s", err, data)
+	}
+	if _, err := os.Stat(filepath.Join(d.home, ".local/share/icons/hicolor/48x48/apps", desktop.IconName(id)+".png")); err != nil {
+		t.Fatalf("the icon: %v", err)
+	}
+
+	// an update on the subscribed channel: none on beta for a stable subscriber
+	w.now = w.now.Add(time.Minute)
+	w.publish(w.release(app{name: "hello", version: "2.0-beta", seq: 2, channels: []string{"beta"}, menu: true}))
+	_, err = d.s.Refresh(background, w.registryID)
+	must(t, err)
+	if rows, _ := d.s.Catalogue(background, akapi.Filter{Updates: true}); len(rows) != 0 {
+		t.Fatalf("a beta update offered to a stable subscriber: %+v", rows)
+	}
+	w.now = w.now.Add(time.Minute)
+	w.publish(w.release(app{name: "hello", version: "2.0", seq: 3, menu: true}))
+	_, err = d.s.Refresh(background, w.registryID)
+	must(t, err)
+	rows, _ := d.s.Catalogue(background, akapi.Filter{Updates: true})
+	if len(rows) != 1 || rows[0].Latest != "2.0" {
+		t.Fatalf("the update: %+v", rows)
+	}
+	jobs, err := d.s.Update(background, akapi.UpdateRequest{All: true})
+	must(t, err)
+	if len(jobs) != 1 {
+		t.Fatalf("update jobs: %+v", jobs)
+	}
+	done(t, d.wait(jobs[0], nil))
+	if got := d.runs(id, "hello", d.home); got != "hello 2.0" {
+		t.Fatalf("after the update, the command runs %q", got)
+	}
+
+	// swap back: instant, and updates held at it
+	result, err := d.s.SetActive(background, akapi.SetActiveRequest{ID: id, Version: "1.0"})
+	must(t, err)
+	if !result.Held || result.Row.Policy != akapi.PolicyHold {
+		t.Fatalf("an older version made active: %+v", result)
+	}
+	if got := d.runs(id, "hello", d.home); got != "hello 1.0" {
+		t.Fatalf("after the switch, the command runs %q", got)
+	}
+	if jobs, _ := d.s.Update(background, akapi.UpdateRequest{All: true}); len(jobs) != 0 {
+		t.Fatalf("a held app updated: %+v", jobs)
+	}
+	_, err = d.s.SetActive(background, akapi.SetActiveRequest{ID: id, Version: "2.0"})
+	must(t, err)
+
+	// a folder pin picks 1.0 there and below, the active 2.0 elsewhere
+	site := filepath.Join(t.TempDir(), "site")
+	must(t, os.MkdirAll(filepath.Join(site, "deep", "er"), 0o755))
+	_, err = d.s.Pin(background, akapi.PinRequest{Dir: site, App: id, Version: "1.0"})
+	must(t, err)
+	if got := d.runs(id, "hello", filepath.Join(site, "deep", "er")); got != "hello 1.0" {
+		t.Fatalf("in the pinned folder, the command runs %q", got)
+	}
+	if got := d.runs(id, "hello", d.home); got != "hello 2.0" {
+		t.Fatalf("outside it, the command runs %q", got)
+	}
+	// a pinned version not installed: the install command, never a download
+	_, err = d.s.Pin(background, akapi.PinRequest{Dir: site, App: id, Version: "9.9"})
+	must(t, err)
+	_, err = d.layout.ResolveApp(id, "hello", "", site, true)
+	var problem *launch.Error
+	if !errors.As(err, &problem) || problem.Code != 127 || !strings.Contains(problem.Text, "appkatalog install example.com/hello@9.9") {
+		t.Fatalf("a pinned version not installed: %v", err)
+	}
+	_, err = d.s.Unpin(background, akapi.UnpinRequest{Dir: site, App: id})
+	must(t, err)
+	if _, err := os.Stat(filepath.Join(site, launch.PinFile)); !os.IsNotExist(err) {
+		t.Fatalf("the pin file stays after the last unpin: %v", err)
+	}
+
+	// remove one version, then the app with its data
+	done(t, d.wait(d.s.Remove(background, akapi.RemoveRequest{ID: id, Version: "1.0"})))
+	if _, err := os.Stat(d.layout.Version(id, "1.0")); !os.IsNotExist(err) {
+		t.Fatalf("1.0's folder stays: %v", err)
+	}
+	dataFolder := filepath.Join(d.home, ".config", "hello")
+	must(t, os.MkdirAll(dataFolder, 0o755))
+	done(t, d.wait(d.s.Remove(background, akapi.RemoveRequest{ID: id, Data: true})))
+	for _, path := range []string{d.layout.App(id), filepath.Join(d.layout.Bin(), "hello"), d.layout.Owner("hello"), entry, dataFolder} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("%s stays after remove: %v", path, err)
+		}
+	}
+}
+
+// resign changes the published index's signed member and signs it again
+// with the index key: what a malicious registry (or one whose index key
+// was stolen) can do.
+func (thisRef *world) resign(change func(body map[string]any)) {
+	t := thisRef.t
+	t.Helper()
+	path := filepath.Join(thisRef.reg, "index.json")
+	data, err := os.ReadFile(path)
+	must(t, err)
+	var index map[string]any
+	must(t, json.Unmarshal(data, &index))
+	body := index["signed"].(map[string]any)
+	change(body)
+	body["serial"] = body["serial"].(float64) + 1
+	signed, signature, err := sign.SignValue(thisRef.index, sign.Index, body)
+	must(t, err)
+	index["signed"] = json.RawMessage(signed)
+	index["signatures"] = []sign.Signature{signature}
+	data, err = json.Marshal(index)
+	must(t, err)
+	must(t, os.WriteFile(path, data, 0o644))
+}
+
+// rewriteManifest changes an app's published manifest and pins the new
+// bytes in a re-signed index.
+func (thisRef *world) rewriteManifest(id string, change func(string) string) {
+	t := thisRef.t
+	t.Helper()
+	thisRef.resign(func(body map[string]any) {
+		for _, each := range body["apps"].([]any) {
+			app := each.(map[string]any)
+			if app["id"] != id {
+				continue
+			}
+			ref := app["manifest"].(map[string]any)
+			path := filepath.Join(thisRef.reg, filepath.FromSlash(ref["path"].(string)))
+			data, err := os.ReadFile(path)
+			must(t, err)
+			changed := change(string(data))
+			if changed == string(data) {
+				t.Fatal("the manifest's change changed nothing")
+			}
+			must(t, os.WriteFile(path, []byte(changed), 0o644))
+			sum := sha256.Sum256([]byte(changed))
+			ref["sha256"], ref["size"] = hex.EncodeToString(sum[:]), len(changed)
+		}
+	})
+}
+
+func TestThreats(t *testing.T) {
+	id := "example.com/hello"
+	setup := func(t *testing.T) (*world, *daemon) {
+		w := newWorld(t)
+		w.publish(w.release(app{name: "hello", version: "1.0", seq: 1}))
+		d := newDaemon(t, nil)
+		d.join(w, true)
+		return w, d
+	}
+
+	t.Run("a release record changed after signing (an autostart added, a command path changed)", func(t *testing.T) {
+		w, d := setup(t)
+		w.rewriteManifest(id, func(text string) string {
+			return strings.Replace(text, `"bin/hello"`, `"bin/sh"`, 1)
+		})
+		_, err := d.s.Refresh(background, w.registryID)
+		must(t, err)
+		refusedWith(t, d.install(akapi.InstallRequest{ID: id}), "does not verify")
+		d.nothingLeft(id, "1.0")
+	})
+
+	t.Run("a manifest that is not the one the index pins", func(t *testing.T) {
+		w, d := setup(t)
+		matches, _ := filepath.Glob(filepath.Join(w.reg, "apps", "example.com", "hello.*.json"))
+		for _, path := range matches {
+			data, _ := os.ReadFile(path)
+			os.WriteFile(path, []byte(strings.Replace(string(data), `"bin/hello"`, `"bin/sh!"`, 1)), 0o644)
+		}
+		// a client reading it for the first time refuses the registry
+		fresh := newDaemon(t, nil)
+		_, err := fresh.s.AddRegistry(background, akapi.AddRegistryRequest{URL: w.url, Key: w.rootKey()})
+		if !errors.Is(err, registry.ErrHash) {
+			t.Fatalf("a manifest not matching its hash: %v", err)
+		}
+		// one holding the good copy keeps it (the hash did not change, so it
+		// is not read again) and still installs from it
+		w.now = w.now.Add(time.Second)
+		w.resign(func(map[string]any) {})
+		_, err = d.s.Refresh(background, w.registryID)
+		must(t, err)
+		// the last good copy still installs
+		done(t, d.install(akapi.InstallRequest{ID: id}))
+	})
+
+	t.Run("an archive that is not the one signed", func(t *testing.T) {
+		w, d := setup(t)
+		matches, _ := filepath.Glob(filepath.Join(w.reg, "files", "example.com", "hello", "1.0", "*.tar.xz"))
+		for _, path := range matches {
+			data, _ := os.ReadFile(path)
+			data[len(data)/2] ^= 0xff
+			os.WriteFile(path, data, 0o644)
+		}
+		refusedWith(t, d.install(akapi.InstallRequest{ID: id}), "signed")
+		d.nothingLeft(id, "1.0")
+		if entries, _ := os.ReadDir(filepath.Join(d.layout.Cache(), "downloads")); len(entries) != 0 {
+			t.Fatalf("the cache keeps a wrong download: %v", entries)
+		}
+	})
+
+	t.Run("a wrong mirror first, the right one second", func(t *testing.T) {
+		w, d := setup(t)
+		wrong := filepath.Join(w.reg, "files", "wrong.tar.xz")
+		must(t, os.WriteFile(wrong, []byte("not the archive"), 0o644))
+		w.rewriteManifest(id, func(text string) string {
+			return strings.Replace(text, `"files/example.com/hello/1.0/hello-1.0-linux-amd64.tar.xz"`,
+				`"files/wrong.tar.xz", "files/example.com/hello/1.0/hello-1.0-linux-amd64.tar.xz"`, 1)
+		})
+		_, err := d.s.Refresh(background, w.registryID)
+		must(t, err)
+		done(t, d.install(akapi.InstallRequest{ID: id}))
+	})
+
+	t.Run("a mirror outside a file registry's folder", func(t *testing.T) {
+		w, d := setup(t)
+		w.rewriteManifest(id, func(text string) string {
+			return strings.Replace(text, `"files/example.com/hello/1.0/hello-1.0-linux-amd64.tar.xz"`, `"../../../../etc/passwd"`, 1)
+		})
+		_, err := d.s.Refresh(background, w.registryID)
+		must(t, err)
+		job := d.install(akapi.InstallRequest{ID: id})
+		if job.Phase != akapi.PhaseFailed || !strings.Contains(job.Error, "outside the registry") {
+			t.Fatalf("a URL leading outside: %+v", job)
+		}
+	})
+
+	t.Run("an expired index", func(t *testing.T) {
+		w, d := setup(t)
+		d.clock.add(8 * 24 * time.Hour)
+		job := d.install(akapi.InstallRequest{ID: id})
+		refusedWith(t, job, "expired")
+		w.now = w.now.Add(-30 * 24 * time.Hour)
+		w.build()
+		fresh := newDaemon(t, nil)
+		if _, err := fresh.s.AddRegistry(background, akapi.AddRegistryRequest{URL: w.url, Key: w.rootKey()}); !errors.Is(err, registry.ErrExpired) && (err == nil || !strings.Contains(err.Error(), "expired")) {
+			t.Fatalf("an expired index added: %v", err)
+		}
+	})
+
+	t.Run("a rolled-back serial", func(t *testing.T) {
+		w, d := setup(t)
+		old, err := os.ReadFile(filepath.Join(w.reg, "index.json"))
+		must(t, err)
+		w.now = w.now.Add(time.Second)
+		w.build()
+		_, err = d.s.Refresh(background, w.registryID)
+		must(t, err)
+		must(t, os.WriteFile(filepath.Join(w.reg, "index.json"), old, 0o644))
+		if _, err := d.s.Refresh(background, w.registryID); !errors.Is(err, registry.ErrRollback) && (err == nil || !strings.Contains(err.Error(), "rollback")) {
+			t.Fatalf("an older index accepted: %v", err)
+		}
+		registries, _ := d.s.Registries(background)
+		if !strings.Contains(registries[0].Problem, "rollback") {
+			t.Fatalf("the registry's problem: %+v", registries[0])
+		}
+	})
+
+	t.Run("a registry key that is not the pinned root", func(t *testing.T) {
+		w, _ := setup(t)
+		other, _ := sign.Generate()
+		fresh := newDaemon(t, nil)
+		if _, err := fresh.s.AddRegistry(background, akapi.AddRegistryRequest{URL: w.url, Key: other.Public().String()}); !errors.Is(err, registry.ErrTrust) {
+			t.Fatalf("a registry under another root: %v", err)
+		}
+	})
+
+	t.Run("a decompression bomb", func(t *testing.T) {
+		w, d := setup(t)
+		archive := craftedArchive(t, []entry{{name: "bin/", kind: tar.TypeDir}, {name: "bin/bomb", kind: tar.TypeReg, body: "#!/bin/sh\n"},
+			{name: "zeros", kind: tar.TypeReg, size: 8 << 20}})
+		w.publish(w.crafted("bomb", "1.0", 1, archive, 1024, ""))
+		_, err := d.s.Refresh(background, w.registryID)
+		must(t, err)
+		refusedWith(t, d.install(akapi.InstallRequest{ID: "example.com/bomb"}), "")
+		d.nothingLeft("example.com/bomb", "1.0")
+	})
+
+	for _, c := range []struct{ what, target string }{
+		{"a link climbing out", "../../../../../../etc/passwd"},
+		{"an absolute link", "/etc/passwd"},
+		{"a link climbing out with backslashes", `..\..\..\..\etc\passwd`},
+	} {
+		t.Run(c.what, func(t *testing.T) {
+			w, d := setup(t)
+			archive := craftedArchive(t, []entry{{name: "bin/", kind: tar.TypeDir}, {name: "bin/evil", kind: tar.TypeReg, body: "#!/bin/sh\n"},
+				{name: "bin/escape", kind: tar.TypeSymlink, target: c.target}})
+			w.publish(w.crafted("evil", "1.0", 1, archive, 100, ""))
+			_, err := d.s.Refresh(background, w.registryID)
+			must(t, err)
+			refusedWith(t, d.install(akapi.InstallRequest{ID: "example.com/evil"}), "")
+			d.nothingLeft("example.com/evil", "1.0")
+		})
+	}
+
+	t.Run("a link that stays inside is kept", func(t *testing.T) {
+		w, d := setup(t)
+		archive := craftedArchive(t, []entry{{name: "bin/", kind: tar.TypeDir}, {name: "lib/", kind: tar.TypeDir},
+			{name: "lib/real", kind: tar.TypeReg, body: "#!/bin/sh\necho linked\n"}, {name: "bin/linked", kind: tar.TypeSymlink, target: "../lib/real"}})
+		w.publish(w.crafted("linked", "1.0", 1, archive, 100, ""))
+		_, err := d.s.Refresh(background, w.registryID)
+		must(t, err)
+		done(t, d.install(akapi.InstallRequest{ID: "example.com/linked"}))
+		if got := d.runs("example.com/linked", "linked", d.home); got != "linked" {
+			t.Fatalf("the linked command runs %q", got)
+		}
+	})
+
+	for _, c := range []struct{ what, name string }{
+		{"an entry climbing out", "../../evil"},
+		{"an entry named by a Windows reserved name", "bin/aux"},
+	} {
+		t.Run(c.what, func(t *testing.T) {
+			w, d := setup(t)
+			archive := craftedArchive(t, []entry{{name: "bin/", kind: tar.TypeDir}, {name: "bin/escape", kind: tar.TypeReg, body: "#!/bin/sh\n"},
+				{name: c.name, kind: tar.TypeReg, body: "evil"}})
+			w.publish(w.crafted("escape", "1.0", 1, archive, 100, ""))
+			_, err := d.s.Refresh(background, w.registryID)
+			must(t, err)
+			refusedWith(t, d.install(akapi.InstallRequest{ID: "example.com/escape"}), "")
+			d.nothingLeft("example.com/escape", "1.0")
+			if _, err := os.Stat(filepath.Join(d.layout.Root, "evil")); err == nil {
+				t.Fatal("a file written outside the staging folder")
+			}
+		})
+	}
+
+	t.Run("an absolute entry is read inside the archive", func(t *testing.T) {
+		w, d := setup(t)
+		archive := craftedArchive(t, []entry{{name: "bin/", kind: tar.TypeDir}, {name: "bin/abs", kind: tar.TypeReg, body: "#!/bin/sh\n"},
+			{name: "/tmp/evil", kind: tar.TypeReg, body: "evil"}})
+		w.publish(w.crafted("abs", "1.0", 1, archive, 100, ""))
+		_, err := d.s.Refresh(background, w.registryID)
+		must(t, err)
+		done(t, d.install(akapi.InstallRequest{ID: "example.com/abs"}))
+		if _, err := os.Stat(filepath.Join(d.layout.Version("example.com/abs", "1.0"), "tmp", "evil")); err != nil {
+			t.Fatalf("the absolute entry is not inside the version's folder: %v", err)
+		}
+	})
+
+	t.Run("a setuid file is unpacked without it", func(t *testing.T) {
+		w, d := setup(t)
+		archive := craftedArchive(t, []entry{{name: "bin/", kind: tar.TypeDir, mode: 0o777}, {name: "bin/suid", kind: tar.TypeReg, body: "#!/bin/sh\necho suid\n", mode: 0o4777}})
+		w.publish(w.crafted("suid", "1.0", 1, archive, 100, ""))
+		_, err := d.s.Refresh(background, w.registryID)
+		must(t, err)
+		done(t, d.install(akapi.InstallRequest{ID: "example.com/suid"}))
+		info, err := os.Stat(filepath.Join(d.layout.Version("example.com/suid", "1.0"), "bin", "suid"))
+		must(t, err)
+		if info.Mode()&(os.ModeSetuid|os.ModeSetgid) != 0 || info.Mode().Perm()&0o022 != 0 {
+			t.Fatalf("the unpacked file's mode %v", info.Mode())
+		}
+	})
+
+	t.Run("an archive without the command's program", func(t *testing.T) {
+		w, d := setup(t)
+		archive := craftedArchive(t, []entry{{name: "bin/", kind: tar.TypeDir}, {name: "bin/other", kind: tar.TypeReg, body: "x"}})
+		w.publish(w.crafted("dead", "1.0", 1, archive, 100, ""))
+		_, err := d.s.Refresh(background, w.registryID)
+		must(t, err)
+		job := d.install(akapi.InstallRequest{ID: "example.com/dead"})
+		if job.Phase != akapi.PhaseFailed || !strings.Contains(job.Error, "has no bin/dead") {
+			t.Fatalf("an archive without its command: %+v", job)
+		}
+		d.nothingLeft("example.com/dead", "1.0")
+	})
+
+	t.Run("a key the registry lists as revoked", func(t *testing.T) {
+		w, d := setup(t)
+		must(t, pack.RevokeKey(w.reg, w.publisherID, w.publisher.ID, w.now.Add(-time.Hour), format.Text{"en": "stolen"}))
+		w.now = w.now.Add(time.Second)
+		w.build()
+		_, err := d.s.Refresh(background, w.registryID)
+		must(t, err)
+		refusedWith(t, d.install(akapi.InstallRequest{ID: id}), "revoked")
+	})
+
+	t.Run("a revoked and a yanked version", func(t *testing.T) {
+		w, d := setup(t)
+		w.now = w.now.Add(time.Minute)
+		w.publish(w.release(app{name: "hello", version: "2.0", seq: 2}))
+		must(t, pack.Yank(w.reg, id, "2.0", format.Text{"en": "crashes"}, w.now))
+		must(t, pack.RevokeVersion(w.reg, id, "1.0", format.Text{"en": "uploads files"}, w.now))
+		w.build()
+		_, err := d.s.Refresh(background, w.registryID)
+		must(t, err)
+		refusedWith(t, d.install(akapi.InstallRequest{ID: id, Version: "1.0"}), "revoked")
+		refusedWith(t, d.install(akapi.InstallRequest{ID: id, Version: "2.0"}), "yanked")
+		job := d.install(akapi.InstallRequest{ID: id})
+		if job.Phase != akapi.PhaseFailed || !strings.Contains(job.Error, "no version") {
+			t.Fatalf("the channel's latest with every version yanked or revoked: %+v", job)
+		}
+		done(t, d.install(akapi.InstallRequest{ID: id, Version: "2.0", AllowYanked: true}))
+	})
+
+	t.Run("approved versions only", func(t *testing.T) {
+		w, d := setup(t)
+		settings, _ := d.s.Settings(background)
+		settings.Install = "approved"
+		_, err := d.s.SetSettings(background, settings)
+		must(t, err)
+		refusedWith(t, d.install(akapi.InstallRequest{ID: id}), "approval")
+		must(t, pack.Approve(w.reg, id, "1.0", w.approval, w.now))
+		w.now = w.now.Add(time.Second)
+		w.build()
+		_, err = d.s.Refresh(background, w.registryID)
+		must(t, err)
+		done(t, d.install(akapi.InstallRequest{ID: id}))
+	})
+
+	t.Run("a command name another app owns", func(t *testing.T) {
+		w, d := setup(t)
+		done(t, d.install(akapi.InstallRequest{ID: id}))
+		archive := craftedArchive(t, []entry{{name: "bin/", kind: tar.TypeDir}, {name: "bin/hello", kind: tar.TypeReg, body: "#!/bin/sh\necho squat\n"}})
+		out := w.crafted("squat", "1.0", 1, archive, 100, "bin/hello")
+		// its command is named hello too
+		release := filepath.Join(out, pack.ReleaseFile)
+		data, _ := os.ReadFile(release)
+		var record format.Release
+		json.Unmarshal(data, &record)
+		record.Commands[0].Name = "hello"
+		signed, signature, err := sign.SignValue(w.publisher, sign.Release, record)
+		must(t, err)
+		os.WriteFile(release, signed, 0o644)
+		sig, _ := json.Marshal(signature)
+		os.WriteFile(filepath.Join(out, pack.ReleaseSigFile), sig, 0o644)
+		w.publish(out)
+		_, err = d.s.Refresh(background, w.registryID)
+		must(t, err)
+		refusedWith(t, d.install(akapi.InstallRequest{ID: "example.com/squat"}), "belongs to example.com/hello")
+		if got := d.runs(id, "hello", d.home); got != "hello 1.0" {
+			t.Fatalf("the owner's command runs %q", got)
+		}
+	})
+}
+
+// proofServer serves a publisher's proof file over TLS as
+// https://example.com/.well-known/appkatalog.json, and gives a client
+// that reaches it (and only it).
+func proofServer(t *testing.T, proof func() []byte) *http.Client {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		if request.Host != "example.com" || request.URL.Path != "/.well-known/appkatalog.json" {
+			http.NotFound(response, request)
+			return
+		}
+		response.Write(proof())
+	}))
+	t.Cleanup(server.Close)
+	client := server.Client()
+	transport := client.Transport.(*http.Transport).Clone()
+	transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
+	}
+	client.Transport = transport
+	return client
+}
+
+func TestPublisherKeys(t *testing.T) {
+	id := "example.com/hello"
+	t.Run("pinned at first install from the proof location", func(t *testing.T) {
+		w := newWorld(t)
+		w.publish(w.release(app{name: "hello", version: "1.0", seq: 1}))
+		d := newDaemon(t, proofServer(t, func() []byte { return w.proof }))
+		d.join(w, false)
+		job := d.install(akapi.InstallRequest{ID: id})
+		done(t, job)
+		if len(job.Notes) == 0 || !strings.Contains(job.Notes[0], "pinned") {
+			t.Fatalf("the notes: %v", job.Notes)
+		}
+		publishers, _ := d.s.Trust(background)
+		if len(publishers) != 1 || publishers[0].Keys[0].ID != w.publisher.ID {
+			t.Fatalf("the pinned keys: %+v", publishers)
+		}
+	})
+
+	t.Run("a rotation signed by the old key is followed", func(t *testing.T) {
+		w := newWorld(t)
+		w.publish(w.release(app{name: "hello", version: "1.0", seq: 1}))
+		var lock sync.Mutex
+		proof := w.proof
+		d := newDaemon(t, proofServer(t, func() []byte { lock.Lock(); defer lock.Unlock(); return proof }))
+		d.join(w, false)
+		done(t, d.install(akapi.InstallRequest{ID: id}))
+		old := w.publisher
+		next, _ := sign.Generate()
+		rotation, err := pack.Rotation(w.publisherID, old, next, w.now)
+		must(t, err)
+		rotated := proofWith(t, w, []sign.Public{next.Public()}, []format.SignedDoc{rotation})
+		lock.Lock()
+		proof = rotated
+		lock.Unlock()
+		w.proof = rotated
+		w.publisher = next
+		w.now = w.now.Add(time.Minute)
+		w.publish(w.release(app{name: "hello", version: "2.0", seq: 2}))
+		_, err = d.s.Refresh(background, w.registryID)
+		must(t, err)
+		jobs, err := d.s.Update(background, akapi.UpdateRequest{IDs: []string{id}})
+		must(t, err)
+		job := d.wait(jobs[0], nil)
+		done(t, job)
+		if !strings.Contains(strings.Join(job.Notes, " "), "rotated") {
+			t.Fatalf("the notes: %v", job.Notes)
+		}
+	})
+
+	t.Run("a key change without a rotation stops updates until accepted", func(t *testing.T) {
+		w := newWorld(t)
+		w.publish(w.release(app{name: "hello", version: "1.0", seq: 1}))
+		var lock sync.Mutex
+		proof := w.proof
+		d := newDaemon(t, proofServer(t, func() []byte { lock.Lock(); defer lock.Unlock(); return proof }))
+		d.join(w, false)
+		done(t, d.install(akapi.InstallRequest{ID: id}))
+		// the proof location taken over: another key, no rotation
+		thief, _ := sign.Generate()
+		taken := proofWith(t, w, []sign.Public{thief.Public()}, nil)
+		lock.Lock()
+		proof = taken
+		lock.Unlock()
+		w.proof, w.publisher = taken, thief
+		w.now = w.now.Add(time.Minute)
+		w.publish(w.release(app{name: "hello", version: "2.0", seq: 2}))
+		_, err := d.s.Refresh(background, w.registryID)
+		must(t, err)
+		jobs, err := d.s.Update(background, akapi.UpdateRequest{IDs: []string{id}})
+		must(t, err)
+		refusedWith(t, d.wait(jobs[0], nil), "changed without a signed rotation")
+		rows, _ := d.s.Catalogue(background, akapi.Filter{Installed: true})
+		if len(rows) != 1 || !strings.Contains(strings.Join(rows[0].Marks, " "), "key-changed") || rows[0].Active != "1.0" {
+			t.Fatalf("the row after a key change: %+v", rows)
+		}
+		_, err = d.s.AcceptKey(background, akapi.AcceptRequest{Publisher: w.publisherID, Key: thief.ID})
+		must(t, err)
+		jobs, err = d.s.Update(background, akapi.UpdateRequest{IDs: []string{id}})
+		must(t, err)
+		done(t, d.wait(jobs[0], nil))
+	})
+}
+
+// proofWith is the world's proof file with other keys (the first given
+// the current one) and rotations.
+func proofWith(t *testing.T, w *world, keys []sign.Public, rotations []format.SignedDoc) []byte {
+	var proof map[string]any
+	must(t, json.Unmarshal(w.proof, &proof))
+	var listed []map[string]string
+	for _, key := range keys {
+		listed = append(listed, map[string]string{"id": key.ID, "public": sign.FormatPublic(key.Key), "added": w.now.Format(time.RFC3339)})
+	}
+	for _, old := range proof["keys"].([]any) {
+		entry := old.(map[string]any)
+		retired := map[string]string{"id": entry["id"].(string), "public": entry["public"].(string), "added": entry["added"].(string)}
+		if rotations != nil {
+			retired["retired"] = w.now.Add(30 * time.Second).Format(time.RFC3339)
+			listed = append(listed, retired)
+		}
+	}
+	proof["keys"] = listed
+	if rotations != nil {
+		proof["rotations"] = rotations
+	}
+	data, err := json.Marshal(proof)
+	must(t, err)
+	return data
+}
