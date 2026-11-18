@@ -194,10 +194,10 @@ type ListingPublisher struct {
 
 // Manifest is apps/<publisher>/<name>.json as received.
 type Manifest struct {
-	Kind     string      `json:"kind"`
-	Schema   int         `json:"schema"`
-	App      SignedDoc   `json:"app"`
-	Versions []Version   `json:"versions"`
+	Kind     string    `json:"kind"`
+	Schema   int       `json:"schema"`
+	App      SignedDoc `json:"app"`
+	Versions []Version `json:"versions"`
 }
 
 // SignedDoc is a signed member and its one signature.

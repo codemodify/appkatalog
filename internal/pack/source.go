@@ -12,8 +12,8 @@ package pack
 
 import (
 	"context"
-	"errors"
 	json "encoding/json/v2"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"

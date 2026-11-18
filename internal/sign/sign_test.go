@@ -77,8 +77,8 @@ func TestTheExamplesVerify(t *testing.T) {
 	}
 	readJSON(t, "index.json", &index)
 	var ring struct {
-		Root  struct{ ID, Public string } `json:"root"`
-		Index []struct{ ID, Public string } `json:"index"`
+		Root     struct{ ID, Public string }   `json:"root"`
+		Index    []struct{ ID, Public string } `json:"index"`
 		Approval []struct{ ID, Public string } `json:"approval"`
 	}
 	if err := json.Unmarshal(index.Keyring.Signed, &ring); err != nil {

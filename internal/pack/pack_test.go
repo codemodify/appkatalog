@@ -235,11 +235,13 @@ func TestSourceRules(t *testing.T) {
 		"url template":   func(s string) string { return strings.Replace(s, "{file}", "{name}", 1) },
 		"permission":     func(s string) string { return strings.Replace(s, `["network"]`, `["telepathy"]`, 1) },
 		"command":        func(s string) string { return strings.Replace(s, `"name": "hello"`, `"name": "appkatalog-hello"`, 1) },
-		"no path":        func(s string) string { return strings.Replace(s, `"windows": "bin/hello.exe"`, `"darwin": "bin/hello"`, 1) },
-		"data":           func(s string) string { return strings.Replace(s, "{home}/.config/hello", "{home}/Documents", 1) },
-		"channel":        func(s string) string { return strings.Replace(s, `["stable", "beta"]`, `[]`, 1) },
-		"min_os":         func(s string) string { return strings.Replace(s, `"5.10"`, `"five"`, 1) },
-		"dist":           func(s string) string { return strings.Replace(s, "dist/{os}-{arch}", "../dist/{os}-{arch}", 1) },
+		"no path": func(s string) string {
+			return strings.Replace(s, `"windows": "bin/hello.exe"`, `"darwin": "bin/hello"`, 1)
+		},
+		"data":    func(s string) string { return strings.Replace(s, "{home}/.config/hello", "{home}/Documents", 1) },
+		"channel": func(s string) string { return strings.Replace(s, `["stable", "beta"]`, `[]`, 1) },
+		"min_os":  func(s string) string { return strings.Replace(s, `"5.10"`, `"five"`, 1) },
+		"dist":    func(s string) string { return strings.Replace(s, "dist/{os}-{arch}", "../dist/{os}-{arch}", 1) },
 	}
 	if _, err := ParseSource([]byte(testSource)); err != nil {
 		t.Fatal(err)

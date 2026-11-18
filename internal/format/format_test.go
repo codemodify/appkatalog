@@ -3,12 +3,12 @@ package format
 import (
 	"errors"
 	"math/rand"
-	"time"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 const examples = "../../docs/registry-examples"
@@ -202,27 +202,27 @@ func tampered(t *testing.T, from, to string) []byte {
 
 func TestManifestRules(t *testing.T) {
 	for what, data := range map[string][]byte{
-		"a path that climbs":         tampered(t, `"bin/commanderd"`, `"../../bin/sh"`),
-		"an absolute path":           tampered(t, `"bin/commanderd"`, `"/bin/sh"`),
-		"a version that climbs":      tampered(t, `"version": "2026.11.01"`, `"version": "../2026"`),
-		"a command named appk":       tampered(t, `"name": "commanderd"`, `"name": "appk"`),
-		"autostart not asked":        tampered(t, `"ask": true`, `"ask": false`),
-		"a claimed https scheme":     tampered(t, `"scheme": "commander"`, `"scheme": "https"`),
-		"a silent default":           tampered(t, `"default": "ask"`, `"default": "yes"`),
-		"a float":                    tampered(t, `"seq": 1,`, `"seq": 1.0,`),
-		"a seq going back":           tampered(t, `"seq": 2,`, `"seq": 1,`),
-		"a channel not the app's":    tampered(t, `"beta"
+		"a path that climbs":     tampered(t, `"bin/commanderd"`, `"../../bin/sh"`),
+		"an absolute path":       tampered(t, `"bin/commanderd"`, `"/bin/sh"`),
+		"a version that climbs":  tampered(t, `"version": "2026.11.01"`, `"version": "../2026"`),
+		"a command named appk":   tampered(t, `"name": "commanderd"`, `"name": "appk"`),
+		"autostart not asked":    tampered(t, `"ask": true`, `"ask": false`),
+		"a claimed https scheme": tampered(t, `"scheme": "commander"`, `"scheme": "https"`),
+		"a silent default":       tampered(t, `"default": "ask"`, `"default": "yes"`),
+		"a float":                tampered(t, `"seq": 1,`, `"seq": 1.0,`),
+		"a seq going back":       tampered(t, `"seq": 2,`, `"seq": 1,`),
+		"a channel not the app's": tampered(t, `"beta"
         ],
         "published"`, `"nightly"
         ],
         "published"`),
 		"a data folder in Documents": tampered(t, `{home}/.config/commander`, `{home}/Documents`),
-		"a url for no file":          tampered(t, `"icon-256.png": [
+		"a url for no file": tampered(t, `"icon-256.png": [
           "https://dl.codemodify.net/commander/2026.11.01/icon-256.png"`, `"other.png": [
           "https://dl.codemodify.net/commander/2026.11.01/icon-256.png"`),
-		"a bad sha256":               tampered(t, `9473e4377e132167e506ff0ef0f436e332b73098578acdc0216c05228a3a26cf`, `9473E4377e132167e506ff0ef0f436e332b73098578acdc0216c05228a3a26cf`),
-		"a duplicate member":         tampered(t, `"kind": "appkatalog/release",`, `"kind": "appkatalog/release", "kind": "appkatalog/release",`),
-		"a member in another case":   tampered(t, `"kind": "appkatalog/manifest"`, `"Kind": "appkatalog/manifest"`),
+		"a bad sha256":             tampered(t, `9473e4377e132167e506ff0ef0f436e332b73098578acdc0216c05228a3a26cf`, `9473E4377e132167e506ff0ef0f436e332b73098578acdc0216c05228a3a26cf`),
+		"a duplicate member":       tampered(t, `"kind": "appkatalog/release",`, `"kind": "appkatalog/release", "kind": "appkatalog/release",`),
+		"a member in another case": tampered(t, `"kind": "appkatalog/manifest"`, `"Kind": "appkatalog/manifest"`),
 	} {
 		if _, err := ParseManifest(data, "codemodify.net/commander"); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s: %v", what, err)
