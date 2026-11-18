@@ -9,6 +9,7 @@ import (
 	"image"
 	"image/jpeg"
 	"image/png"
+	"net/url"
 	"os"
 	"path/filepath"
 	"time"
@@ -45,14 +46,7 @@ func (thisRef *Service) fetchIcon(ctx context.Context, choice chosen) string {
 			problems = append(problems, err.Error())
 			continue
 		}
-		var data []byte
-		if location.Scheme == "file" {
-			data, err = readLimited(registry.LocalPath(location), icon.Size)
-		} else {
-			fetchCtx, cancel := context.WithTimeout(ctx, time.Minute)
-			data, _, err = httpclient.Get(fetchCtx, thisRef.options.HTTP, location.String(), icon.Size)
-			cancel()
-		}
+		data, err := thisRef.readPicture(ctx, location, icon.Size)
 		if err == nil {
 			err = thisRef.keepPicture(data, *icon)
 		}
@@ -63,6 +57,18 @@ func (thisRef *Service) fetchIcon(ctx context.Context, choice chosen) string {
 	}
 	thisRef.options.Log("warning", fmt.Sprintf("%s %s: no icon: %v", choice.release.App, choice.release.Version, problems))
 	return ""
+}
+
+// readPicture reads a picture's bytes from a file:// or an http(s) URL,
+// its signed size at most.
+func (thisRef *Service) readPicture(ctx context.Context, location *url.URL, size int64) ([]byte, error) {
+	if location.Scheme == "file" {
+		return readLimited(registry.LocalPath(location), size)
+	}
+	fetchCtx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	data, _, err := httpclient.Get(fetchCtx, thisRef.options.HTTP, location.String(), size)
+	return data, err
 }
 
 // keepPicture checks a picture against its file object, decodes it and

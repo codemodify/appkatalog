@@ -24,6 +24,12 @@ const Version = "0.1.0"
 // the user's runtime folder (vfs-source-disk's UserPlaces("appkatalog")).
 const SocketName = "appkatalogd.sock"
 
+// WebSocketName is the daemon's second Unix socket, an HTTP server taking
+// the pages' WebSockets (app-spec's Clients.Handler, LocalHandler): the
+// GUI's and the WUI's page servers pass their page's WebSocket on to it,
+// so the daemon opens no TCP port (spec 6.1).
+const WebSocketName = "appkatalogd-web.sock"
+
 // Katalog is offered by appkatalogd to its clients.
 type Katalog interface {
 	// Catalogue is the merged list of every enabled registry's apps and
@@ -88,6 +94,9 @@ type Katalog interface {
 	ClearCache(ctx context.Context) (Storage, error)
 	// Doctor checks the daemon's side of things.
 	Doctor(ctx context.Context) (Doctor, error)
+	// Media is a picture (an icon, a screenshot) as a PNG the daemon
+	// made, by its source's SHA-256 (Row.Icon, Picture.Media).
+	Media(ctx context.Context, id string) ([]byte, error)
 }
 
 // JobsEvent is the jobs' state (app-spec's states): every client is given
@@ -99,8 +108,32 @@ type JobsState struct {
 	Jobs []Job `json:"jobs"`
 }
 
+// CatalogueEvent is the catalogue's state (app-spec's states): its
+// Revision grows at each change (an install ended, a registry refreshed,
+// a policy set), and the UIs ask Catalogue again and patch their rows in
+// place (spec 6.2: no reloads); Updates is the apps with an update (the
+// toggle's count, Update all, the tray's badge); Problems are what the
+// UIs show in their strip while they last.
+const CatalogueEvent = "katalog.catalogue"
+
+// CatalogueState is CatalogueEvent's state.
+type CatalogueState struct {
+	Revision int64     `json:"revision"`
+	Updates  int       `json:"updates"`
+	Problems []Problem `json:"problems"`
+}
+
+// Problem is something wrong for the UIs' strip.
+type Problem struct {
+	// Kind: "registry" (not refreshed), "key-changed", "revoked".
+	Kind string `json:"kind"`
+	// Subject is the registry's, the publisher's or the app's ID.
+	Subject string `json:"subject"`
+	Text    string `json:"text"`
+}
+
 // KatalogStates are the states the daemon keeps.
-var KatalogStates = protocol.States{JobsEvent: JobsState{}}
+var KatalogStates = protocol.States{JobsEvent: JobsState{}, CatalogueEvent: CatalogueState{}}
 
 // Filter narrows the catalogue.
 type Filter struct {
@@ -142,6 +175,16 @@ type Row struct {
 	Marks []string `json:"marks,omitempty"`
 	// Job is the app's current job's ID.
 	Job string `json:"job,omitempty"`
+	// Icon is the app's icon (Media's ID), "" when it has none.
+	Icon string `json:"icon,omitempty"`
+	// Unpacked is the latest version's size on disk for this platform.
+	Unpacked int64 `json:"unpacked,omitempty"`
+	// Command is the main command's name; Menu says it has a menu entry
+	// (a desktop app the UIs can Open).
+	Command string `json:"command,omitempty"`
+	Menu    bool   `json:"menu,omitempty"`
+	// PublisherName is the publisher's display name.
+	PublisherName string `json:"publisher_name,omitempty"`
 }
 
 // Details is an app's details.
@@ -157,6 +200,27 @@ type Details struct {
 	Key  string   `json:"key,omitempty"`
 	Data []string `json:"data,omitempty"`
 	Pins []Pin    `json:"pins,omitempty"`
+	// DescriptionHTML is Description as safe HTML (no raw HTML, links to
+	// http and https only).
+	DescriptionHTML string `json:"description_html,omitempty"`
+	// Screenshots are the latest version's, in order.
+	Screenshots []Picture `json:"screenshots,omitempty"`
+	// Permissions are what the latest version declares.
+	Permissions []string `json:"permissions,omitempty"`
+	// DataSize is the size of its data folders that exist.
+	DataSize int64 `json:"data_size,omitempty"`
+	// Trust is the publisher's pinned keys (ID "" when none are pinned
+	// yet).
+	Trust Publisher `json:"trust"`
+}
+
+// Picture is a screenshot.
+type Picture struct {
+	// Media is the picture's ID for Media.
+	Media   string `json:"media"`
+	Caption string `json:"caption,omitempty"`
+	Width   int    `json:"width,omitempty"`
+	Height  int    `json:"height,omitempty"`
 }
 
 // VersionInfo is a version of an app.
@@ -175,6 +239,8 @@ type VersionInfo struct {
 	// enough.
 	Runs  bool   `json:"runs"`
 	Notes string `json:"notes,omitempty"`
+	// NotesHTML is Notes as safe HTML.
+	NotesHTML string `json:"notes_html,omitempty"`
 }
 
 // InstallRequest asks for an install.
@@ -410,6 +476,8 @@ type UnpinRequest struct {
 type Storage struct {
 	Apps  int64 `json:"apps"`
 	Cache int64 `json:"cache"`
+	// Old is the share of Apps the versions not active take.
+	Old int64 `json:"old"`
 }
 
 // Doctor is the daemon's checks.

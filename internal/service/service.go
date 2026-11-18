@@ -51,6 +51,8 @@ type Options struct {
 	// Jobs is told the jobs each time they change; Log is told what to log.
 	Jobs func(akapi.JobsState)
 	Log  func(level, text string)
+	// Catalogue is told the catalogue's state after each change.
+	Catalogue func(akapi.CatalogueState)
 }
 
 // Service is appkatalogd's state and its work.
@@ -70,6 +72,9 @@ type Service struct {
 	jobs *jobs
 	// refreshing serialises refreshes of one registry.
 	refreshing sync.Map
+	// dirty asks publishCatalogue for a new state; closed ends it.
+	dirty  chan struct{}
+	closed chan struct{}
 }
 
 // New loads the state (moving aside a state file that does not read) and
@@ -115,7 +120,8 @@ func New(options Options) (*Service, error) {
 			options.Shim = filepath.Join(filepath.Dir(exe), "appkatalog-shim"+exeSuffix(options.GOOS))
 		}
 	}
-	service := &Service{options: options, layout: options.Layout, loaded: map[string]*loadedRegistry{}}
+	service := &Service{options: options, layout: options.Layout, loaded: map[string]*loadedRegistry{},
+		dirty: make(chan struct{}, 1), closed: make(chan struct{})}
 	service.installed.Apps = map[string]*installedApp{}
 	service.trust.Publishers = map[string]*pinnedPublisher{}
 	for _, folder := range []string{service.layout.Root, service.layout.Bin(), service.layout.Apps(), service.layout.State(),
@@ -159,6 +165,7 @@ func New(options Options) (*Service, error) {
 	if err := service.ensureShim(); err != nil {
 		options.Log("warning", err.Error())
 	}
+	go service.publishCatalogue(service.closed)
 	return service, nil
 }
 
@@ -166,7 +173,14 @@ func New(options Options) (*Service, error) {
 func (thisRef *Service) Layout() launch.Layout { return thisRef.layout }
 
 // Close cancels the jobs and waits for them.
-func (thisRef *Service) Close() { thisRef.jobs.close() }
+func (thisRef *Service) Close() {
+	thisRef.jobs.close()
+	select {
+	case <-thisRef.closed:
+	default:
+		close(thisRef.closed)
+	}
+}
 
 // RefreshLoop refreshes every enabled registry now and then every
 // CheckHours, and applies the auto-update policy, until ctx ends.
@@ -233,6 +247,7 @@ func (thisRef *Service) save(name string) error {
 	default:
 		return fmt.Errorf("no state file %s", name)
 	}
+	thisRef.changed()
 	return writeState(filepath.Join(thisRef.layout.State(), name), value)
 }
 

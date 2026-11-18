@@ -8,7 +8,10 @@
 //
 // Its clients reach it over goframework's application protocol on a Unix
 // socket (a named pipe on Windows) in the user's runtime folder, which
-// only the user reaches (LocalSockets); it opens no TCP port.
+// only the user reaches (LocalSockets); the GUI's and the WUI's page
+// servers pass their page's WebSocket on to a second one,
+// appkatalogd-web.sock, an HTTP server on a Unix socket taking
+// WebSockets (Clients.Handler, LocalHandler). It opens no TCP port.
 //
 //	appkatalogd             # serve
 //	appkatalogd install     # start at every login, as the user's service (and now)
@@ -23,13 +26,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/codemodify/appkatalog/akapi"
 	"github.com/codemodify/appkatalog/internal/service"
 	app "goframework.io/app-as-service-w-plugins"
 	"goframework.io/app-plugin/client/ensure"
+	"goframework.io/app-spec/protocol"
+	"goframework.io/app-spec/protocol/transport"
 	logconfig "goframework.io/logging-config"
 	"goframework.io/vfs"
 	disk "goframework.io/vfs-source-disk"
@@ -71,6 +79,7 @@ func main() {
 
 	var clients *app.Clients
 	var katalog *service.Service
+	var pages *http.Server
 	var cancelRefresh context.CancelFunc
 	app.Run(app.App[Config]{
 		Name:    "appkatalogd",
@@ -85,6 +94,13 @@ func main() {
 				Jobs: func(state akapi.JobsState) {
 					if clients != nil {
 						if _, err := clients.SetState(akapi.JobsEvent, state); err != nil {
+							a.Log.Errorf("telling the clients: %v", err)
+						}
+					}
+				},
+				Catalogue: func(state akapi.CatalogueState) {
+					if clients != nil {
+						if _, err := clients.SetState(akapi.CatalogueEvent, state); err != nil {
 							a.Log.Errorf("telling the clients: %v", err)
 						}
 					}
@@ -106,11 +122,23 @@ func main() {
 			clients = app.NewClients(app.ClientsConfig{
 				Listen:       a.Config().Listen,
 				LocalSockets: true,
+				LocalHandler: true,
 			}, app.Implement[akapi.Katalog](katalog, akapi.Version))
 			clients.SetState(akapi.JobsEvent, akapi.JobsState{Jobs: []akapi.Job{}})
+			clients.SetState(akapi.CatalogueEvent, katalog.CatalogueState())
 			if err := clients.Start(ctx, app.Info{Name: a.Name, Version: a.Version}, a.LogPipe()); err != nil {
 				return err
 			}
+			listener, err := pageListener(places.Runtime)
+			if err != nil {
+				return err
+			}
+			pages = &http.Server{Handler: clients.Handler(), ReadHeaderTimeout: 10 * time.Second}
+			go func() {
+				if err := pages.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+					a.Log.Errorf("the pages' socket: %v", err)
+				}
+			}()
 			var refresh context.Context
 			refresh, cancelRefresh = context.WithCancel(context.Background())
 			go katalog.RefreshLoop(refresh)
@@ -121,11 +149,24 @@ func main() {
 			if cancelRefresh != nil {
 				cancelRefresh()
 			}
+			if pages != nil {
+				pages.Shutdown(ctx)
+			}
 			clients.Stop(ctx)
 			katalog.Close()
 			return nil
 		},
 	}, nil)
+}
+
+// pageListener is the pages' socket, appkatalogd-web.sock in the runtime
+// folder, made for the user only.
+func pageListener(runtime string) (net.Listener, error) {
+	address, err := protocol.ParseAddress("unix://" + filepath.ToSlash(filepath.Join(runtime, akapi.WebSocketName)))
+	if err != nil {
+		return nil, err
+	}
+	return transport.Listen(address)
 }
 
 // SocketAddress is the daemon's Unix socket in the runtime folder.

@@ -72,6 +72,9 @@ type app struct {
 	// output is what its command prints (a shell script).
 	output string
 	menu   bool
+	// shots adds two screenshots and a markdown description (the UIs'
+	// fixtures).
+	shots bool
 }
 
 // release builds, signs and returns out/<version> for an app.
@@ -95,6 +98,23 @@ func (thisRef *world) release(a app) string {
 			must(t, os.WriteFile(filepath.Join(src, "art", "icon.png"), iconPNG(), 0o644))
 		}
 		source["commands"] = []any{command}
+		if a.shots {
+			must(t, os.MkdirAll(filepath.Join(src, "art"), 0o755))
+			media, _ := source["media"].(map[string]any)
+			if media == nil {
+				media = map[string]any{}
+			}
+			var shots []any
+			for i, shade := range []uint8{60, 160} {
+				name := fmt.Sprintf("art/shot-%d.png", i+1)
+				must(t, os.WriteFile(filepath.Join(src, name), picturePNG(320, 200, shade), 0o644))
+				shots = append(shots, map[string]any{"file": name, "caption": map[string]string{"en": fmt.Sprintf("Screen %d", i+1)}})
+			}
+			media["screenshots"] = shots
+			source["media"] = media
+			source["description"] = map[string]string{"en": "# " + a.name + "\n\nSays **hello**. <script>alert(1)</script> [home](https://example.com) [bad](javascript:alert(1))"}
+			source["permissions"] = []string{"network", "files-home"}
+		}
 		data, _ = json.MarshalIndent(source, "", "\t")
 		must(t, os.WriteFile(filepath.Join(src, pack.SourceFile), data, 0o644))
 	}
@@ -137,6 +157,19 @@ func (thisRef *world) rootKey() string { return thisRef.root.Public().String() }
 
 // publisherKey is the publisher's key as users pin it.
 func (thisRef *world) publisherKey() string { return thisRef.publisher.Public().String() }
+
+// picturePNG is a width x height picture of one grey.
+func picturePNG(width, height int, shade uint8) []byte {
+	picture := image.NewNRGBA(image.Rect(0, 0, width, height))
+	for y := range height {
+		for x := range width {
+			picture.SetNRGBA(x, y, color.NRGBA{R: shade, G: shade, B: 200, A: 255})
+		}
+	}
+	var out bytes.Buffer
+	png.Encode(&out, picture)
+	return out.Bytes()
+}
 
 // iconPNG is a 64x64 red square.
 func iconPNG() []byte {

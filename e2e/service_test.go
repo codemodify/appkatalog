@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"archive/tar"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -794,4 +795,71 @@ func proofWith(t *testing.T, w *world, keys []sign.Public, rotations []format.Si
 	data, err := json.Marshal(proof)
 	must(t, err)
 	return data
+}
+
+// TestWhatTheUIsShow is the API the UIs draw from (spec 6): a row's icon,
+// main command and sizes, the details' screenshots, safe HTML,
+// permissions and trust, the pictures as PNGs the daemon made, the
+// catalogue's state with its update count, and the storage's old
+// versions.
+func TestWhatTheUIsShow(t *testing.T) {
+	id := "example.com/hello"
+	w := newWorld(t)
+	w.publish(w.release(app{name: "hello", version: "1.0", seq: 1, menu: true, shots: true}))
+	d := newDaemon(t, nil)
+	d.join(w, true)
+	rows, err := d.s.Catalogue(background, akapi.Filter{})
+	must(t, err)
+	if len(rows) != 1 || rows[0].Icon == "" || rows[0].Command != "hello" || !rows[0].Menu || rows[0].Size == 0 || rows[0].Unpacked == 0 || rows[0].PublisherName == "" {
+		t.Fatalf("the row: %+v", rows)
+	}
+	icon, err := d.s.Media(background, rows[0].Icon)
+	if err != nil || !bytes.HasPrefix(icon, []byte("\x89PNG")) {
+		t.Fatalf("the icon before any install: %v", err)
+	}
+	if _, err := d.s.Media(background, "../../etc/passwd"); err == nil {
+		t.Fatal("a picture named by a path")
+	}
+	if _, err := d.s.Media(background, strings.Repeat("ab", 32)); err == nil {
+		t.Fatal("a picture no registry lists")
+	}
+	details, err := d.s.App(background, id)
+	must(t, err)
+	if len(details.Screenshots) != 2 || details.Screenshots[1].Caption != "Screen 2" || details.Screenshots[0].Width != 320 {
+		t.Fatalf("the screenshots: %+v", details.Screenshots)
+	}
+	shot, err := d.s.Media(background, details.Screenshots[1].Media)
+	if err != nil || !bytes.HasPrefix(shot, []byte("\x89PNG")) {
+		t.Fatalf("a screenshot: %v", err)
+	}
+	html := details.DescriptionHTML
+	if !strings.Contains(html, "<strong>hello</strong>") || strings.Contains(html, "<script") || strings.Contains(html, "javascript:") || !strings.Contains(html, `href="https://example.com"`) {
+		t.Fatalf("the description's HTML: %s", html)
+	}
+	if strings.Join(details.Permissions, " ") != "network files-home" || details.Trust.ID != w.publisherID {
+		t.Fatalf("the permissions and trust: %+v %+v", details.Permissions, details.Trust)
+	}
+	if state := d.s.CatalogueState(); state.Updates != 0 {
+		t.Fatalf("the catalogue's state: %+v", state)
+	}
+	done(t, d.install(akapi.InstallRequest{ID: id}))
+	before := d.s.CatalogueState().Revision
+	w.now = w.now.Add(time.Minute)
+	w.publish(w.release(app{name: "hello", version: "2.0", seq: 2, menu: true, shots: true}))
+	_, err = d.s.Refresh(background, w.registryID)
+	must(t, err)
+	if state := d.s.CatalogueState(); state.Updates != 1 || state.Revision <= before {
+		t.Fatalf("the catalogue's state after a new version: %+v", state)
+	}
+	jobs, err := d.s.Update(background, akapi.UpdateRequest{All: true})
+	must(t, err)
+	done(t, d.wait(jobs[0], nil))
+	storage, err := d.s.Storage(background)
+	must(t, err)
+	if storage.Old == 0 || storage.Old >= storage.Apps {
+		t.Fatalf("the storage: %+v", storage)
+	}
+	if state := d.s.CatalogueState(); state.Updates != 0 || len(state.Problems) != 0 {
+		t.Fatalf("the catalogue's state after the update: %+v", state)
+	}
 }

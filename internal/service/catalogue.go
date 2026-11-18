@@ -161,6 +161,7 @@ func (thisRef *Service) row(id string) (akapi.Row, bool) {
 		record, _ = format.ParseAppRecord(format.Raw(app.App))
 	}
 	row.Title, row.Summary, row.Publisher, row.Tags = record.Title.In(lang), record.Summary.In(lang), record.Publisher.ID, record.Tags
+	row.PublisherName = record.Publisher.Name.In(lang)
 	if row.Publisher == "" {
 		row.Publisher, _, _ = format.SplitAppID(id)
 	}
@@ -182,7 +183,11 @@ func (thisRef *Service) row(id string) (akapi.Row, bool) {
 			release := source.parsed.Releases[i]
 			row.Latest = release.Version
 			if build, ok := release.Platforms[thisRef.platform()]; ok {
-				row.Size = build.File.Size
+				row.Size, row.Unpacked = build.File.Size, build.File.Unpacked
+			}
+			if !installed {
+				main := release.MainCommand()
+				row.Command, row.Menu = main.Name, main.Menu != nil
 			}
 			row.Approved = registry.Approved(source.parsed.Manifest.Versions[i], release, source.registry.verified.Body.Registry.ID, thisRef.approvalKeys(source.registry))
 			if installed && row.Policy != akapi.PolicyHold {
@@ -205,11 +210,41 @@ func (thisRef *Service) row(id string) (akapi.Row, bool) {
 	} else if installed {
 		row.Marks = append(row.Marks, "source-unavailable")
 	}
+	row.Icon = thisRef.iconOf(id, all)
+	if installed {
+		if active, ok := app.Versions[app.Active]; ok {
+			main := releaseOf(active).MainCommand()
+			row.Command, row.Menu = main.Name, main.Menu != nil
+		}
+	}
 	if thisRef.keyState(row.Publisher) == "changed" {
 		row.Marks = append(row.Marks, "key-changed")
 	}
 	row.Job = thisRef.jobs.current(id)
 	return row, true
+}
+
+// iconOf is an app's icon: the active version's, else the newest
+// release's that has one, else its listing's; under the lock.
+func (thisRef *Service) iconOf(id string, all []listed) string {
+	if app, ok := thisRef.installed.Apps[id]; ok {
+		if active, ok := app.Versions[app.Active]; ok && active.Icon != "" {
+			return active.Icon
+		}
+	}
+	for _, each := range all {
+		for i := len(each.parsed.Releases) - 1; i >= 0; i-- {
+			if icon := each.parsed.Releases[i].Media.Icon; icon != nil {
+				return icon.SHA256
+			}
+		}
+		for _, entry := range each.registry.listing.Apps {
+			if entry.ID == id && entry.Icon != nil {
+				return entry.Icon.SHA256
+			}
+		}
+	}
+	return ""
 }
 
 func installedVersions(app *installedApp) []string {
@@ -292,11 +327,17 @@ func (thisRef *Service) App(_ context.Context, id string) (akapi.Details, error)
 	}
 	lang := thisRef.settings.Language
 	details := akapi.Details{Row: row, Versions: []akapi.VersionInfo{}, Key: thisRef.keyState(row.Publisher)}
+	if pin := thisRef.trust.Publishers[row.Publisher]; pin != nil {
+		details.Trust = publisherRow(row.Publisher, pin)
+	} else {
+		details.Trust = akapi.Publisher{Keys: []akapi.Key{}}
+	}
 	app := thisRef.installed.Apps[id]
 	seen := map[string]bool{}
 	if source, ok := thisRef.source(id); ok {
 		record := source.parsed.App
 		details.Description, details.Links, details.Channels = record.Description.In(lang), record.Links, record.Channels
+		details.DescriptionHTML = pictureHTML(details.Description)
 		if record.License != nil {
 			details.License = strings.TrimSpace(record.License.SPDX + " " + record.License.URL)
 		}
@@ -305,6 +346,7 @@ func (thisRef *Service) App(_ context.Context, id string) (akapi.Details, error)
 			info := akapi.VersionInfo{Version: release.Version, Seq: release.Seq, Channels: release.Channels, Published: release.Published,
 				State: "available", Yanked: yanked(body, id, release.Version), Revoked: revokedVersion(body, id, release.Version, lang),
 				Notes: release.Notes.In(lang)}
+			info.NotesHTML = pictureHTML(info.Notes)
 			info.Approved = registry.Approved(source.parsed.Manifest.Versions[i], release, body.Registry.ID, thisRef.approvalKeys(source.registry))
 			if build, err := thisRef.runsHere(release); err == nil {
 				info.Runs, info.Size = true, build.File.Size
@@ -315,6 +357,11 @@ func (thisRef *Service) App(_ context.Context, id string) (akapi.Details, error)
 			if i == len(source.parsed.Releases)-1 {
 				for _, folders := range [][]string{release.Data["*"], release.Data[thisRef.options.GOOS]} {
 					details.Data = append(details.Data, folders...)
+				}
+				details.Permissions = release.Permissions
+				for _, shot := range release.Media.Screenshots {
+					details.Screenshots = append(details.Screenshots, akapi.Picture{Media: shot.File.SHA256, Caption: shot.Caption.In(lang),
+						Width: shot.File.Width, Height: shot.File.Height})
 				}
 			}
 		}
@@ -330,6 +377,7 @@ func (thisRef *Service) App(_ context.Context, id string) (akapi.Details, error)
 		}
 		sort.Slice(details.Versions, func(i, j int) bool { return details.Versions[i].Seq < details.Versions[j].Seq })
 	}
+	details.DataSize = thisRef.dataSize(details.Data)
 	for _, pin := range thisRef.pins.Pins {
 		if pin.App == id {
 			details.Pins = append(details.Pins, thisRef.pinRow(pin))

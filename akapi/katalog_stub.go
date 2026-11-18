@@ -35,6 +35,7 @@ func init() {
 		protocol.Method{Name: "ForgetPublisher", Func: Katalog.ForgetPublisher},
 		protocol.Method{Name: "Install", Func: Katalog.Install},
 		protocol.Method{Name: "Jobs", Func: Katalog.Jobs},
+		protocol.Method{Name: "Media", Func: Katalog.Media},
 		protocol.Method{Name: "MoveRegistry", Func: Katalog.MoveRegistry},
 		protocol.Method{Name: "Pin", Func: Katalog.Pin},
 		protocol.Method{Name: "Pins", Func: Katalog.Pins},
@@ -226,5 +227,11 @@ func (thisRef katalogStub) ClearCache(ctx context.Context) (Storage, error) {
 func (thisRef katalogStub) Doctor(ctx context.Context) (Doctor, error) {
 	var out Doctor
 	err := thisRef.caller.Invoke(ctx, katalogAPI+".Doctor", nil, &out)
+	return out, err
+}
+
+func (thisRef katalogStub) Media(ctx context.Context, in string) ([]byte, error) {
+	var out []byte
+	err := thisRef.caller.Invoke(ctx, katalogAPI+".Media", in, &out)
 	return out, err
 }

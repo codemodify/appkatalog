@@ -357,7 +357,7 @@ func (thisRef *Service) SetSettings(_ context.Context, settings akapi.Settings) 
 func (thisRef *Service) Storage(context.Context) (akapi.Storage, error) {
 	apps, _ := folderSize(thisRef.layout.Apps())
 	cache, _ := folderSize(thisRef.layout.Cache())
-	return akapi.Storage{Apps: apps, Cache: cache}, nil
+	return akapi.Storage{Apps: apps, Cache: cache, Old: thisRef.oldVersions()}, nil
 }
 
 // ClearCache empties the download and picture cache (the registries'
@@ -367,6 +367,7 @@ func (thisRef *Service) ClearCache(ctx context.Context) (akapi.Storage, error) {
 	for _, folder := range []string{"downloads", "media"} {
 		os.RemoveAll(filepath.Join(thisRef.layout.Cache(), folder))
 	}
+	thisRef.changed()
 	thisRef.lock.Unlock()
 	return thisRef.Storage(ctx)
 }

@@ -38,8 +38,10 @@ type Options struct {
 	// this one or on PATH).
 	Address       string
 	Name, Version string
-	// Jobs hears the jobs' state at each connection and each change.
-	Jobs func(akapi.JobsState)
+	// Jobs hears the jobs' state at each connection and each change;
+	// Catalogue the catalogue's.
+	Jobs      func(akapi.JobsState)
+	Catalogue func(akapi.CatalogueState)
 }
 
 // Link is a connection to the daemon.
@@ -71,6 +73,9 @@ func Connect(ctx context.Context, options Options) (*Link, error) {
 	var parts []client.Part
 	if options.Jobs != nil {
 		parts = append(parts, client.OnState(akapi.JobsEvent, func(_ context.Context, state akapi.JobsState) { options.Jobs(state) }))
+	}
+	if options.Catalogue != nil {
+		parts = append(parts, client.OnState(akapi.CatalogueEvent, func(_ context.Context, state akapi.CatalogueState) { options.Catalogue(state) }))
 	}
 	dialCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
