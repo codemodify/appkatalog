@@ -76,3 +76,26 @@
 - Central server mode is a separate program, **appkatalog-fleet** (the program list grows to: appkatalogd, appkatalog, appkatalog-gui, -tui, -wui, -packager, -registry, -fleet, -shim). A company's fleet server tells machines (their daemons in client mode): allowed apps/publishers, required apps (installed and kept updated), pinned versions; machines report back what's installed and failures.
 - System-wide installs: OS standard places: /opt/appkatalog (Linux/BSD), /Library/appkatalog (macOS), %ProgramFiles%\appkatalog (Windows); shims in /usr/local/bin or on the Windows PATH.
 - A brand (appkatalog-packager brand) may change: name, logo, colours, About text; default registries and trusted keys, and whether users may add others; the install policy; and may remove the "powered by" credit.
+
+## Spec open questions, the owner's answers (2026-11-18)
+1. App ID: always show full IDs (codemodify.net/commander, github.com/codemodify/commander); no short form in the UI.
+2. appkatalog's own publisher ID: appkatalog.net/appkatalog.
+3. The developer's authoring file is appkatalog-app.json; the publisher's proof file stays appkatalog.json.
+4. DNS TXT proofs dropped (supersedes the earlier "also DNS TXT"): only the HTTPS .well-known file and the code-host repository.
+5. The publisher signs every field of a version except its download URLs (commands, desktop entries, permissions, data folders, min OS, channels, release order), plus a signed app record (texts).
+6. A publisher key change without a proper rotation blocks that app's updates until the user accepts (Accept in the details window); brands may forbid accepting.
+7. Registry keys: an offline root key signs separate online keys (index, approvals) on the store server.
+8. ~/.appkatalog for every edition, brands included (one machine, one set of apps); brand names only in the UI.
+9. Folder pins: '.appkatalog-pins', one '<app> <version>' per line; a pinned version not installed makes the shim fail with the install command (never downloads by itself).
+10. Brands keep the appkatalog* program names; the brand changes only what people see.
+11. GUI <-> daemon: a loopback server now (the WUI's code), desktop-web's bridge (R309) later.
+12. GUI chrome: pending. The owner expected desktop-web's thin/fat renderers to draw inside a desktop-ui frame; today each has its own native window. An investigation (prototypes in the VMs) is under way before deciding.
+13. Storage: keep agoratool's footer (apps and cache size, Clear cache) — an owner-approved exception to the suite's no-status-bar rule.
+14. TUI screenshots: terminal pictures where the terminal can show them (half blocks elsewhere).
+15. Fleet enrolment: the system daemon only (an admin enrols the machine).
+16. Remote management: CLI and TUI --daemon first; a "Connect to..." entry in the GUI's Settings later.
+17. CLI alias: "appk" as a second name for the CLI.
+19. Yanked versions: installable only explicitly, CLI only (install x@v --allow-yanked).
+20. Defaults OK: index expiry 7 days; refresh every 6 h; 3 parallel downloads; 2 GiB cache cap; 16 GiB unpacked cap per package; WUI port 50140; a channel includes the more stable ones.
+18. Code signing of appkatalog's own Windows/macOS downloads: decide later.
+21. Keys approved: Ctrl+F search; Escape clear/close; Up/Down, PgUp/PgDn, Home/End move; Enter details; Ctrl+Enter the row's main action; Ctrl+I installed only; Ctrl+Shift+U update all; F5 refresh; Ctrl+, Settings; Delete remove (asks); Ctrl+. cancel the row's job; Left/Right tabs or pictures in details; Alt+X quits the TUI (no Ctrl+Q).
