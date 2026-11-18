@@ -173,14 +173,49 @@ func (thisRef *checker) proof(publisher string) (*format.Proof, error) {
 		ok = err == nil
 	}
 	if !ok {
-		return nil, fmt.Errorf("no proof file of %s to check its signatures with (--proof)", publisher)
+		// No proof file: the keys the registry vouches for, as a client
+		// that cannot read the proof location uses them.
+		if vouched, listed := thisRef.vouched(publisher); listed {
+			proof := format.Proof{Kind: format.KindProof, Schema: format.Schema, Publisher: publisher, Keys: vouched.Keys, Rotations: vouched.Rotations}
+			thisRef.proofs[publisher] = &proof
+			return &proof, nil
+		}
+		return nil, fmt.Errorf("no proof file of %s to check its signatures with (--proof), and the index vouches for no keys of it", publisher)
 	}
 	proof, err := format.ParseProof(data, publisher)
 	if err != nil {
 		return nil, err
 	}
+	if vouched, listed := thisRef.vouched(publisher); listed {
+		for _, key := range vouched.Keys {
+			if own, have := findProofKey(proof.Keys, key.ID); !have || own.Public != key.Public {
+				thisRef.fail("the index vouches for %s's key %s, which its proof file does not list", publisher, key.ID)
+			}
+		}
+	} else {
+		thisRef.fail("the index vouches for no keys of %s (its publishers[] lacks it)", publisher)
+	}
 	thisRef.proofs[publisher] = &proof
 	return &proof, nil
+}
+
+// vouched is the index's entry of a publisher.
+func (thisRef *checker) vouched(publisher string) (format.IndexPublisher, bool) {
+	for _, entry := range thisRef.body.Publishers {
+		if entry.ID == publisher {
+			return entry, true
+		}
+	}
+	return format.IndexPublisher{}, false
+}
+
+func findProofKey(keys []format.ProofKey, id string) (format.ProofKey, bool) {
+	for _, key := range keys {
+		if key.ID == id {
+			return key, true
+		}
+	}
+	return format.ProofKey{}, false
 }
 
 // publisherKey checks that a publisher key may have signed what the

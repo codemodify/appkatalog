@@ -632,9 +632,18 @@ func TestRegistry(t *testing.T) {
 	if err := CheckRegistry(ctx, reg, check); err != nil {
 		t.Fatal(err)
 	}
+	// without the proof file, the keys the index vouches for check it
+	check.Proofs = map[string][]byte{}
+	if err := CheckRegistry(ctx, reg, check); err != nil {
+		t.Fatalf("checked with the vouched keys: %v", err)
+	}
+	check.Proofs = nil
 	body := readIndex(t, reg)
 	if body.Serial != 1 || body.Expiry != "168h" || len(body.Apps) != 1 || body.Apps[0].Latest["stable"].Version != "1.0.0" || len(body.Publishers) != 1 {
 		t.Fatalf("the index: %+v", body)
+	}
+	if keys := body.Publishers[0].Keys; len(keys) != 1 || keys[0].ID != k.publisher.ID || keys[0].Public != sign.FormatPublic(k.publisher.Public().Key) {
+		t.Fatalf("the index vouches for %+v", keys)
 	}
 	listing := readListing(t, reg, body.Listing)
 	app := listing.Apps[0]

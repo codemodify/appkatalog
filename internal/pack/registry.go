@@ -871,11 +871,9 @@ func BuildIndex(dir string, indexKey sign.Secret, options IndexOptions) error {
 		if err != nil {
 			return err
 		}
-		keys := []string{}
-		for _, key := range proof.Keys {
-			keys = append(keys, key.ID)
-		}
-		body.Publishers = append(body.Publishers, format.IndexPublisher{ID: publisher, Keys: keys, Proof: location, Checked: source.Publishers[publisher]})
+		// The registry vouches for the keys it checked (owner, after M1):
+		// the public keys and the signed rotations go into the index.
+		body.Publishers = append(body.Publishers, format.IndexPublisher{ID: publisher, Keys: proof.Keys, Rotations: proof.Rotations, Proof: location, Checked: source.Publishers[publisher]})
 	}
 	listingData, err := format.Encode(listing)
 	if err != nil {

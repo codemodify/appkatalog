@@ -86,11 +86,11 @@ appkatalog install hello && ~/.appkatalog/bin/hello
   are untested in a VM).
 
 ## Decisions made in M1 where the spec was silent (for the owner to confirm)
-1. **Offline/air-gapped publisher trust**: spec 3.2's "trust the
-   registry's publisher list" cannot work as written: the index's
-   `publishers[].keys` are key IDs, not keys. M1 pins a publisher's key by
-   hand instead: `appkatalog trust accept <publisher> <id>:ed25519:<key>`
-   (the key's ID is checked against the key). The smoke uses it.
+1. **Offline/air-gapped publisher trust**: decided by the owner after M1
+   and built (see "Where it stands"): the index's `publishers[]` carry
+   the public keys and the signed rotations (the registry vouches);
+   `appkatalog trust accept <publisher> <id>:ed25519:<key>` stays as an
+   extra.
 2. **One top folder** is stripped only when the commands are under it and
    not at the archive's root (an archive holding only `bin/` keeps it).
 3. **An older version made active** sets the hold at once (the "Keep

@@ -197,7 +197,7 @@ func (thisRef *Service) install(ctx context.Context, current *job, request akapi
 		seen, _ = format.ParseTime("seen", choice.version.Registry.Seen)
 	}
 	publisher := choice.app.Publisher.ID
-	key, notes, err := thisRef.trustedKey(ctx, publisher, choice.version.Signature.Key, seen, choice.body.Revoked.Keys)
+	key, notes, err := thisRef.trustedKey(ctx, publisher, choice.version.Signature.Key, seen, choice.body)
 	thisRef.jobs.note(current, notes...)
 	if err != nil {
 		return err
@@ -206,7 +206,7 @@ func (thisRef *Service) install(ctx context.Context, current *job, request akapi
 		thisRef.options.Log("warning", fmt.Sprintf("%s %s: the release record's signature by %s does not verify: %v (possibly an attack)", id, release.Version, key.ID, err))
 		return refused("%s %s: the release record's signature by %s does not verify (the manifest was changed after the publisher signed it)", id, release.Version, key.ID)
 	}
-	appKey, appNotes, err := thisRef.trustedKey(ctx, publisher, choice.appDoc.Signature.Key, seen, choice.body.Revoked.Keys)
+	appKey, appNotes, err := thisRef.trustedKey(ctx, publisher, choice.appDoc.Signature.Key, seen, choice.body)
 	thisRef.jobs.note(current, appNotes...)
 	if err != nil {
 		return err

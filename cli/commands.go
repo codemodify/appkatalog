@@ -703,6 +703,9 @@ func trustList(*cliflags.Invocation) error {
 				if key.Revoked != "" {
 					state = "revoked since " + key.Revoked
 				}
+				if publisher.Vouched != "" {
+					state += " (vouched by " + publisher.Vouched + ")"
+				}
 				rows = append(rows, []string{publisher.ID, key.ID, state})
 			}
 			if publisher.Changed != nil {

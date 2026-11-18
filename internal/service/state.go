@@ -80,6 +80,10 @@ type trustState struct {
 type pinnedPublisher struct {
 	Keys   []format.ProofKey `json:"keys"`
 	Pinned string            `json:"pinned"`
+	// Vouched is the registry whose index vouched for the keys pinned
+	// first (the proof location could not be read); empty: the proof
+	// location, or the user.
+	Vouched string `json:"vouched,omitempty"`
 	// Checked is when the proof location was last read.
 	Checked string `json:"checked,omitempty"`
 	// Revoked are keys the publisher revoked.

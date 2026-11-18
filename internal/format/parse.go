@@ -133,10 +133,21 @@ func CheckIndexBody(body IndexBody) error {
 		if err := CheckPublisherID(publisher.ID); err != nil {
 			return fmt.Errorf("%s: %w", field, err)
 		}
-		for _, key := range publisher.Keys {
-			if err := CheckKeyID(field+".keys", key); err != nil {
+		if len(publisher.Keys) == 0 {
+			return invalid(field+".keys", "no keys")
+		}
+		for j, key := range publisher.Keys {
+			if err := checkProofKey(fmt.Sprintf("%s.keys[%d]", field, j), key); err != nil {
 				return err
 			}
+		}
+		for j, rotation := range publisher.Rotations {
+			if _, err := ParseRotation(rotation, publisher.ID); err != nil {
+				return fmt.Errorf("%s.rotations[%d]: %w", field, j, err)
+			}
+		}
+		if _, err := ParseTime(field+".checked", publisher.Checked); err != nil {
+			return err
 		}
 	}
 	for i, yank := range body.Yanked {
@@ -744,14 +755,8 @@ func ParseProof(data []byte, publisher string) (Proof, error) {
 		return proof, invalid("proof.publisher", "%q at the proof location of %q", proof.Publisher, publisher)
 	}
 	for i, key := range proof.Keys {
-		field := fmt.Sprintf("proof.keys[%d]", i)
-		if _, err := sign.ParseIDPublic(key.ID + ":" + key.Public); err != nil {
-			return proof, invalid(field, "%v", err)
-		}
-		if key.Retired != "" {
-			if _, err := ParseTime(field+".retired", key.Retired); err != nil {
-				return proof, err
-			}
+		if err := checkProofKey(fmt.Sprintf("proof.keys[%d]", i), key); err != nil {
+			return proof, err
 		}
 	}
 	for i, key := range proof.Revoked {
@@ -764,6 +769,20 @@ func ParseProof(data []byte, publisher string) (Proof, error) {
 		}
 	}
 	return proof, nil
+}
+
+// checkProofKey checks a publisher key: its ID the one its public key
+// gives, its retirement a time.
+func checkProofKey(field string, key ProofKey) error {
+	if _, err := sign.ParseIDPublic(key.ID + ":" + key.Public); err != nil {
+		return invalid(field, "%v", err)
+	}
+	if key.Retired != "" {
+		if _, err := ParseTime(field+".retired", key.Retired); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ParseRotation decodes and checks a rotation statement's signed member;

@@ -649,6 +649,62 @@ func TestPublisherKeys(t *testing.T) {
 		}
 	})
 
+	t.Run("pinned from the registry's vouch when the proof location is out of reach", func(t *testing.T) {
+		w := newWorld(t)
+		w.publish(w.release(app{name: "hello", version: "1.0", seq: 1}))
+		d := newDaemon(t, nil) // no network: the proof location fails
+		d.join(w, false)
+		job := d.install(akapi.InstallRequest{ID: id})
+		done(t, job)
+		if notes := strings.Join(job.Notes, " "); !strings.Contains(notes, "vouches for") || !strings.Contains(notes, "as the registry "+w.registryID+" vouches") {
+			t.Fatalf("the notes: %v", job.Notes)
+		}
+		publishers, _ := d.s.Trust(background)
+		if len(publishers) != 1 || publishers[0].Keys[0].ID != w.publisher.ID || publishers[0].Vouched != w.registryID {
+			t.Fatalf("the pinned keys: %+v", publishers)
+		}
+		// a rotation the index carries is followed without the proof
+		// location; a key the index vouches for without one stops updates
+		old := w.publisher
+		next, _ := sign.Generate()
+		rotation, err := pack.Rotation(w.publisherID, old, next, w.now)
+		must(t, err)
+		w.proof = proofWith(t, w, []sign.Public{next.Public()}, []format.SignedDoc{rotation})
+		w.publisher = next
+		w.now = w.now.Add(time.Minute)
+		w.publish(w.release(app{name: "hello", version: "2.0", seq: 2}))
+		_, err = d.s.Refresh(background, w.registryID)
+		must(t, err)
+		jobs, err := d.s.Update(background, akapi.UpdateRequest{IDs: []string{id}})
+		must(t, err)
+		job = d.wait(jobs[0], nil)
+		done(t, job)
+		if !strings.Contains(strings.Join(job.Notes, " "), "rotated") {
+			t.Fatalf("the notes: %v", job.Notes)
+		}
+		thief, _ := sign.Generate()
+		w.proof, w.publisher = proofWith(t, w, []sign.Public{thief.Public()}, nil), thief
+		w.now = w.now.Add(time.Minute)
+		w.publish(w.release(app{name: "hello", version: "3.0", seq: 3}))
+		_, err = d.s.Refresh(background, w.registryID)
+		must(t, err)
+		jobs, err = d.s.Update(background, akapi.UpdateRequest{IDs: []string{id}})
+		must(t, err)
+		refusedWith(t, d.wait(jobs[0], nil), "changed without a signed rotation")
+	})
+
+	t.Run("no proof location and no vouch: refused, trust accept pins by hand", func(t *testing.T) {
+		w := newWorld(t)
+		w.publish(w.release(app{name: "hello", version: "1.0", seq: 1}))
+		w.resign(func(body map[string]any) { body["publishers"] = []any{} })
+		d := newDaemon(t, nil)
+		d.join(w, false)
+		refusedWith(t, d.install(akapi.InstallRequest{ID: id}), "the registry vouches for none")
+		_, err := d.s.AcceptKey(background, akapi.AcceptRequest{Publisher: w.publisherID, Key: w.publisherKey()})
+		must(t, err)
+		done(t, d.install(akapi.InstallRequest{ID: id}))
+	})
+
 	t.Run("a rotation signed by the old key is followed", func(t *testing.T) {
 		w := newWorld(t)
 		w.publish(w.release(app{name: "hello", version: "1.0", seq: 1}))

@@ -101,12 +101,15 @@ type IndexApp struct {
 }
 
 // IndexPublisher is a publisher whose keys the registry checked at its
-// proof location.
+// proof location, and vouches for (owner, after M1): the public keys
+// themselves and the publisher's signed rotations, so a client that
+// cannot read the proof location (air-gapped) still verifies.
 type IndexPublisher struct {
-	ID      string   `json:"id"`
-	Keys    []string `json:"keys"`
-	Proof   string   `json:"proof"`
-	Checked string   `json:"checked"`
+	ID        string      `json:"id"`
+	Keys      []ProofKey  `json:"keys"`
+	Rotations []SignedDoc `json:"rotations,omitempty"`
+	Proof     string      `json:"proof"`
+	Checked   string      `json:"checked"`
 }
 
 // Yank is a version hidden from new installs.

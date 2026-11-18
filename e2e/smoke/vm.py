@@ -4,9 +4,10 @@ A person's day with appkatalog, nothing reaching the internet: a
 publisher's keys, two releases of a fixture app (a shell script with a
 menu entry and an icon) and a company's static registry, all made with
 appkatalog-packager in the VM; the daemon in a fresh home; the CLI (and
-its second name, appk) adding the registry by its root key, pinning the
-publisher's key (its proof location is on the internet), installing,
-running the app through its shim, finding its menu entry and icon,
+its second name, appk) adding the registry by its root key, installing
+with the keys the registry vouches for pinned (the proof location is out of
+reach: every https request goes to a dead proxy), running the app
+through its shim, finding its menu entry and icon,
 updating, switching back and forth, pinning a version in a folder, then
 the attacks it must refuse (a rolled-back index, an archive that is not
 the one signed, a manifest that is not the one the index pins) and the
@@ -20,13 +21,15 @@ import subprocess
 import zlib
 
 PUBLISHER = "example.com"
+# nothing reaches the internet: every http(s) request goes to a dead proxy
+OFFLINE = {"HTTPS_PROXY": "http://127.0.0.1:9", "HTTP_PROXY": "http://127.0.0.1:9", "NO_PROXY": ""}
 APP = "example.com/hello"
 
 
 def run(s, home, args, cwd=None, code=0, env=None):
     """A program as the person runs it: the shims first on PATH; its
     output, or the step fails on another exit code."""
-    environment = s._env(home, env)
+    environment = s._env(home, dict(OFFLINE, **(env or {})))
     environment["PATH"] = f"{home.folder}/.appkatalog/bin:{environment['PATH']}"
     program = args[0] if "/" in args[0] else (str(s.bins / args[0]) if (s.bins / args[0]).exists() else args[0])
     done = subprocess.run([program, *args[1:]], capture_output=True, text=True, env=environment,
@@ -111,17 +114,20 @@ def smoke(s):
         packager(s, work, "registry", "check", str(registry), "--root", root_key, "--files", "--proof", str(keys / "proof.json"))
 
     with s.step("the daemon starts", critical=True):
-        s.program("daemon", "appkatalogd", home=home)
+        s.program("daemon", "appkatalogd", home=home, env=OFFLINE)
         s.wait_file(s.session.runtime / "appkatalog" / "appkatalogd.sock")
 
-    with s.step("the registry is added by its root key, the publisher's key pinned", critical=True):
+    with s.step("the registry is added by its root key", critical=True):
         run(s, home, ["appkatalog", "registry", "add", url, "--key", root_key])
         listed = run(s, home, ["appk", "list"])
         s.check(APP in listed and "not installed" in listed, "the app listed, not installed", listed)
-        run(s, home, ["appkatalog", "trust", "accept", PUBLISHER, publisher_key])
 
-    with s.step("install, then run through the shim", critical=True):
-        run(s, home, ["appkatalog", "install", "hello"])
+    with s.step("install (the publisher's keys as the registry vouches for them), then run through the shim", critical=True):
+        installed = run(s, home, ["appkatalog", "install", "hello"])
+        s.check("vouches for" in installed, "the registry's vouch used, said", installed)
+        trust = run(s, home, ["appkatalog", "trust", "list"])
+        s.check("vouched by test.example" in trust, "the pin says who vouched", trust)
+        run(s, home, ["appkatalog", "trust", "accept", PUBLISHER, publisher_key])  # by hand: an extra, still accepted
         output = run(s, home, ["hello", "there"])
         s.check(output.strip() == "hello 1.0 there", "the shim runs 1.0", output)
         run(s, home, ["appkatalog", "install", APP], code=3)

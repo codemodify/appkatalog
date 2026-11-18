@@ -16,8 +16,8 @@
   },
   "powered_by": false,
   "brand_key": {
-    "id": "c0a444e63e83f998",
-    "public": "ed25519:NkOFPuysftkVTQ-3mJbODVXu4i7KzNUqs2uXuuiHoQc"
+    "id": "19b5db75bbb06a9f",
+    "public": "ed25519:FyjGT7_RhiHRTDmtbxSBQMaH7TfaCea4g1yNH-gyxWk"
   },
   "config_url": "https://apps.acme.example/brand-config.json",
   "config": {
@@ -40,8 +40,8 @@
           "id": "appkatalog.net",
           "url": "https://appkatalog.net/registry/",
           "root": {
-            "id": "a5f56afd8daed85a",
-            "public": "ed25519:EIR6oOqpIkrMgd_KjfsN-pUHmnzHanP3n7Iy8ZVz95Q"
+            "id": "df012e8167856f1d",
+            "public": "ed25519:gYzfE3WiuMUkL1j8a76ZWSiHP23viRfXXW2qwrBQcL8"
           },
           "locked": false,
           "enabled": false
@@ -60,8 +60,8 @@
       }
     },
     "signature": {
-      "key": "c0a444e63e83f998",
-      "sig": "1QzpgZ1x6Dh/xk661/wgr1Xmxgu4eLHluS7VDI4LZPy/CwJRx7JRAlX1FuriiKRVOmGn3tfC2nDnEJT9Ae00Aw=="
+      "key": "19b5db75bbb06a9f",
+      "sig": "BAYPtqScF4mpOxeWWCuW3OVI4zeisKuSABiw/8qZP7uGh47aAnjquziUIlozG/rGd2Qmvhr1MNaU3GixttGMDw=="
     }
   }
 }

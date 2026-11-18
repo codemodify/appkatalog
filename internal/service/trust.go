@@ -43,10 +43,14 @@ func (thisRef *Service) fetchProof(ctx context.Context, publisher string) (forma
 // keys pinned; a key the pin does not hold sends the daemon to the proof
 // location, where signed rotations from a pinned key are followed
 // silently, and a key no rotation reaches stops the publisher's updates
-// until the user accepts it. A key revoked (by the publisher, or in the
-// registry's index) is refused for releases seen at or after the time it
-// was compromised; a retired key for releases seen after it retired.
-func (thisRef *Service) trustedKey(ctx context.Context, publisher, keyID string, seen time.Time, index []format.RevokedKey) (sign.Public, []string, error) {
+// until the user accepts it. When the proof location cannot be read (an
+// air-gapped registry), the keys and rotations the registry's index
+// vouches for take its place (owner, after M1). A key revoked (by the
+// publisher, or in the registry's index) is refused for releases seen at
+// or after the time it was compromised; a retired key for releases seen
+// after it retired.
+func (thisRef *Service) trustedKey(ctx context.Context, publisher, keyID string, seen time.Time, body format.IndexBody) (sign.Public, []string, error) {
+	index := body.Revoked.Keys
 	var notes []string
 	thisRef.lock.Lock()
 	pin := thisRef.trust.Publishers[publisher]
@@ -58,30 +62,44 @@ func (thisRef *Service) trustedKey(ctx context.Context, publisher, keyID string,
 
 	if pin == nil || !known {
 		proof, err := thisRef.fetchProof(ctx, publisher)
+		vouchedBy := ""
+		if err != nil {
+			if entry, listed := vouched(body, publisher); listed {
+				notes = append(notes, fmt.Sprintf("%v; the keys the registry %s vouches for (checked %s) are used", err, body.Registry.ID, entry.Checked))
+				proof = format.Proof{Kind: format.KindProof, Schema: format.Schema, Publisher: publisher, Keys: entry.Keys, Rotations: entry.Rotations}
+				vouchedBy, err = body.Registry.ID, nil
+			}
+		}
 		thisRef.lock.Lock()
 		pin = thisRef.trust.Publishers[publisher]
 		switch {
 		case err != nil && pin == nil:
 			thisRef.lock.Unlock()
-			return sign.Public{}, nil, refused("%s: the publisher's keys are not pinned and %v; to trust it without its proof location, pin its key: appkatalog trust accept %s <id>:ed25519:<key>", publisher, err, publisher)
+			return sign.Public{}, nil, refused("%s: the publisher's keys are not pinned, the registry vouches for none, and %v; to trust it without its proof location, pin its key: appkatalog trust accept %s <id>:ed25519:<key>", publisher, err, publisher)
 		case err != nil:
 			thisRef.lock.Unlock()
 			return sign.Public{}, nil, refused("%s: the release is signed by %s, a key not pinned, and %v", publisher, keyID, err)
 		case pin == nil:
-			pin = &pinnedPublisher{Pinned: thisRef.stamp()}
+			pin = &pinnedPublisher{Pinned: thisRef.stamp(), Vouched: vouchedBy}
 			for _, key := range proof.Keys {
 				pin.Keys = append(pin.Keys, key)
 			}
 			thisRef.trust.Publishers[publisher] = pin
-			notes = append(notes, fmt.Sprintf("pinned %s's keys (%s) at first install, from its proof location", publisher, keyIDs(pin.Keys)))
+			if vouchedBy != "" {
+				notes = append(notes, fmt.Sprintf("pinned %s's keys (%s) at first install, as the registry %s vouches for them", publisher, keyIDs(pin.Keys), vouchedBy))
+			} else {
+				notes = append(notes, fmt.Sprintf("pinned %s's keys (%s) at first install, from its proof location", publisher, keyIDs(pin.Keys)))
+			}
 		default:
 			followed := follow(pin, proof)
 			for _, id := range followed {
 				notes = append(notes, fmt.Sprintf("%s rotated its key to %s (a signed rotation): followed", publisher, id))
 			}
 		}
-		pin.Checked = thisRef.stamp()
-		pin.Revoked = proof.Revoked
+		if vouchedBy == "" {
+			pin.Checked = thisRef.stamp()
+			pin.Revoked = proof.Revoked
+		}
 		retire(pin, proof)
 		if _, ok := findKey(pin.Keys, keyID); !ok {
 			if key, listed := findKey(proof.Keys, keyID); listed {
@@ -130,6 +148,17 @@ func (thisRef *Service) trustedKey(ctx context.Context, publisher, keyID string,
 		}
 	}
 	return public, notes, nil
+}
+
+// vouched is the index's entry of a publisher: the keys the registry
+// checked at its proof location.
+func vouched(body format.IndexBody, publisher string) (format.IndexPublisher, bool) {
+	for _, entry := range body.Publishers {
+		if entry.ID == publisher {
+			return entry, true
+		}
+	}
+	return format.IndexPublisher{}, false
 }
 
 // follow adds to the pin every key a chain of signed rotations from a
@@ -209,7 +238,7 @@ func (thisRef *Service) publisherRows() []akapi.Publisher {
 }
 
 func publisherRow(id string, pin *pinnedPublisher) akapi.Publisher {
-	row := akapi.Publisher{ID: id, Pinned: pin.Pinned, Keys: []akapi.Key{}}
+	row := akapi.Publisher{ID: id, Pinned: pin.Pinned, Vouched: pin.Vouched, Keys: []akapi.Key{}}
 	for _, key := range pin.Keys {
 		shown := akapi.Key{ID: key.ID, Public: key.Public, Retired: key.Retired}
 		for _, revoked := range pin.Revoked {

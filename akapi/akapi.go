@@ -362,6 +362,9 @@ type Publisher struct {
 	ID     string `json:"id"`
 	Keys   []Key  `json:"keys"`
 	Pinned string `json:"pinned,omitempty"`
+	// Vouched is the registry that vouched for the keys pinned first,
+	// when the proof location could not be read.
+	Vouched string `json:"vouched,omitempty"`
 	// Changed is a key the proof location shows that no signed rotation
 	// reaches: updates stop until it is accepted.
 	Changed *Key `json:"changed,omitempty"`

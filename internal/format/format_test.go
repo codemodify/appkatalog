@@ -1,6 +1,7 @@
 package format
 
 import (
+	"encoding/json"
 	"errors"
 	"math/rand"
 	"net/url"
@@ -29,6 +30,37 @@ func TestTheExamplesParse(t *testing.T) {
 	}
 	if body.Registry.ID != "appkatalog.net" || len(body.Apps) != 2 || body.Serial != 18342 {
 		t.Fatalf("the index: %+v", body)
+	}
+	// the registry vouches for the publishers' keys (owner, after M1):
+	// the public keys and the rotations, each key's ID the one its key gives
+	if len(body.Publishers) != 2 || len(body.Publishers[0].Keys) != 2 || body.Publishers[0].Keys[0].Public == "" || len(body.Publishers[0].Rotations) != 1 {
+		t.Fatalf("the index's publishers: %+v", body.Publishers)
+	}
+	for _, change := range []func(map[string]any){
+		func(p map[string]any) { p["keys"].([]any)[0].(map[string]any)["id"] = "0123456789abcdef" },
+		func(p map[string]any) { p["keys"].([]any)[0].(map[string]any)["public"] = "ed25519:AAAA" },
+		func(p map[string]any) { p["keys"] = []any{} },
+		func(p map[string]any) { p["keys"] = []any{"f7c94b66862ac0c9"} },
+		func(p map[string]any) {
+			p["rotations"].([]any)[0].(map[string]any)["signed"].(map[string]any)["publisher"] = "other.net"
+		},
+		func(p map[string]any) { p["checked"] = "yesterday" },
+	} {
+		var index map[string]any
+		if err := json.Unmarshal(read(t, "index.json"), &index); err != nil {
+			t.Fatal(err)
+		}
+		signed := index["signed"].(map[string]any)
+		change(signed["publishers"].([]any)[0].(map[string]any))
+		data, _ := json.Marshal(signed)
+		var changed IndexBody
+		err := signedMember("index.signed", data, &changed)
+		if err == nil {
+			err = CheckIndexBody(changed)
+		}
+		if !errors.Is(err, ErrInvalid) {
+			t.Fatalf("a vouched publisher changed: %v", err)
+		}
 	}
 	if _, err := ParseListing(read(t, "listing.json")); err != nil {
 		t.Fatal(err)

@@ -90,7 +90,9 @@ func newUser(t *testing.T) *user {
 func (thisRef *user) env() []string {
 	return []string{"HOME=" + thisRef.home, "XDG_RUNTIME_DIR=" + thisRef.runtime, "XDG_DATA_HOME=" + filepath.Join(thisRef.home, ".local", "share"),
 		"XDG_CONFIG_HOME=" + filepath.Join(thisRef.home, ".config"), "PATH=" + filepath.Join(thisRef.home, ".appkatalog", "bin") + ":" + thisRef.bins + ":/usr/bin:/bin",
-		"DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent", "LANG=C.UTF-8"}
+		"DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent", "LANG=C.UTF-8",
+		// no network: every https request goes to a dead proxy
+		"HTTPS_PROXY=http://127.0.0.1:9", "HTTP_PROXY=http://127.0.0.1:9", "NO_PROXY="}
 }
 
 func (thisRef *user) start() {
@@ -182,10 +184,14 @@ func TestSmoke(t *testing.T) {
 	if !strings.Contains(list, id) || !strings.Contains(list, "not installed") {
 		t.Fatalf("the list:\n%s", list)
 	}
-	// offline: the publisher's key pinned by hand (its proof location is
-	// on the internet)
-	u.ok(0, "", "appk", "trust", "accept", w.publisherID, w.publisherKey())
+	// offline (the proxy is dead): the proof location is out of reach, so
+	// the keys the registry vouches for are pinned; trust accept by hand
+	// stays an extra
 	u.ok(0, "", "appkatalog", "install", "hello")
+	if trust := u.ok(0, "", "appk", "trust", "list"); !strings.Contains(trust, "vouched by "+w.registryID) {
+		t.Fatalf("the trust list:\n%s", trust)
+	}
+	u.ok(0, "", "appk", "trust", "accept", w.publisherID, w.publisherKey())
 	u.ok(3, "", "appkatalog", "install", id)
 	if output := u.ok(0, "", "hello", "world"); strings.TrimSpace(output) != "hello 1.0 world" {
 		t.Fatalf("the shim runs %q", output)

@@ -154,7 +154,7 @@ own data, the yanks and the revocations. Its layout:
 | `signed.expiry` | the period this registry declares (decision: per registry, default 7 days, `"168h"`); informational, `expires` is the rule |
 | `signed.listing` | `{path, sha256, size}` of listing.json |
 | `signed.apps[]` | `{id, manifest: {path, sha256, size}, latest: {<channel>: {version, seq}}}` |
-| `signed.publishers[]` | `{id, keys[], proof, checked}`: the publisher keys the registry checked at the proof location, and when (section 3.2) |
+| `signed.publishers[]` | `{id, keys[], rotations[], proof, checked}`: the publisher keys the registry checked at the proof location, and when; the registry **vouches** for them (decision, the owner after M1): `keys[]` are the proof file's `{id, public, added, retired?}` themselves, not only their IDs, and `rotations[]` its signed rotation statements, so a client that cannot read the proof location (an air-gapped registry) still verifies (section 3.2). Each key's ID must be the one its public key gives |
 | `signed.yanked[]` | `{app, version, at, reason}` (decision: hidden from new installs; existing installs kept, shown as withdrawn) |
 | `signed.revoked.keys[]` | `{publisher, key, compromised_since, reason}` (decision: revocation listed in the signed index) |
 | `signed.revoked.versions[]` | `{app, version, at, reason, advice: "remove"}` (decision: revoke with warning) |
@@ -190,7 +190,7 @@ The example (registry-examples/index.json):
         "id": "codemodify.net/commander",
         "manifest": {
           "path": "apps/codemodify.net/commander.json",
-          "sha256": "a09b7719ff8f0ac267d9505494a99328dcaabf0a679f1ae46259d5ecba2e2905",
+          "sha256": "5a3dbb84bf271cdba39df6a9d9da0df1015b9c0f7c04a734c62cec2b01b69f81",
           "size": 16061
         },
         "latest": {
@@ -223,8 +223,33 @@ The example (registry-examples/index.json):
       {
         "id": "codemodify.net",
         "keys": [
-          "f7c94b66862ac0c9",
-          "4116eb0648f8a81b"
+          {
+            "id": "1071db356762d207",
+            "public": "ed25519:VrOA6Uc0oc9cq5Qj9LeC8tSZJ2SpcV2rscjRn4wS6CI",
+            "added": "2026-11-10T00:00:00Z"
+          },
+          {
+            "id": "67bfe6158fdd2656",
+            "public": "ed25519:xQPqOOA9yw3bd6421yryunw8D0AMAs-hs9roXLXhIUY",
+            "added": "2026-10-01T00:00:00Z",
+            "retired": "2026-11-10T00:00:00Z"
+          }
+        ],
+        "rotations": [
+          {
+            "signed": {
+              "kind": "appkatalog/rotation",
+              "publisher": "codemodify.net",
+              "from": "67bfe6158fdd2656",
+              "to": "1071db356762d207",
+              "to_public": "ed25519:VrOA6Uc0oc9cq5Qj9LeC8tSZJ2SpcV2rscjRn4wS6CI",
+              "at": "2026-11-10T00:00:00Z"
+            },
+            "signature": {
+              "key": "67bfe6158fdd2656",
+              "sig": "tGMkWiAgNBDezGnJMytB0gCMrtGtWymwExaTgRUn52mG5ORYCuNYEXG4bHCyG71v7BOVpRiReejkHL6T57zrCg=="
+            }
+          }
         ],
         "proof": "https://codemodify.net/.well-known/appkatalog.json",
         "checked": "2026-11-18T09:55:00Z"
@@ -232,7 +257,11 @@ The example (registry-examples/index.json):
       {
         "id": "github.com/acme",
         "keys": [
-          "2c33f8f9b20bd600"
+          {
+            "id": "6ea6af6dbf03eb25",
+            "public": "ed25519:5Q2bLmGeeiWtaT_Rh1ivbrFBJtFuex4zzr_rXUZO2Bs",
+            "added": "2026-10-30T00:00:00Z"
+          }
         ],
         "proof": "https://raw.githubusercontent.com/acme/appkatalog/HEAD/appkatalog.json",
         "checked": "2026-11-18T09:55:03Z"
@@ -277,19 +306,19 @@ The example (registry-examples/index.json):
       "kind": "appkatalog/registry-keys",
       "registry": "appkatalog.net",
       "root": {
-        "id": "a5f56afd8daed85a",
-        "public": "ed25519:EIR6oOqpIkrMgd_KjfsN-pUHmnzHanP3n7Iy8ZVz95Q"
+        "id": "df012e8167856f1d",
+        "public": "ed25519:gYzfE3WiuMUkL1j8a76ZWSiHP23viRfXXW2qwrBQcL8"
       },
       "index": [
         {
-          "id": "72587f7e1ff3a79c",
-          "public": "ed25519:ykyK5CUe-gQCSJBTXxFl68_n_q82GcpfdcwxXEaZFkA"
+          "id": "4e4d255cc20ef2ef",
+          "public": "ed25519:c_vgshOoQH8cvq_qgJfb-mGfzS5VH9F9A9kXz4UfYWM"
         }
       ],
       "approval": [
         {
-          "id": "27f52a9ef9ecba16",
-          "public": "ed25519:_NKKBIg_HuD7EptwHRBnYfrTBiLGpA-mn9wPNiz7q2E"
+          "id": "f5c848df547bdfc4",
+          "public": "ed25519:eaLkYRSvLVCn_OaQNzaBnjlm20xoSD9aC0ohYjjhU-A"
         }
       ],
       "issued": "2026-11-01T00:00:00Z",
@@ -297,15 +326,15 @@ The example (registry-examples/index.json):
     },
     "signatures": [
       {
-        "key": "a5f56afd8daed85a",
-        "sig": "Zlja1XPIF0qQ6DlbC4fMZNm7WU7QHwC4pl8dZ1hwtePCqdSLzKIUOZ9viXidTc+W8bkRZNjKJ2nP4QbzOZmaAA=="
+        "key": "df012e8167856f1d",
+        "sig": "6zSuDLreUQUeFlXZNI9ohiziVoFqyCoM8fc6VTb7v6k9Q94jDc6lEt39SSjn0AQdWG5WVGQFZSbog9Wo7CtICg=="
       }
     ]
   },
   "signatures": [
     {
-      "key": "72587f7e1ff3a79c",
-      "sig": "CZ5vNdrNXHbkIHqSSPbh5mElY/2ew3s9QK7DbeLvPhms89FW03zTHyZudBq7FaxMC7yuPMnIpDIN8gGJcyVkDg=="
+      "key": "4e4d255cc20ef2ef",
+      "sig": "WWR6IBw+Bn8TKQwP0VuxTgZKtZ5PklMOmBQPWkNfJ90iirb9wUQNvblOLKUd3BV92+Sq+mTYFDNrMDX98bueAA=="
     }
   ]
 }
@@ -629,8 +658,8 @@ approved.
       ]
     },
     "signature": {
-      "key": "f7c94b66862ac0c9",
-      "sig": "xAUmjx5BYVG6PeH/XobQm5uTbUU+QkTbx+mtY3mfe0tHAzG9RkN2TK2DcinMdjSa+AV2MbNQHfYYSc5GiU3wAg=="
+      "key": "1071db356762d207",
+      "sig": "SFumdQ2G8tzFzHoOc7zPFdXVx+JExC0pmROODmFH42N0UhvcZNbP4ZDozREhuGnWjnshqvzUq+o30jOlRQYbAg=="
     }
   },
   "versions": [
@@ -816,8 +845,8 @@ approved.
         }
       },
       "signature": {
-        "key": "4116eb0648f8a81b",
-        "sig": "CT+LdSyW64Xg4jIGBPfjXkWUaYceOM9Cu9USL5tGCUYcN56dJi6EEz0BkvTUsggSObdZT6wFKIgXs5HSjlufBQ=="
+        "key": "67bfe6158fdd2656",
+        "sig": "AUDg/helr6aAHTa8+GwnQXs0tIHvnkgyJyCevIH7AjkjdMFdU5rkNNVNnpgdxDf6+TGzvF2xeLAJXphjxxLLAw=="
       },
       "approvals": [
         {
@@ -830,8 +859,8 @@ approved.
             "at": "2026-11-02T08:00:00Z"
           },
           "signature": {
-            "key": "27f52a9ef9ecba16",
-            "sig": "SiSd/nYoSezMm5A9sUNht8S92CqZ+as7YXkv4L0h9uTrcmln99kc+YfJu3iyUpWIlhCRqR9SVmch/PM7xmttCQ=="
+            "key": "f5c848df547bdfc4",
+            "sig": "ECkulfmy1mJWH0wABE1bejJ2yP8KmaXEPMHfqG2n0dUR3CplTn0gcr1gTYQfIf8gNXe/A8c2fs95KjILvJSsDQ=="
           }
         }
       ],
@@ -1044,8 +1073,8 @@ approved.
         }
       },
       "signature": {
-        "key": "f7c94b66862ac0c9",
-        "sig": "V1g3ovWUzpoBqOQ9MV8Zr15s1aW4zqct3Oa3T9hZi5ROwt0FkCe8QEnRlRCGuxDhWhESit4mi6Os5iMueo2LAg=="
+        "key": "1071db356762d207",
+        "sig": "QBGf68n7H6/Y6nCP5XRYW0xLTlAT6vyk2sh1Epzj+uD5hGGhNYaCcxaIjh/MNRSthJYiMuw2+25rTVgAzk4HBg=="
       },
       "approvals": [],
       "urls": {
@@ -1133,13 +1162,13 @@ The same format at every proof location
   "url": "https://codemodify.net",
   "keys": [
     {
-      "id": "f7c94b66862ac0c9",
-      "public": "ed25519:3OQwZH90tBpAzm8VFj3p7wnpaj_0VZEkECXBLjvbGM8",
+      "id": "1071db356762d207",
+      "public": "ed25519:VrOA6Uc0oc9cq5Qj9LeC8tSZJ2SpcV2rscjRn4wS6CI",
       "added": "2026-11-10T00:00:00Z"
     },
     {
-      "id": "4116eb0648f8a81b",
-      "public": "ed25519:P1wiYnpBkH7CrZoKgSzCfCTnyDyO6Wm2BgEkvwZU9Os",
+      "id": "67bfe6158fdd2656",
+      "public": "ed25519:xQPqOOA9yw3bd6421yryunw8D0AMAs-hs9roXLXhIUY",
       "added": "2026-10-01T00:00:00Z",
       "retired": "2026-11-10T00:00:00Z"
     }
@@ -1149,14 +1178,14 @@ The same format at every proof location
       "signed": {
         "kind": "appkatalog/rotation",
         "publisher": "codemodify.net",
-        "from": "4116eb0648f8a81b",
-        "to": "f7c94b66862ac0c9",
-        "to_public": "ed25519:3OQwZH90tBpAzm8VFj3p7wnpaj_0VZEkECXBLjvbGM8",
+        "from": "67bfe6158fdd2656",
+        "to": "1071db356762d207",
+        "to_public": "ed25519:VrOA6Uc0oc9cq5Qj9LeC8tSZJ2SpcV2rscjRn4wS6CI",
         "at": "2026-11-10T00:00:00Z"
       },
       "signature": {
-        "key": "4116eb0648f8a81b",
-        "sig": "AOYIVh3T1WuxOl8yuG+c0Vu9EO1Q5+tV1T8KxHMlVOFGICPFR6ES/eQI4cqqh3mzuZSTymPUUFor5tAXo5kwBg=="
+        "key": "67bfe6158fdd2656",
+        "sig": "tGMkWiAgNBDezGnJMytB0gCMrtGtWymwExaTgRUn52mG5ORYCuNYEXG4bHCyG71v7BOVpRiReejkHL6T57zrCg=="
       }
     }
   ],
@@ -1187,9 +1216,22 @@ with `-`, so the CLI can take it as an argument).
 - On later installs and updates the pin decides; the daemon re-reads the
   proof at most daily to learn rotations and revocations, and the
   registry's `publishers[]` and `revoked.keys[]` tell it sooner.
-- (filled in) A brand or a fleet may switch first-install fetching off
-  for air-gapped registries ("trust the registry's publisher list"):
-  then the index's `publishers[].keys` are taken as the proof.
+- **The registry vouches** (decision, the owner after M1): when the proof
+  location cannot be read (an air-gapped registry, a machine without
+  internet), the keys and rotations the index lists for the publisher
+  (`publishers[]`, signed with the index) take the proof file's place:
+  the daemon pins them at first install, notes "the keys the registry
+  <id> vouches for are used" in the job, and records which registry
+  vouched (`appkatalog trust list` shows "vouched by <id>"). The proof
+  location, when it answers, always comes first. Rotations the index
+  carries are followed as the proof's are (each is signed by the old
+  key); a key the index vouches for that no rotation reaches is a key
+  change (3.3), as from the proof. Revocations reach the client through
+  the index's `revoked.keys[]`.
+- **Manual pinning stays an extra**: `appkatalog trust accept
+  <publisher> <id>:ed25519:<key>` pins a key by hand (the key's ID is
+  checked against the key), for a registry that vouches for no keys of a
+  publisher or before a first install.
 
 ### 3.3 Pinning, rotation, revocation
 
@@ -1317,7 +1359,7 @@ Every hole of agoratool's review (its section 3.6) and the main others:
 | 10 | a registry serves an old index (rollback, freeze) | `serial` never goes down; `expires` (default 7 days) |
 | 11 | a mirror or CDN serves a different file | SHA-256 and size from the signed release record |
 | 12 | a registry alters a release (adds autostart, a URL handler, another command path) | everything but URLs is in the publisher-signed record (2.3) |
-| 13 | a registry invents a publisher | the client checks the proof location itself at first install (3.2) |
+| 13 | a registry invents a publisher | the client checks the proof location itself at first install (3.2); only when the proof location cannot be read does it take the keys the registry vouches for (the owner's decision after M1: an air-gapped registry is trusted for its publishers, as its root key was given), and the pin records which registry vouched |
 | 14 | a publisher's key is stolen | revocation with `compromised_since` against the registry's `seen` time; the key-change warning |
 | 15 | a proof location is taken over (expired domain, deleted GitHub account re-registered) | the pinned key: a new key without a rotation signed by the old one stops updates until the user accepts, and warns (3.3); new users of that publisher are not protected (a limit of proof locations) |
 | 16 | a malicious app (signed by its real publisher) | out of scope for signatures; curator approval (`install: approved`) for brands that need it; revoke with warning; the permissions shown before install; no install scripts (decision) |
@@ -2446,8 +2488,8 @@ Two parts (filled in):
   },
   "powered_by": false,
   "brand_key": {
-    "id": "c0a444e63e83f998",
-    "public": "ed25519:NkOFPuysftkVTQ-3mJbODVXu4i7KzNUqs2uXuuiHoQc"
+    "id": "19b5db75bbb06a9f",
+    "public": "ed25519:FyjGT7_RhiHRTDmtbxSBQMaH7TfaCea4g1yNH-gyxWk"
   },
   "config_url": "https://apps.acme.example/brand-config.json",
   "config": {
@@ -2470,8 +2512,8 @@ Two parts (filled in):
           "id": "appkatalog.net",
           "url": "https://appkatalog.net/registry/",
           "root": {
-            "id": "a5f56afd8daed85a",
-            "public": "ed25519:EIR6oOqpIkrMgd_KjfsN-pUHmnzHanP3n7Iy8ZVz95Q"
+            "id": "df012e8167856f1d",
+            "public": "ed25519:gYzfE3WiuMUkL1j8a76ZWSiHP23viRfXXW2qwrBQcL8"
           },
           "locked": false,
           "enabled": false
@@ -2490,8 +2532,8 @@ Two parts (filled in):
       }
     },
     "signature": {
-      "key": "c0a444e63e83f998",
-      "sig": "1QzpgZ1x6Dh/xk661/wgr1Xmxgu4eLHluS7VDI4LZPy/CwJRx7JRAlX1FuriiKRVOmGn3tfC2nDnEJT9Ae00Aw=="
+      "key": "19b5db75bbb06a9f",
+      "sig": "BAYPtqScF4mpOxeWWCuW3OVI4zeisKuSABiw/8qZP7uGh47aAnjquziUIlozG/rGd2Qmvhr1MNaU3GixttGMDw=="
     }
   }
 }
@@ -2670,8 +2712,8 @@ take its policy and report back.
   },
   "signatures": [
     {
-      "key": "b2d03c1776d275c2",
-      "sig": "RO/oUi7lMzcBTalAr6UGVwxTAq2gkfyLTSec8ZDH47EjiLTpD91a0kEOZ5aodP8IRnSaLxeuSCUEF8ukzCMNBA=="
+      "key": "70650de68298b6b7",
+      "sig": "iOXlCMu0h3P0PjjQE/CsfEuyYy9qlzMsEvn1a5U9I/olROYzxeGHZzSdOfHPRkMNMAlozQDtVFcGBzORz193Cw=="
     }
   ]
 }

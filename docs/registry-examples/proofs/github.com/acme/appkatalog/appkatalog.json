@@ -8,8 +8,8 @@
   "url": "https://acme.example.com",
   "keys": [
     {
-      "id": "2c33f8f9b20bd600",
-      "public": "ed25519:CTkxBa8CbsV40iKVX6Sxgkn4j7epSeUsSLL7wGGT4ng",
+      "id": "6ea6af6dbf03eb25",
+      "public": "ed25519:5Q2bLmGeeiWtaT_Rh1ivbrFBJtFuex4zzr_rXUZO2Bs",
       "added": "2026-10-30T00:00:00Z"
     }
   ],
