@@ -8,13 +8,13 @@
   "url": "https://codemodify.net",
   "keys": [
     {
-      "id": "56c91a6ffcbfad96",
-      "public": "ed25519:nDcIxdqkrApq-bLS6ei-xU0r5L1oJZQir2Sh6CLm04k",
+      "id": "f875f772645903f7",
+      "public": "ed25519:Lzg_yLrsAh3cX9XHnVP0YaSN6PMdhRAqgDUTw8xzfuU",
       "added": "2026-11-10T00:00:00Z"
     },
     {
-      "id": "e16abec05f75bd19",
-      "public": "ed25519:qMzci5dtgvtlPOK_zhUoCfQgcG-AP5T795pqGdelmoo",
+      "id": "1eadc5140447a19f",
+      "public": "ed25519:f2ccV_xf2wfM7xO6wEWF4XF2oPbU1h8kW3ayLZentj8",
       "added": "2026-10-01T00:00:00Z",
       "retired": "2026-11-10T00:00:00Z"
     }
@@ -24,14 +24,14 @@
       "signed": {
         "kind": "appkatalog/rotation",
         "publisher": "codemodify.net",
-        "from": "e16abec05f75bd19",
-        "to": "56c91a6ffcbfad96",
-        "to_public": "ed25519:nDcIxdqkrApq-bLS6ei-xU0r5L1oJZQir2Sh6CLm04k",
+        "from": "1eadc5140447a19f",
+        "to": "f875f772645903f7",
+        "to_public": "ed25519:Lzg_yLrsAh3cX9XHnVP0YaSN6PMdhRAqgDUTw8xzfuU",
         "at": "2026-11-10T00:00:00Z"
       },
       "signature": {
-        "key": "e16abec05f75bd19",
-        "sig": "HLRTynNQHxsZTHaXMSG3oRnzgTgZUokZc1XzYYmU/s+lKvYEKjGjwGkAXwRFWdaEiamPY4hDe3WYFiw1CaONCQ=="
+        "key": "1eadc5140447a19f",
+        "sig": "INPIiFrqHAqD9VPkkNAK73BiK2dCLsorQyw5rHfpT415Dah5vBoiI7NyIFBlkmiEh6aJ2OA7bvq8wsuHiXk1Bg=="
       }
     }
   ],

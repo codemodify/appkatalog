@@ -378,3 +378,28 @@ func TestMutations(t *testing.T) {
 		}
 	}
 }
+
+// A brand's config verifies only with its brand key, and its policy's
+// words are checked.
+func TestBrandConfig(t *testing.T) {
+	data := read(t, "brand/brand.json")
+	var brand Brand
+	if err := json.Unmarshal(data, &brand); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckBrand(brand); err != nil {
+		t.Fatal(err)
+	}
+	body, err := ParseBrandConfig(*brand.Config, brand)
+	if err != nil || body.Brand != brand.ID || body.Policy.Vouched != "off" || !body.Registries[0].Locked {
+		t.Fatalf("the example's config: %+v %v", body, err)
+	}
+	other := brand
+	other.BrandKey.ID = "0123456789abcdef"
+	if _, err := ParseBrandConfig(*brand.Config, other); err == nil {
+		t.Fatal("a config verified with another key")
+	}
+	if megabytes, err := MegaBytes("16GiB"); err != nil || megabytes != 17180 {
+		t.Fatalf("16GiB: %d %v", megabytes, err)
+	}
+}

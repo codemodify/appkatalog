@@ -24,7 +24,7 @@
         "id": "codemodify.net/commander",
         "manifest": {
           "path": "apps/codemodify.net/commander.json",
-          "sha256": "c932fe7191cd24cfb398ca33b4ac62d90e35c0b696b6ce0e83d7ab6d1f74b196",
+          "sha256": "0655700082efd41313c05e5da996a6df92a77ea58bf8cd52cda76d25d615565d",
           "size": 16061
         },
         "latest": {
@@ -58,13 +58,13 @@
         "id": "codemodify.net",
         "keys": [
           {
-            "id": "56c91a6ffcbfad96",
-            "public": "ed25519:nDcIxdqkrApq-bLS6ei-xU0r5L1oJZQir2Sh6CLm04k",
+            "id": "f875f772645903f7",
+            "public": "ed25519:Lzg_yLrsAh3cX9XHnVP0YaSN6PMdhRAqgDUTw8xzfuU",
             "added": "2026-11-10T00:00:00Z"
           },
           {
-            "id": "e16abec05f75bd19",
-            "public": "ed25519:qMzci5dtgvtlPOK_zhUoCfQgcG-AP5T795pqGdelmoo",
+            "id": "1eadc5140447a19f",
+            "public": "ed25519:f2ccV_xf2wfM7xO6wEWF4XF2oPbU1h8kW3ayLZentj8",
             "added": "2026-10-01T00:00:00Z",
             "retired": "2026-11-10T00:00:00Z"
           }
@@ -74,14 +74,14 @@
             "signed": {
               "kind": "appkatalog/rotation",
               "publisher": "codemodify.net",
-              "from": "e16abec05f75bd19",
-              "to": "56c91a6ffcbfad96",
-              "to_public": "ed25519:nDcIxdqkrApq-bLS6ei-xU0r5L1oJZQir2Sh6CLm04k",
+              "from": "1eadc5140447a19f",
+              "to": "f875f772645903f7",
+              "to_public": "ed25519:Lzg_yLrsAh3cX9XHnVP0YaSN6PMdhRAqgDUTw8xzfuU",
               "at": "2026-11-10T00:00:00Z"
             },
             "signature": {
-              "key": "e16abec05f75bd19",
-              "sig": "HLRTynNQHxsZTHaXMSG3oRnzgTgZUokZc1XzYYmU/s+lKvYEKjGjwGkAXwRFWdaEiamPY4hDe3WYFiw1CaONCQ=="
+              "key": "1eadc5140447a19f",
+              "sig": "INPIiFrqHAqD9VPkkNAK73BiK2dCLsorQyw5rHfpT415Dah5vBoiI7NyIFBlkmiEh6aJ2OA7bvq8wsuHiXk1Bg=="
             }
           }
         ],
@@ -92,8 +92,8 @@
         "id": "github.com/acme",
         "keys": [
           {
-            "id": "277273909644de44",
-            "public": "ed25519:jgULaNfoVskTAdYkEvZNhn7ZPLYrYfOnzzNeNedaLYQ",
+            "id": "1c18a70586c907a8",
+            "public": "ed25519:Jwl14v_OfBV9014pK8kVSPcPl0HI2fp1V7lR4-jfydo",
             "added": "2026-10-30T00:00:00Z"
           }
         ],
@@ -140,19 +140,19 @@
       "kind": "appkatalog/registry-keys",
       "registry": "appkatalog.net",
       "root": {
-        "id": "a9e1d63f49f52ac1",
-        "public": "ed25519:iKCrZE8QVMtZJ6NtmuvqsoDdyRTJEJ7CBzMlTX0IyEA"
+        "id": "fcc7561dba53cb9e",
+        "public": "ed25519:X8ZXTyB43sjOuFvq146Hc7Os_-EgMTkxtmKkG9zBync"
       },
       "index": [
         {
-          "id": "997c157b20c58e3c",
-          "public": "ed25519:37JmAUVlsi5hk3la94L2F_Ox7SJbZTHZcJtIuRH0yjc"
+          "id": "a72c20d297acd430",
+          "public": "ed25519:KP7rhry3d_ohBKoDaPtE-IWC4RFWfoAqW0zAL5iYYtU"
         }
       ],
       "approval": [
         {
-          "id": "d0cb08c6b4b63597",
-          "public": "ed25519:XaX99EHVYYX15tvgLNQzYUiPfYOJ6PL_6EApwwkLMi0"
+          "id": "9d01798378d0f311",
+          "public": "ed25519:5uSARLwEsM1OfSJVA9JwtoW1wDcen02VypGftGfTyuo"
         }
       ],
       "issued": "2026-11-01T00:00:00Z",
@@ -160,15 +160,15 @@
     },
     "signatures": [
       {
-        "key": "a9e1d63f49f52ac1",
-        "sig": "qKJORt4fvqKEsAPw3IeeH+PgTFoTrOaaVBYt7OkQ6hNR/YuSkQlMKCqdpgy0lYh1znJVigtwZtHFsvQG4SckAg=="
+        "key": "fcc7561dba53cb9e",
+        "sig": "RPRWyTm8CzObr40/omf9hduLozAt/aLGk87JaCX5UJoSteARzpj5oKv2fD/GoFzwSdqcKHx7Q+zeYX4JsnoqAw=="
       }
     ]
   },
   "signatures": [
     {
-      "key": "997c157b20c58e3c",
-      "sig": "Do4E/2jG3BF+4wWDeT1vodqiT/BABukUfrY79VwXGgRXx73XpXlWCuf10dbAhAHY/WlF+A1xwp0Mk0Z9cJfTBA=="
+      "key": "a72c20d297acd430",
+      "sig": "03OAS5vEFZ18xY4q6cgvdZz4xCfluGOdXDE0wZtEO2hikV5pjsNe61eZUW3o1wwTyPlTyFSqG4TMi6yRpYHlDA=="
     }
   ]
 }

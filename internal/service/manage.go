@@ -358,8 +358,8 @@ func (thisRef *Service) SetSettings(_ context.Context, settings akapi.Settings) 
 	}
 	thisRef.lock.Lock()
 	defer thisRef.lock.Unlock()
-	thisRef.settings = settings
-	return settings, thisRef.save("settings.json")
+	thisRef.settings = thisRef.clamp(settings) // never looser than the brand's policy
+	return thisRef.settings, thisRef.save("settings.json")
 }
 
 // Storage is the sizes of the apps and the cache.

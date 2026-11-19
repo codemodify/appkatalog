@@ -15,6 +15,7 @@ import (
 	colors "goframework.io/terminal-colors"
 	ui "goframework.io/terminal-ui"
 	widgets "goframework.io/terminal-ui-widgets"
+	"goframework.io/terminal-ui-widgets/owntheme"
 )
 
 // view is the one list page and what it shows: the daemon's catalogue,
@@ -23,6 +24,10 @@ type view struct {
 	app       *ui.App
 	themePath string
 	katalog   akapi.Katalog // nil until connected
+	// brand is the edition (spec 8.5): appkatalog's own until the daemon
+	// tells (Brand, asked once connected)
+	brand     akapi.BrandInfo
+	brandName *widgets.Label
 
 	catalogue  akapi.CatalogueState
 	jobs       []akapi.Job
@@ -68,7 +73,7 @@ type view struct {
 }
 
 func newView(app *ui.App, themePath string) *view {
-	return &view{app: app, themePath: themePath, rowsByID: map[string]*appRow{}, media: map[string]image.Image{},
+	return &view{app: app, themePath: themePath, brand: akapi.BrandInfo{Name: "appkatalog", PoweredBy: true, UserRegistries: true}, rowsByID: map[string]*appRow{}, media: map[string]image.Image{},
 		mediaWaiting: map[string][]func(image.Image){}, openCommand: openShim}
 }
 
@@ -105,8 +110,9 @@ func (thisRef *view) build() ui.Widget {
 
 	// the title bar: appkatalog, then Update all (N) while updates wait,
 	// Refresh and Settings at its right (spec 6.6, 6.9)
-	name := widgets.NewLabel("appkatalog")
+	name := widgets.NewLabel(thisRef.brand.Name)
 	name.SetTextStyle(ui.Style{Attributes: colors.Bold})
+	thisRef.brandName = name
 	thisRef.updateAll = widgets.NewButton("Update all", thisRef.updateAllNow)
 	thisRef.updateAll.SetHidden(true)
 	thisRef.refresh = widgets.NewButton("Refresh", thisRef.refreshNow)
@@ -330,6 +336,42 @@ func (thisRef *view) connected(katalog akapi.Katalog) {
 	thisRef.failure = ""
 	thisRef.empty.SetText("Loading the catalogue…")
 	thisRef.fetch()
+	thisRef.app.Go(func(ctx context.Context) {
+		brand, err := katalog.Brand(ctx)
+		if err == nil {
+			thisRef.app.Do(func() { thisRef.showBrand(brand) })
+		}
+	})
+}
+
+// showBrand shows the edition: its name in the title bar, in its accent
+// colour where it has one for the theme shown (Settings' About, its
+// registries and its credit are Settings').
+func (thisRef *view) showBrand(brand akapi.BrandInfo) {
+	thisRef.brand = brand
+	if brand.ID == "" {
+		return // appkatalog's own edition
+	}
+	thisRef.brandName.SetText(brand.Name)
+	thisRef.app.SetTitle(brand.Name)
+	thisRef.brandAccent()
+	if thisRef.settings != nil {
+		thisRef.settings.showBrand()
+	}
+}
+
+// brandAccent draws the edition's name in its accent: AccentDark on the
+// dark theme, Accent on the light one; the text's colour without one.
+func (thisRef *view) brandAccent() {
+	style := ui.Style{Attributes: colors.Bold}
+	accent := thisRef.brand.Accent
+	if owntheme.Read(thisRef.themePath) == owntheme.Dark && thisRef.settings == nil || thisRef.settings != nil && thisRef.settings.themes.Chosen() == owntheme.Dark {
+		accent = thisRef.brand.AccentDark
+	}
+	if color, err := colors.Hex(accent); err == nil && accent != "" {
+		style.Foreground = color
+	}
+	thisRef.brandName.SetTextStyle(style)
 }
 
 // unreachable says the daemon could not be reached.

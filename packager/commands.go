@@ -114,6 +114,26 @@ type storeYankFlags struct {
 	Reason  string `flagName:"reason" flagRequired:"true" flagDescription:"why, in English"`
 }
 
+type brandInitFlags struct {
+	Dir  string `flagName:"dir" flagDescription:"the brand folder (or the operand DIR)"`
+	ID   string `flagName:"id" flagRequired:"true" flagDescription:"the brand's ID, a slug"`
+	Name string `flagName:"name" flagRequired:"true" flagDescription:"the edition's name, in English"`
+	Key  string `flagName:"key" flagRequired:"true" flagDescription:"the brand key's public part, <id>:ed25519:<key> (key new makes one)"`
+}
+
+type brandSignFlags struct {
+	Dir    string `flagName:"dir" flagDescription:"the brand folder (or the operand DIR)"`
+	Key    string `flagName:"key" flagDescription:"the brand key's secret file"`
+	KeyEnv string `flagName:"key-env" flagDescription:"an environment variable holding it"`
+}
+
+type brandBuildFlags struct {
+	Dir    string `flagName:"dir" flagDescription:"the brand folder (or the operand DIR)"`
+	Source string `flagName:"source" flagRequired:"true" flagDescription:"appkatalog's source (a released version's)"`
+	Out    string `flagName:"out" flagRequired:"true" flagDescription:"where the edition's programs go"`
+	GUI    bool   `flagName:"gui" flagDescription:"also build appkatalog-gui (desktop-web fat: CEF's runtime goes beside it)"`
+}
+
 type registryTakedownFlags struct {
 	Dir     string `flagName:"dir" flagDescription:"the registry folder (or the operand DIR)"`
 	Release string `flagName:"release" flagDescription:"<app>@<version> (or the operand APP@VERSION)"`
@@ -178,12 +198,15 @@ var specs = map[string]spec{
 	"registry check":      {flags: registryCheckFlags{}, operands: []string{"registry"}, lists: []string{"proof"}},
 	"release":             {flags: releaseFlags{}, operands: []string{"dir"}, lists: []string{"channel", "platforms"}},
 	"publish":             {flags: publishFlags{}, operands: []string{"build"}},
+	"brand init":          {flags: brandInitFlags{}, operands: []string{"dir"}},
+	"brand sign-config":   {flags: brandSignFlags{}, operands: []string{"dir"}},
+	"brand build":         {flags: brandBuildFlags{}, operands: []string{"dir"}},
 	"store status":        {flags: storeStatusFlags{}, operands: []string{"upload"}},
 	"store yank":          {flags: storeYankFlags{}, operands: []string{"release"}},
 }
 
 // parents are the commands that only hold others.
-var parents = map[string]bool{"key": true, "registry": true, "store": true}
+var parents = map[string]bool{"key": true, "registry": true, "store": true, "brand": true}
 
 // newCLI is the command tree; handlers write to out.
 func newCLI(out io.Writer) (*cliflags.Command, error) {
@@ -210,7 +233,7 @@ func newCLI(out io.Writer) (*cliflags.Command, error) {
 			name+" registry init site/ --id apps.example.com --url https://apps.example.com/"),
 		command("keyring", "Write keyring.json: the index and approval keys, signed by the root key (DIR --root FILE --index KEY)",
 			registryKeyringFlags{}, func(flags any) error { return registryKeyring(out, flags.(registryKeyringFlags)) },
-			name+" registry keyring site/ --root root.key --index 997c157b20c58e3c:ed25519:... --approval d0cb08c6b4b63597:ed25519:..."),
+			name+" registry keyring site/ --root root.key --index a72c20d297acd430:ed25519:... --approval 9d01798378d0f311:ed25519:..."),
 		command("add", "Add a signed build to the registry (DIR OUT/VERSION)",
 			registryAddFlags{}, func(flags any) error { return registryAdd(out, flags.(registryAddFlags)) },
 			name+" registry add site/ out/1.2.0 --proof appkatalog.json --host"),
@@ -231,7 +254,7 @@ func newCLI(out io.Writer) (*cliflags.Command, error) {
 			name+" registry build site/ --index-key-env AK_INDEX_KEY"),
 		command("check", "Check a registry as a client would (DIR_OR_URL --root KEY)",
 			registryCheckFlags{}, func(flags any) error { return registryCheck(out, flags.(registryCheckFlags)) },
-			name+" registry check https://apps.example.com/ --root a9e1d63f49f52ac1:ed25519:... --files"),
+			name+" registry check https://apps.example.com/ --root fcc7561dba53cb9e:ed25519:... --files"),
 	); err != nil {
 		return nil, err
 	}
@@ -243,6 +266,20 @@ func newCLI(out io.Writer) (*cliflags.Command, error) {
 		command("yank", "Withdraw a version of yours from new installs at the store (APP@VERSION --reason TEXT --store URL --key FILE)",
 			storeYankFlags{}, func(flags any) error { return storeYank(ctx, out, flags.(storeYankFlags)) },
 			name+" store yank example.com/hello@1.2.0 --reason \"Crashes on start\" --store https://appkatalog.net --key-env AK_KEY"),
+	); err != nil {
+		return nil, err
+	}
+	brandGroup := &cliflags.Command{Name: "brand", Description: "A branded appkatalog edition: its name, logo, colours, registries and policy"}
+	if err := brandGroup.AddCommand(
+		command("init", "Write a starter brand folder: brand.json and config.json (DIR --id ID --name NAME --key KEY)",
+			brandInitFlags{}, func(flags any) error { return brandInit(out, flags.(brandInitFlags)) },
+			name+" brand init acme/ --id acme-apps --name \"ACME Apps\" --key 5f20929b9c0fa417:ed25519:..."),
+		command("sign-config", "Sign config.json (the registries, users' registries, the policy) with the brand key into config.signed.json (DIR --key FILE)",
+			brandSignFlags{}, func(flags any) error { return brandSign(out, flags.(brandSignFlags)) },
+			name+" brand sign-config acme/ --key-env AK_BRAND_KEY"),
+		command("build", "Build the edition: appkatalog's source with the brand baked in (DIR --source SRC --out OUT)",
+			brandBuildFlags{}, func(flags any) error { return brandBuild(ctx, out, flags.(brandBuildFlags)) },
+			name+" brand build acme/ --source appkatalog-0.1.0/ --out dist/"),
 	); err != nil {
 		return nil, err
 	}
@@ -271,7 +308,7 @@ func newCLI(out io.Writer) (*cliflags.Command, error) {
 	); err != nil {
 		return nil, err
 	}
-	if err := root.AddGroup("Keys and registries", key, reg, storeGroup); err != nil {
+	if err := root.AddGroup("Keys and registries", key, reg, storeGroup, brandGroup); err != nil {
 		return nil, err
 	}
 	return root, nil
@@ -771,4 +808,49 @@ func printUpload(out io.Writer, state pack.UploadState) {
 		}
 		fmt.Fprintf(out, "  %s %s: %s\n", mark, check.Name, check.Text)
 	}
+}
+
+func brandInit(out io.Writer, flags brandInitFlags) error {
+	if err := required(flags.Dir, "DIR"); err != nil {
+		return err
+	}
+	key, err := sign.ParseIDPublic(flags.Key)
+	if err != nil {
+		return err
+	}
+	if err := pack.BrandInit(flags.Dir, flags.ID, format.Text{"en": flags.Name}, key); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "wrote %s and %s in %s: fill them in (logo, colours, about, registries, policy), then brand sign-config\n", pack.BrandFile, pack.BrandConfigFile, flags.Dir)
+	return nil
+}
+
+func brandSign(out io.Writer, flags brandSignFlags) error {
+	if err := required(flags.Dir, "DIR"); err != nil {
+		return err
+	}
+	secret, err := secretFrom(flags.Key, flags.KeyEnv, "key", "key-env")
+	if err != nil {
+		return err
+	}
+	if _, err := pack.BrandSignConfig(flags.Dir, secret); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "signed %s: publish it at the brand's config_url too (newer serials replace older ones on every machine)\n", pack.BrandSignedFile)
+	return nil
+}
+
+func brandBuild(ctx context.Context, out io.Writer, flags brandBuildFlags) error {
+	if err := required(flags.Dir, "DIR"); err != nil {
+		return err
+	}
+	programs := append([]pack.BrandProgram(nil), pack.BrandPrograms...)
+	if flags.GUI {
+		programs = append(programs, pack.BrandProgram{Name: "appkatalog-gui", Package: "./gui", Tags: "fat"})
+	}
+	if err := pack.BrandBuild(ctx, pack.BrandBuildOptions{Brand: flags.Dir, Source: flags.Source, Out: flags.Out, Programs: programs}); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "built the edition into %s\n", flags.Out)
+	return nil
 }

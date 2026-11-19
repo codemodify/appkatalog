@@ -145,6 +145,26 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   the CLI, the required app installed from the store system-wide and run,
   the inventory, a user's daemon managed, a new policy).
 
+- **2026-11-18: M5, brands** (the commit after 91400ed; spec 8.6):
+  internal/brand (the edition baked in), format.Brand and the signed
+  config, the daemon's brand (its registries locked, users' registries,
+  the policy as a floor, newer configs from config_url), the packager's
+  brand init, sign-config, build; the page and the TUI show the brand.
+  e2e TestBrand (in process, and the edition's daemon built with the
+  brand baked in). The rest of M5 (OS packages, Windows/macOS desktop
+  entries through goframework R304, self-update, icons) is not built.
+
+## M5 decisions where the spec was silent (for the owner to confirm)
+1. The brand's policy is a floor: SetSettings never makes a setting
+   looser than it; the brand's approval_keys must be whole keys
+   (<id>:ed25519:<key>); key IDs alone are ignored.
+2. A brand's config_url may be file:// (tests, a company share).
+3. brand build copies the source, bakes the brand and runs `go build`
+   for the daemon, CLI, shim, TUI, WUI (and the fat GUI with --gui);
+   the branded GUI's .ico/.icns are not made yet.
+4. The gate drives no branded build in the VM (the host's TestBrand
+   builds the daemon with the brand and checks it is baked in).
+
 ## M4 decisions where the spec was silent (for the owner to confirm)
 1. The fleet's policy gets `sources[]` (registries it adds with their
    root keys); the groups' `registries` (IDs) are kept but not enforced.
@@ -256,4 +276,5 @@ the daemon's own numeric parts today).
 1. The owner tries M1/M2 (CLI, TUI, WUI) and answers the decisions above.
 2. tools/footprint-apps.json: add appkatalog's four programs (the
    framework's tool; its baseline file had someone else's edits).
-3. M5 brands/other OSes/packages.
+3. M5's rest: OS packages, Windows/macOS desktop integration (R304),
+   self-update, code signing (open question 18).

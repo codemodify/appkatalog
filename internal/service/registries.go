@@ -163,6 +163,9 @@ func (thisRef *Service) AddRegistry(ctx context.Context, request akapi.AddRegist
 	if url != "" && !strings.HasSuffix(url, "/") {
 		url += "/"
 	}
+	if why := thisRef.brandAllowsAdding(url); why != "" {
+		return akapi.Registry{}, refused("%s", why)
+	}
 	state := registryState{URL: url, Enabled: true}
 	if request.Key != "" {
 		root, err := sign.ParseIDPublic(request.Key)
@@ -248,6 +251,9 @@ func (thisRef *Service) RemoveRegistry(_ context.Context, id string) ([]akapi.Re
 	if err != nil {
 		return nil, err
 	}
+	if why := thisRef.brandLocked(id); why != "" {
+		return nil, refused("%s", why)
+	}
 	thisRef.registries.Registries = slices.Delete(thisRef.registries.Registries, i, i+1)
 	delete(thisRef.loaded, id)
 	os.RemoveAll(thisRef.cacheDir(id))
@@ -261,6 +267,9 @@ func (thisRef *Service) EnableRegistry(_ context.Context, request akapi.EnableRe
 	i, err := thisRef.findRegistry(request.ID)
 	if err != nil {
 		return nil, err
+	}
+	if why := thisRef.brandLocked(request.ID); why != "" && !request.Enabled {
+		return nil, refused("%s", why)
 	}
 	thisRef.registries.Registries[i].Enabled = request.Enabled
 	return thisRef.registryRows(), thisRef.save("registries.json")

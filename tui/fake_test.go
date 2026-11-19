@@ -30,6 +30,7 @@ type fakeKatalog struct {
 	calls      []string
 	filters    []akapi.Filter
 	fleet      akapi.FleetStatus
+	brand      akapi.BrandInfo
 }
 
 func newFake() *fakeKatalog {
@@ -58,6 +59,7 @@ func newFake() *fakeKatalog {
 		},
 		registries: []akapi.Registry{{ID: "test.example", Name: "Test", URL: "file:///registry/", Enabled: true, Root: "abc123:ed25519:xyz", Apps: 4,
 			Refreshed: "2026-11-18T10:00:00Z", Expires: "2026-11-25T10:00:00Z"}},
+		brand:      akapi.BrandInfo{Name: "appkatalog", PoweredBy: true, UserRegistries: true},
 		settings:   akapi.Settings{Language: "en", CheckHours: 6, Policy: akapi.PolicyNotify, CacheMB: 2048},
 		publishers: []akapi.Publisher{{ID: "example.com", Keys: []akapi.Key{{ID: "k1"}}, Pinned: "2026-11-01T10:00:00Z", Vouched: "test.example"}},
 	}
@@ -258,4 +260,10 @@ func (thisRef *fakeKatalog) Fleet(context.Context) (akapi.FleetStatus, error) {
 	thisRef.lock.Lock()
 	defer thisRef.lock.Unlock()
 	return thisRef.fleet, nil
+}
+
+func (thisRef *fakeKatalog) Brand(context.Context) (akapi.BrandInfo, error) {
+	thisRef.lock.Lock()
+	defer thisRef.lock.Unlock()
+	return thisRef.brand, nil
 }

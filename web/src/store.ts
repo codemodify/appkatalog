@@ -2,7 +2,7 @@
 // of the page shares (the list, the details window, Settings).
 
 import { NotConnectedError } from "app-client-typescript";
-import type { Asks, CatalogueState, Job, Katalog, Registry, Row, Storage } from "./akapi.ts";
+import type { Asks, BrandInfo, CatalogueState, Job, Katalog, Registry, Row, Storage } from "./akapi.ts";
 import { over } from "./words.ts";
 
 export const state = {
@@ -13,6 +13,7 @@ export const state = {
 	rows: [] as Row[],
 	storage: { apps: 0, cache: 0, old: 0 } as Storage,
 	link: "connecting to appkatalogd…", // "" once connected
+	brand: undefined as BrandInfo | undefined,
 };
 
 type Listener = () => void;

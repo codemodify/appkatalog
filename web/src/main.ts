@@ -20,6 +20,7 @@ const installedOnly = $<HTMLInputElement>("installed-only");
 const registryFilter = $<HTMLSelectElement>("registry-filter");
 
 let selected = ""; // the selected row's app ID
+let baseTitle = "appkatalog"; // the brand's name in a branded edition
 const rowElements = new Map<string, HTMLElement>();
 let fetchedRevision = -1;
 let fetching = false;
@@ -419,7 +420,7 @@ function showCounts(): void {
 	const updateAllButton = $("update-all");
 	updateAllButton.hidden = count === 0;
 	updateAllButton.textContent = `Update all (${count})`;
-	document.title = count ? `appkatalog (${count})` : "appkatalog";
+	document.title = count ? `${baseTitle} (${count})` : baseTitle;
 }
 
 function showStrip(): void {
@@ -428,6 +429,22 @@ function showStrip(): void {
 	if (state.link) lines.push(h("div", { class: state.link.startsWith("connecting") ? "note" : "problem", role: "status" }, state.link));
 	for (const problem of state.catalogue.problems ?? []) lines.push(h("div", { class: "problem", role: "alert" }, problem.text));
 	strip.replaceChildren(...lines);
+}
+
+// --- the edition's brand (spec 8.5): its name, logo and colours ----------------
+
+async function showBrand(): Promise<void> {
+	const brand = await call((k) => k.Brand());
+	if (!brand) return;
+	state.brand = brand;
+	if (!brand.id) return;
+	$("brand-name").textContent = brand.name;
+	baseTitle = brand.name;
+	showCounts();
+	if (brand.logo) ($("titlebar").querySelector(".brand img") as HTMLImageElement).src = "/brand-logo.png";
+	const root = document.documentElement.style;
+	if (brand.accent) root.setProperty("--brand-accent", brand.accent);
+	if (brand.accent_dark) root.setProperty("--brand-accent-dark", brand.accent_dark);
 }
 
 // --- the connection ---------------------------------------------------------------------
@@ -484,6 +501,7 @@ connect({
 		state.link = "";
 		showStrip();
 		fetchRows();
+		showBrand();
 	})
 	.catch((error) => {
 		state.link = "appkatalogd cannot be reached: " + String(error?.message ?? error);

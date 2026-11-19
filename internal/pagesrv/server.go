@@ -32,6 +32,7 @@ import (
 	"time"
 
 	"github.com/codemodify/appkatalog/akapi"
+	"github.com/codemodify/appkatalog/internal/brand"
 	"goframework.io/graphics-fonts/webfonts"
 	httpserver "goframework.io/networking-http-server"
 )
@@ -122,6 +123,15 @@ func New(config Config) (server *Server, err error) {
 	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "image/svg+xml")
 		w.Write([]byte(Favicon))
+	})
+	mux.HandleFunc("GET /brand-logo.png", func(w http.ResponseWriter, r *http.Request) {
+		logo := brand.Logo()
+		if logo == nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Write(logo)
 	})
 	mux.Handle("GET /clients", origins(proxy(config.Socket, config.Log, config.Unreachable)))
 	mux.HandleFunc("GET /media/{name}", func(w http.ResponseWriter, r *http.Request) {

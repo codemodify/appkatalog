@@ -117,6 +117,25 @@ type Katalog interface {
 	RemoteToken(ctx context.Context, request RemoteTokenRequest) (RemoteToken, error)
 	// RemoteRevoke forgets a remote client's token.
 	RemoteRevoke(ctx context.Context, name string) (RemoteStatus, error)
+	// Brand is the edition's brand (spec 8.5): what the UIs show.
+	Brand(ctx context.Context) (BrandInfo, error)
+}
+
+// BrandInfo is the edition's brand: appkatalog's own when ID is "".
+type BrandInfo struct {
+	ID         string `json:"id,omitempty"`
+	Name       string `json:"name"`
+	About      string `json:"about,omitempty"`
+	PoweredBy  bool   `json:"powered_by"`
+	Accent     string `json:"accent,omitempty"`
+	AccentDark string `json:"accent_dark,omitempty"`
+	// Logo says the edition has a logo (the page's /brand-logo.png).
+	Logo bool `json:"logo,omitempty"`
+	// Serial is its config's; Locked its registries users keep;
+	// UserRegistries whether users may add others.
+	Serial         int64    `json:"serial,omitempty"`
+	Locked         []string `json:"locked,omitempty"`
+	UserRegistries bool     `json:"user_registries"`
 }
 
 // FleetStatus is the machine's fleet.

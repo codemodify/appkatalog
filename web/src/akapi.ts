@@ -24,6 +24,19 @@ export interface Asks {
 	autostart?: boolean;
 }
 
+export interface BrandInfo {
+	id?: string;
+	name: string;
+	about?: string;
+	powered_by: boolean;
+	accent?: string;
+	accent_dark?: string;
+	logo?: boolean;
+	serial?: number;
+	locked?: string[] | null;
+	user_registries: boolean;
+}
+
 export interface CatalogueState {
 	revision: number;
 	updates: number;
@@ -351,6 +364,7 @@ export interface Katalog {
 	AcceptKey(input: AcceptRequest, options?: CallOptions): Promise<Publisher>;
 	AddRegistry(input: AddRegistryRequest, options?: CallOptions): Promise<Registry>;
 	App(input: string, options?: CallOptions): Promise<Details>;
+	Brand(options?: CallOptions): Promise<BrandInfo>;
 	Cancel(input: string, options?: CallOptions): Promise<Job>;
 	Catalogue(input: Filter, options?: CallOptions): Promise<Row[] | null>;
 	ClearCache(options?: CallOptions): Promise<Storage>;
@@ -395,6 +409,7 @@ export function newKatalog(caller: Caller): Katalog {
 		AcceptKey: (input: AcceptRequest, options?: CallOptions) => caller.call(KatalogAPI + ".AcceptKey", { value: input }, "value", options) as Promise<Publisher>,
 		AddRegistry: (input: AddRegistryRequest, options?: CallOptions) => caller.call(KatalogAPI + ".AddRegistry", { value: input }, "value", options) as Promise<Registry>,
 		App: (input: string, options?: CallOptions) => caller.call(KatalogAPI + ".App", { value: input }, "value", options) as Promise<Details>,
+		Brand: (options?: CallOptions) => caller.call(KatalogAPI + ".Brand", {}, "value", options) as Promise<BrandInfo>,
 		Cancel: (input: string, options?: CallOptions) => caller.call(KatalogAPI + ".Cancel", { value: input }, "value", options) as Promise<Job>,
 		Catalogue: (input: Filter, options?: CallOptions) => caller.call(KatalogAPI + ".Catalogue", { value: input }, "value", options) as Promise<Row[] | null>,
 		ClearCache: (options?: CallOptions) => caller.call(KatalogAPI + ".ClearCache", {}, "value", options) as Promise<Storage>,
@@ -455,6 +470,7 @@ export interface KatalogImplementation {
 	AcceptKey(input: AcceptRequest, context: HandlerContext): Promise<Publisher> | Publisher;
 	AddRegistry(input: AddRegistryRequest, context: HandlerContext): Promise<Registry> | Registry;
 	App(input: string, context: HandlerContext): Promise<Details> | Details;
+	Brand(context: HandlerContext): Promise<BrandInfo> | BrandInfo;
 	Cancel(input: string, context: HandlerContext): Promise<Job> | Job;
 	Catalogue(input: Filter, context: HandlerContext): Promise<Row[] | null> | Row[] | null;
 	ClearCache(context: HandlerContext): Promise<Storage> | Storage;
@@ -501,6 +517,7 @@ export function implementKatalog(implementation: KatalogImplementation): Impleme
 			AcceptKey: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.AcceptKey(input as AcceptRequest, context) },
 			AddRegistry: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.AddRegistry(input as AddRegistryRequest, context) },
 			App: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.App(input as string, context) },
+			Brand: { input: false, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.Brand(context) },
 			Cancel: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.Cancel(input as string, context) },
 			Catalogue: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.Catalogue(input as Filter, context) },
 			ClearCache: { input: false, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.ClearCache(context) },

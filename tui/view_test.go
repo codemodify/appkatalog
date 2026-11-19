@@ -19,10 +19,15 @@ import (
 // shown.
 func start(t *testing.T, options ...uitest.Option) (*uitest.Driver, *view, *fakeKatalog) {
 	t.Helper()
+	return startWith(t, newFake(), options...)
+}
+
+// startWith is start against the fake daemon given.
+func startWith(t *testing.T, fake *fakeKatalog, options ...uitest.Option) (*uitest.Driver, *view, *fakeKatalog) {
+	t.Helper()
 	driver := uitest.NewDriver(t, append([]uitest.Option{uitest.Size(110, 34), uitest.WithOptions(ui.Options{Mouse: ui.MouseAll})}, options...)...)
 	thisRef := newView(driver.App, "")
 	owntheme.Apply(driver.App, "") // Light, as the program starts
-	fake := newFake()
 	thisRef.openCommand = func(command string) error {
 		fake.lock.Lock()
 		defer fake.lock.Unlock()
@@ -599,4 +604,48 @@ func TestOrganisation(t *testing.T) {
 	if thisRef.settings.orgHead.Hidden() {
 		t.Error("the Organisation heading is hidden")
 	}
+}
+
+// TestBrand: a brand's edition (spec 8.5): its name in the title bar in its
+// accent, its About in Settings and no credit where it removed it, Locked
+// in Remove's place for its own registry, no Add registry where users add
+// none; appkatalog's own edition as ever.
+func TestBrand(t *testing.T) {
+	driver, thisRef, _ := start(t)
+	if top := driver.Lines()[0]; !strings.HasPrefix(strings.TrimSpace(top), "appkatalog") {
+		t.Fatalf("appkatalog's edition's title bar: %q", top)
+	}
+	driver.Press("ctrl+,")
+	driver.Wait(func() bool { return thisRef.settings != nil && thisRef.settings.loaded })
+	settings := thisRef.settings
+	if settings.about.Text() != "appkatalog: apps from signed registries." || settings.credit.Hidden() || !settings.ownOnly.Hidden() ||
+		settings.regRows["test.example"].remove.Hidden() {
+		t.Fatalf("appkatalog's own edition's Settings: %q, credit hidden %v", settings.about.Text(), settings.credit.Hidden())
+	}
+	driver.Press("escape")
+
+	fake := newFake()
+	fake.brand = akapi.BrandInfo{ID: "acme", Name: "ACME Apps", About: "ACME's apps, checked by ACME IT.", PoweredBy: false,
+		Accent: "#c03030", AccentDark: "#ff8080", Locked: []string{"test.example"}, UserRegistries: false}
+	driver, thisRef, _ = startWith(t, fake)
+	driver.Wait(func() bool { return strings.Contains(driver.Lines()[0], "ACME Apps") })
+	x := strings.Index(driver.Lines()[0], "ACME")
+	if cell := driver.Cell(x, 0); cell.Style.Foreground != "#c03030" {
+		t.Errorf("the brand's name not in its accent: %+v", cell.Style)
+	}
+	driver.Press("ctrl+,")
+	driver.Wait(func() bool {
+		return thisRef.settings != nil && thisRef.settings.loaded && thisRef.settings.regRows["test.example"] != nil
+	})
+	settings = thisRef.settings
+	row := settings.regRows["test.example"]
+	if settings.about.Text() != "ACME's apps, checked by ACME IT." || !settings.credit.Hidden() || settings.ownOnly.Hidden() ||
+		!row.remove.Hidden() || row.locked.Hidden() || !ui.NodeOf(settings.addRows[0]).Hidden() {
+		t.Fatalf("the brand's Settings: about %q, credit hidden %v, own only hidden %v, Remove hidden %v, Locked hidden %v",
+			settings.about.Text(), settings.credit.Hidden(), settings.ownOnly.Hidden(), row.remove.Hidden(), row.locked.Hidden())
+	}
+	if screen := driver.Screen(); !strings.Contains(screen, "Locked") || !strings.Contains(screen, "This edition adds only its own registries.") || strings.Contains(screen, "Add registry") {
+		t.Fatalf("the brand's Settings:\n%s", screen)
+	}
+	screenshot(t, driver, "tui-brand-settings.txt")
 }

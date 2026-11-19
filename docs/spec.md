@@ -190,7 +190,7 @@ The example (registry-examples/index.json):
         "id": "codemodify.net/commander",
         "manifest": {
           "path": "apps/codemodify.net/commander.json",
-          "sha256": "c932fe7191cd24cfb398ca33b4ac62d90e35c0b696b6ce0e83d7ab6d1f74b196",
+          "sha256": "0655700082efd41313c05e5da996a6df92a77ea58bf8cd52cda76d25d615565d",
           "size": 16061
         },
         "latest": {
@@ -224,13 +224,13 @@ The example (registry-examples/index.json):
         "id": "codemodify.net",
         "keys": [
           {
-            "id": "56c91a6ffcbfad96",
-            "public": "ed25519:nDcIxdqkrApq-bLS6ei-xU0r5L1oJZQir2Sh6CLm04k",
+            "id": "f875f772645903f7",
+            "public": "ed25519:Lzg_yLrsAh3cX9XHnVP0YaSN6PMdhRAqgDUTw8xzfuU",
             "added": "2026-11-10T00:00:00Z"
           },
           {
-            "id": "e16abec05f75bd19",
-            "public": "ed25519:qMzci5dtgvtlPOK_zhUoCfQgcG-AP5T795pqGdelmoo",
+            "id": "1eadc5140447a19f",
+            "public": "ed25519:f2ccV_xf2wfM7xO6wEWF4XF2oPbU1h8kW3ayLZentj8",
             "added": "2026-10-01T00:00:00Z",
             "retired": "2026-11-10T00:00:00Z"
           }
@@ -240,14 +240,14 @@ The example (registry-examples/index.json):
             "signed": {
               "kind": "appkatalog/rotation",
               "publisher": "codemodify.net",
-              "from": "e16abec05f75bd19",
-              "to": "56c91a6ffcbfad96",
-              "to_public": "ed25519:nDcIxdqkrApq-bLS6ei-xU0r5L1oJZQir2Sh6CLm04k",
+              "from": "1eadc5140447a19f",
+              "to": "f875f772645903f7",
+              "to_public": "ed25519:Lzg_yLrsAh3cX9XHnVP0YaSN6PMdhRAqgDUTw8xzfuU",
               "at": "2026-11-10T00:00:00Z"
             },
             "signature": {
-              "key": "e16abec05f75bd19",
-              "sig": "HLRTynNQHxsZTHaXMSG3oRnzgTgZUokZc1XzYYmU/s+lKvYEKjGjwGkAXwRFWdaEiamPY4hDe3WYFiw1CaONCQ=="
+              "key": "1eadc5140447a19f",
+              "sig": "INPIiFrqHAqD9VPkkNAK73BiK2dCLsorQyw5rHfpT415Dah5vBoiI7NyIFBlkmiEh6aJ2OA7bvq8wsuHiXk1Bg=="
             }
           }
         ],
@@ -258,8 +258,8 @@ The example (registry-examples/index.json):
         "id": "github.com/acme",
         "keys": [
           {
-            "id": "277273909644de44",
-            "public": "ed25519:jgULaNfoVskTAdYkEvZNhn7ZPLYrYfOnzzNeNedaLYQ",
+            "id": "1c18a70586c907a8",
+            "public": "ed25519:Jwl14v_OfBV9014pK8kVSPcPl0HI2fp1V7lR4-jfydo",
             "added": "2026-10-30T00:00:00Z"
           }
         ],
@@ -306,19 +306,19 @@ The example (registry-examples/index.json):
       "kind": "appkatalog/registry-keys",
       "registry": "appkatalog.net",
       "root": {
-        "id": "a9e1d63f49f52ac1",
-        "public": "ed25519:iKCrZE8QVMtZJ6NtmuvqsoDdyRTJEJ7CBzMlTX0IyEA"
+        "id": "fcc7561dba53cb9e",
+        "public": "ed25519:X8ZXTyB43sjOuFvq146Hc7Os_-EgMTkxtmKkG9zBync"
       },
       "index": [
         {
-          "id": "997c157b20c58e3c",
-          "public": "ed25519:37JmAUVlsi5hk3la94L2F_Ox7SJbZTHZcJtIuRH0yjc"
+          "id": "a72c20d297acd430",
+          "public": "ed25519:KP7rhry3d_ohBKoDaPtE-IWC4RFWfoAqW0zAL5iYYtU"
         }
       ],
       "approval": [
         {
-          "id": "d0cb08c6b4b63597",
-          "public": "ed25519:XaX99EHVYYX15tvgLNQzYUiPfYOJ6PL_6EApwwkLMi0"
+          "id": "9d01798378d0f311",
+          "public": "ed25519:5uSARLwEsM1OfSJVA9JwtoW1wDcen02VypGftGfTyuo"
         }
       ],
       "issued": "2026-11-01T00:00:00Z",
@@ -326,15 +326,15 @@ The example (registry-examples/index.json):
     },
     "signatures": [
       {
-        "key": "a9e1d63f49f52ac1",
-        "sig": "qKJORt4fvqKEsAPw3IeeH+PgTFoTrOaaVBYt7OkQ6hNR/YuSkQlMKCqdpgy0lYh1znJVigtwZtHFsvQG4SckAg=="
+        "key": "fcc7561dba53cb9e",
+        "sig": "RPRWyTm8CzObr40/omf9hduLozAt/aLGk87JaCX5UJoSteARzpj5oKv2fD/GoFzwSdqcKHx7Q+zeYX4JsnoqAw=="
       }
     ]
   },
   "signatures": [
     {
-      "key": "997c157b20c58e3c",
-      "sig": "Do4E/2jG3BF+4wWDeT1vodqiT/BABukUfrY79VwXGgRXx73XpXlWCuf10dbAhAHY/WlF+A1xwp0Mk0Z9cJfTBA=="
+      "key": "a72c20d297acd430",
+      "sig": "03OAS5vEFZ18xY4q6cgvdZz4xCfluGOdXDE0wZtEO2hikV5pjsNe61eZUW3o1wwTyPlTyFSqG4TMi6yRpYHlDA=="
     }
   ]
 }
@@ -658,8 +658,8 @@ approved.
       ]
     },
     "signature": {
-      "key": "56c91a6ffcbfad96",
-      "sig": "afpaNoXCIjrnxuGHep+ef6BAPy4UHwYQHfXbeOs/+T8DbyRgI19qrW5nBLvvCHvxxgRXVnlMX2V5GvRrGxU4Cg=="
+      "key": "f875f772645903f7",
+      "sig": "wgmIHqTZa2vmllqVzyrh0UymqGRhqYBnlgNZdpYEoccgwH4axNUeMjei8Ullu+2qeLKmpatxUKpzmBpltvh7Cg=="
     }
   },
   "versions": [
@@ -845,8 +845,8 @@ approved.
         }
       },
       "signature": {
-        "key": "e16abec05f75bd19",
-        "sig": "AdQDror/+3liwaySUk46R/EY63oKJn54Ez6LJFbSa7kfVrV/smEmFNsglM8wQIrmbTxguBDuzAapu025jYtZDQ=="
+        "key": "1eadc5140447a19f",
+        "sig": "F1QofjDDP7wAOn0TyTCICCw35msmGCnn9u48zNuoQaeiPCM5qZQDJAeUzfYdiECxhHTpaOCzrXGdmCw6R4xdAg=="
       },
       "approvals": [
         {
@@ -859,8 +859,8 @@ approved.
             "at": "2026-11-02T08:00:00Z"
           },
           "signature": {
-            "key": "d0cb08c6b4b63597",
-            "sig": "gJxUy58wgse+xxogPIGXdcUL+Y0k6a479jmYUtrc3AJQ4ur3/j/plyREerhoTxb/QvwyRHc5VytrrC3l7ZcnCA=="
+            "key": "9d01798378d0f311",
+            "sig": "CIUpQw7ijWKkareJUCX35x3LbW4NnbQsYxoLkoZf8tZfYQLLlTrZRdOj72WqV2gAKvQExJj74aW1kDYGdUDpDA=="
           }
         }
       ],
@@ -1073,8 +1073,8 @@ approved.
         }
       },
       "signature": {
-        "key": "56c91a6ffcbfad96",
-        "sig": "nC40K4whYHJ5AgsZW+Tld4Ixb9F4Dm80XkdscUugsKle1owmeKbtQ/LdM+W7nsfYA7+RGg19ZXLmpP+27DX+BQ=="
+        "key": "f875f772645903f7",
+        "sig": "Ifv0u3pxR/7l48z50Db7kSc9L0NRBQNRXczZfKRDPIxETnnzrWFQCUnH2QcJatFWXf7SVGSSHaemVen1t+xVCg=="
       },
       "approvals": [],
       "urls": {
@@ -1162,13 +1162,13 @@ The same format at every proof location
   "url": "https://codemodify.net",
   "keys": [
     {
-      "id": "56c91a6ffcbfad96",
-      "public": "ed25519:nDcIxdqkrApq-bLS6ei-xU0r5L1oJZQir2Sh6CLm04k",
+      "id": "f875f772645903f7",
+      "public": "ed25519:Lzg_yLrsAh3cX9XHnVP0YaSN6PMdhRAqgDUTw8xzfuU",
       "added": "2026-11-10T00:00:00Z"
     },
     {
-      "id": "e16abec05f75bd19",
-      "public": "ed25519:qMzci5dtgvtlPOK_zhUoCfQgcG-AP5T795pqGdelmoo",
+      "id": "1eadc5140447a19f",
+      "public": "ed25519:f2ccV_xf2wfM7xO6wEWF4XF2oPbU1h8kW3ayLZentj8",
       "added": "2026-10-01T00:00:00Z",
       "retired": "2026-11-10T00:00:00Z"
     }
@@ -1178,14 +1178,14 @@ The same format at every proof location
       "signed": {
         "kind": "appkatalog/rotation",
         "publisher": "codemodify.net",
-        "from": "e16abec05f75bd19",
-        "to": "56c91a6ffcbfad96",
-        "to_public": "ed25519:nDcIxdqkrApq-bLS6ei-xU0r5L1oJZQir2Sh6CLm04k",
+        "from": "1eadc5140447a19f",
+        "to": "f875f772645903f7",
+        "to_public": "ed25519:Lzg_yLrsAh3cX9XHnVP0YaSN6PMdhRAqgDUTw8xzfuU",
         "at": "2026-11-10T00:00:00Z"
       },
       "signature": {
-        "key": "e16abec05f75bd19",
-        "sig": "HLRTynNQHxsZTHaXMSG3oRnzgTgZUokZc1XzYYmU/s+lKvYEKjGjwGkAXwRFWdaEiamPY4hDe3WYFiw1CaONCQ=="
+        "key": "1eadc5140447a19f",
+        "sig": "INPIiFrqHAqD9VPkkNAK73BiK2dCLsorQyw5rHfpT415Dah5vBoiI7NyIFBlkmiEh6aJ2OA7bvq8wsuHiXk1Bg=="
       }
     }
   ],
@@ -2509,8 +2509,8 @@ Two parts (filled in):
   },
   "powered_by": false,
   "brand_key": {
-    "id": "5f20929b9c0fa417",
-    "public": "ed25519:Oh5VvjmRMptLHeNp97Nk7nrk1DX39JZ2whShvHYxLBk"
+    "id": "6f3e7bb5dbd1cb9c",
+    "public": "ed25519:uXAqKiTwBktJMb0jw__1mYhRIDQcOPdBsuyG45w_bFA"
   },
   "config_url": "https://apps.acme.example/brand-config.json",
   "config": {
@@ -2524,8 +2524,8 @@ Two parts (filled in):
           "id": "apps.acme.example",
           "url": "https://apps.acme.example/registry/",
           "root": {
-            "id": "a9c3e7f01b22d846",
-            "public": "ed25519:qLFAUHlzeudQvLZTwrOgSqJ5bei1yluU_-XAW4vvIQQ"
+            "id": "c6078f6cd4e07f9c",
+            "public": "ed25519:AiFm3PNbK3gD-1GoOMKLPgHbxRu_tKUH-w4i7r-tYJg"
           },
           "locked": true
         },
@@ -2533,8 +2533,8 @@ Two parts (filled in):
           "id": "appkatalog.net",
           "url": "https://appkatalog.net/registry/",
           "root": {
-            "id": "a9e1d63f49f52ac1",
-            "public": "ed25519:iKCrZE8QVMtZJ6NtmuvqsoDdyRTJEJ7CBzMlTX0IyEA"
+            "id": "fcc7561dba53cb9e",
+            "public": "ed25519:X8ZXTyB43sjOuFvq146Hc7Os_-EgMTkxtmKkG9zBync"
           },
           "locked": false,
           "enabled": false
@@ -2554,8 +2554,8 @@ Two parts (filled in):
       }
     },
     "signature": {
-      "key": "5f20929b9c0fa417",
-      "sig": "d5vnNKFiceZ+pkhwc/548RwdrlfWUimzJvce/RoaxkvWWJS9GA0uKJ8Bnnt5pX1jPbaBWSMBw8wxU62lR369Dw=="
+      "key": "6f3e7bb5dbd1cb9c",
+      "sig": "THUWaiwa80+yQM/dliwtZPMppie/B8xSC3Lt4EfedowI6xy+cQtRYOEe7yU4UerohpMNmVxrFNybOPrEG5V4Bg=="
     }
   }
 }
@@ -2567,6 +2567,31 @@ brand can only add keys and make policy stricter than "any signed"); the
 folder `~/.appkatalog` (decision, the owner's answers 8 and 10: scripts
 and docs keep working, one machine has one set of apps). A brand changes
 only what people see: its name, logo, colours and About text in the UI.
+
+### 8.6 Brands as built (M5, 2026-11-19)
+- `internal/brand` bakes `edition/brand.json` (and `logo.png`) into every
+  program; appkatalog's own edition bakes `{}`. `appkatalog-packager brand
+  init DIR --id --name --key` (brand.json, config.json), `brand
+  sign-config DIR --key` (config.signed.json, purpose brand-config),
+  `brand build DIR --source SRC --out OUT [--gui]` (the source copied,
+  the brand baked in, the logo rasterised from SVG or taken as PNG, every
+  program built with the Go toolchain).
+- The daemon: the baked config, or a newer one (higher serial, the brand
+  key's signature) fetched from `config_url` at each refresh and kept;
+  its registries added (locked ones never removed or turned off; one may
+  start off), users adding none unless `user_registries`; its policy a
+  floor under the user's settings (install approved, key_change refuse,
+  vouched off, yanked refuse, no http mirrors, max_unpacked, approval
+  keys given whole as <id>:ed25519:<key>; IDs alone are ignored).
+- The UIs (`Katalog.Brand`): the brand's name in the title bar and the
+  window's title, its logo (`/brand-logo.png`), its accent colours, its
+  About and the credit unless `powered_by: false`, Locked registries, no
+  Add registry when users may add none.
+- Not built yet (M5's rest): OS packages (deb, rpm, pkg, MSI, macOS .pkg),
+  Windows and macOS desktop integration (goframework R304), self-update
+  through appkatalog.net/appkatalog, the branded GUI's icons (.ico,
+  .icns); the code signing of appkatalog's own downloads waits on the
+  owner's open question 18.
 
 ---
 
@@ -2773,8 +2798,8 @@ take its policy and report back.
   },
   "signatures": [
     {
-      "key": "dfe176cbb8a23ff7",
-      "sig": "gOVDhZhGn+/SwEl2SoSIhNXumlXFsolFMNatV/AT2AiPE0rqAdUVavrroAPHnEiZR1yMCOgFjsMDaAN/3Z7VBQ=="
+      "key": "89853434b4f39a05",
+      "sig": "cj/8UYPHL2WSzAo4TL2EML3tTABGbhvbamNZSfiKDIvoL/F18otRE/OSR/HZABrGI+5GST0objv4XkV1UE6LCA=="
     }
   ]
 }
@@ -2932,7 +2957,7 @@ a named smoke step.
 | **M2: the UIs** | the page (list, details, settings), appkatalog-wui, appkatalog-gui (desktop-web, tray, notifications), appkatalog-tui | the page's own tests (node), terminal-ui tests headless, e2e | VM: GUI at its first size within 1366x768, a row's Install shows live progress and becomes the version pair without a reload, the Update button and Update all, details tabs, screenshot strip, Settings registries; TUI in a real terminal the same tasks; WUI in Chromium by its launch link. The GUI's controls get accessible names (the gate drives by them) |
 | **M3: the store service** (built 2026-11-19, 9.5a) | appkatalog-registry: signed uploads, checks, queue, review page, takedowns, static output, ACME | e2e: packager `publish` to a local registry service, a first publisher waiting, a curator approving in the page, yank/revoke reaching a daemon | VM: the service with a test CA, publish, approve in Chromium, the daemon sees the badge, then a yank |
 | **M4: fleet** (built 2026-11-19, 10.4) | appkatalog-fleet, the daemon's client mode, system-wide installs | e2e: enrol (the system daemon; a user's daemon refuses `fleet join`), required install, pinned version, deny, `user_installs` applied to a user's daemon, reports, failures reported | VM: the system daemon enrolled; a required system-wide install (as root in the VM) seen by a user |
-| **M5: brands, other OSes, packages** | packager `brand`; Windows and macOS desktop integration; OS packages; self-update | e2e: a branded build with a locked registry refusing a swapped config; self-update from a local registry | VM: the branded GUI shows the brand's name and colours; w11 VM: Start menu entry and file type (vm-tests.py) |
+| **M5: brands, other OSes, packages** (brands built 2026-11-19, 8.6; the rest not yet) | packager `brand`; Windows and macOS desktop integration; OS packages; self-update | e2e: a branded build with a locked registry refusing a swapped config; self-update from a local registry | VM: the branded GUI shows the brand's name and colours; w11 VM: Start menu entry and file type (vm-tests.py) |
 
 Before M1 starts: the owner's approval of this spec (section 13's
 answers are folded in), and the ledger rows R304 to R310 dispatched (M1

@@ -69,6 +69,10 @@ type Options struct {
 	// RemoteChanged is told when remote access's state changed (the
 	// daemon restarts its listener).
 	RemoteChanged func()
+	// Brand is the edition's brand (internal/brand.Baked), nil for
+	// appkatalog's own; BrandLogo says it has a logo.
+	Brand     *format.Brand
+	BrandLogo bool
 }
 
 // Service is appkatalogd's state and its work.
@@ -100,6 +104,8 @@ type Service struct {
 	fleetConn   *fleetLink
 	reconciling sync.Mutex
 	remoteLock  sync.Mutex
+	// brandConfig is the brand's config in force.
+	brandConfig *format.BrandConfigBody
 }
 
 // New loads the state (moving aside a state file that does not read) and
@@ -206,6 +212,7 @@ func New(options Options) (*Service, error) {
 	if options.System {
 		service.loadFleet()
 	}
+	service.loadBrand()
 	go service.publishCatalogue(service.closed)
 	return service, nil
 }
@@ -226,7 +233,9 @@ func (thisRef *Service) Close() {
 // RefreshLoop refreshes every enabled registry now and then every
 // CheckHours, and applies the auto-update policy, until ctx ends.
 func (thisRef *Service) RefreshLoop(ctx context.Context) {
+	thisRef.applyBrand(ctx)
 	for {
+		thisRef.fetchBrandConfig(ctx)
 		thisRef.refreshAll(ctx)
 		thisRef.autoUpdate(ctx)
 		thisRef.lock.Lock()

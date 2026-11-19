@@ -107,13 +107,14 @@ function draw(): void {
 		h("div", { class: "dialog-head" }, h("h2", { id: "settings-title" }, "Settings"), button("Close", () => dialog.close(), { title: "Close (Escape)" })),
 		h("div", { class: "dialog-body" },
 			part("Appearance", themes, h("p", {}, h("label", {}, "Language ", language))),
-			part("Registries", ...state.registries.map(registryPart), addRegistry()),
+			part("Registries", ...state.registries.map(registryPart), state.brand?.user_registries === false ? h("p", { class: "muted" }, "This edition adds only its own registries.") : addRegistry()),
 			part("Updates", h("p", {}, h("label", {}, "Check every ", hours, " hours")), h("p", {}, h("label", {}, "Default for new installs ", policy))),
 			startupPart,
 			part("Storage", h("p", {}, h("label", {}, "Cache cap ", cache, " MB")), h("p", { class: "muted" }, "The totals and Clear cache are in the footer; each app's sizes in its details.")),
 			part("Trust", ...trustPart()),
 			fleet?.managed ? part("Organisation", ...organisationPart(fleet)) : null,
-			part("About", h("p", {}, "appkatalog: apps from signed registries."), h("p", { class: "muted" }, "Powered by appkatalog")),
+			part("About", h("p", { id: "about" }, state.brand?.id ? (state.brand.about || state.brand.name) : "appkatalog: apps from signed registries."),
+				state.brand?.powered_by === false ? null : h("p", { class: "muted" }, "Powered by appkatalog")),
 		));
 	if (focused) document.getElementById(focused)?.focus();
 }
@@ -137,7 +138,7 @@ function registryPart(registry: Registry, index: number): HTMLElement {
 			}, { id: "registry-refresh-" + index }),
 			button("Move up", () => moveRegistry(registry, index - 1), { disabled: index === 0, id: "registry-up-" + index }),
 			button("Move down", () => moveRegistry(registry, index + 1), { disabled: index === state.registries.length - 1, id: "registry-down-" + index }),
-			button("Remove", async () => {
+			(state.brand?.locked ?? []).includes(registry.id) ? h("span", { class: "muted", title: "This edition's own registry: it stays" }, "Locked") : button("Remove", async () => {
 				const registries = await call((k) => k.RemoveRegistry(registry.id));
 				if (registries) state.registries = registries;
 				draw();

@@ -34,6 +34,7 @@ import (
 	"time"
 
 	"github.com/codemodify/appkatalog/akapi"
+	"github.com/codemodify/appkatalog/internal/brand"
 	"github.com/codemodify/appkatalog/internal/launch"
 	"github.com/codemodify/appkatalog/internal/link"
 	"github.com/codemodify/appkatalog/internal/service"
@@ -97,7 +98,7 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
-	options := service.Options{Version: Version}
+	options := service.Options{Version: Version, Brand: brand.Baked(), BrandLogo: brand.Logo() != nil}
 	listen := SocketAddress(places.Runtime)
 	if system {
 		if root == "" {

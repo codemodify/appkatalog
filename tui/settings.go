@@ -52,6 +52,10 @@ type settingsView struct {
 	cache     *widgets.Input
 	trust     *ui.Flex
 	orgHead   *widgets.Label
+	about     *widgets.Label
+	credit    *widgets.Label
+	ownOnly   *widgets.Label
+	addRows   []ui.Widget
 	org       *ui.Flex
 	setting   bool
 }
@@ -164,19 +168,25 @@ func (thisRef *settingsView) show() {
 	thisRef.orgHead.SetHidden(true)
 	thisRef.org.SetHidden(true)
 
-	about := widgets.NewLabel("appkatalog-tui " + Version + ", the terminal UI of appkatalog: apps from signed registries, " +
-		"versions side by side. Powered by appkatalog.")
-	about.SetWrap(true)
+	thisRef.about = widgets.NewLabel("")
+	thisRef.about.SetWrap(true)
+	thisRef.credit = widgets.NewLabel("Powered by appkatalog")
+	thisRef.credit.SetTone(widgets.ToneMuted)
+	thisRef.ownOnly = widgets.NewLabel("This edition adds only its own registries.")
+	thisRef.ownOnly.SetTone(widgets.ToneMuted)
+	thisRef.addRows = []ui.Widget{addRow, keyRow}
+	thisRef.themes.OnChange(func(string) { view.brandAccent() })
 
 	page := ui.Column(
 		heading("Appearance"), thisRef.themes, language,
-		heading("Registries"), thisRef.registers, addRow, keyRow,
+		heading("Registries"), thisRef.registers, thisRef.ownOnly, addRow, keyRow,
 		heading("Updates"), checkRow, policyRow,
 		heading("Storage"), cacheRow,
 		heading("Trust"), thisRef.trust,
 		thisRef.orgHead, thisRef.org,
-		heading("About"), about,
+		heading("About"), thisRef.about, thisRef.credit,
 	)
+	thisRef.showBrand()
 	page.SetGap(1)
 	page.SetPadding(ui.Symmetric(0, 1))
 	scroll := widgets.NewScrollView(page)
@@ -192,6 +202,29 @@ func (thisRef *settingsView) show() {
 			view.settings = nil
 		}
 	})
+}
+
+// showBrand shows the edition's parts of Settings (spec 8.5): its About
+// and the credit, unless it removed it; Add registry only where users may
+// add registries; its locked registries without Remove.
+func (thisRef *settingsView) showBrand() {
+	brand := thisRef.view.brand
+	about := "appkatalog: apps from signed registries."
+	if brand.ID != "" {
+		about = brand.About
+		if about == "" {
+			about = brand.Name
+		}
+	}
+	thisRef.about.SetText(about)
+	thisRef.credit.SetHidden(!brand.PoweredBy)
+	thisRef.ownOnly.SetHidden(brand.UserRegistries)
+	for _, row := range thisRef.addRows {
+		ui.NodeOf(row).SetHidden(!brand.UserRegistries)
+	}
+	for _, row := range thisRef.regRows {
+		row.showLocked()
+	}
 }
 
 // reload asks the daemon for the settings, the registries and the trust.
@@ -364,6 +397,8 @@ type registryRow struct {
 	status   *widgets.Label
 	enabled  *widgets.Checkbox
 	up, down *widgets.Button
+	remove   *widgets.Button
+	locked   *widgets.Label // in Remove's place for the edition's own registries
 	position int
 }
 
@@ -383,7 +418,7 @@ func newRegistryRow(settings *settingsView, id string) *registryRow {
 			return katalog.Refresh(ctx, id)
 		})
 	})
-	remove := widgets.NewButton("Remove", func() {
+	made.remove = widgets.NewButton("Remove", func() {
 		widgets.Confirm(settings.view.app, "Remove registry", "Remove "+made.line.Text()+"? The apps installed from it stay.",
 			[]string{"Remove", "Cancel"}, func(index int) {
 				if index == 0 {
@@ -403,7 +438,10 @@ func newRegistryRow(settings *settingsView, id string) *registryRow {
 	}
 	made.up = widgets.NewButton("Move up", move(-1))
 	made.down = widgets.NewButton("Move down", move(+1))
-	buttons := ui.Row(made.enabled, refresh, remove, made.up, made.down)
+	made.locked = widgets.NewLabel("Locked")
+	made.locked.SetTone(widgets.ToneMuted)
+	settings.view.tips.Set(made.locked, "This edition's own registry: it stays")
+	buttons := ui.Row(made.enabled, refresh, made.remove, made.locked, made.up, made.down)
 	buttons.SetGap(2)
 	made.Flex = ui.Column(made.line, made.status, buttons)
 	made.SetBorder(true, "")
@@ -411,9 +449,18 @@ func newRegistryRow(settings *settingsView, id string) *registryRow {
 	return made
 }
 
+// showLocked shows Locked in Remove's place for a registry the edition
+// keeps.
+func (thisRef *registryRow) showLocked() {
+	locked := slices.Contains(thisRef.settings.view.brand.Locked, thisRef.id)
+	thisRef.remove.SetHidden(locked)
+	thisRef.locked.SetHidden(!locked)
+}
+
 // set shows a registry as the daemon describes it, at position of count.
 func (thisRef *registryRow) set(registry akapi.Registry, position, count int) {
 	thisRef.position = position
+	thisRef.showLocked()
 	root := registry.Root
 	if id, _, ok := strings.Cut(root, ":"); ok {
 		root = id

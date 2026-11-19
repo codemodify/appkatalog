@@ -26,6 +26,7 @@ func init() {
 		protocol.Method{Name: "AcceptKey", Func: Katalog.AcceptKey},
 		protocol.Method{Name: "AddRegistry", Func: Katalog.AddRegistry},
 		protocol.Method{Name: "App", Func: Katalog.App},
+		protocol.Method{Name: "Brand", Func: Katalog.Brand},
 		protocol.Method{Name: "Cancel", Func: Katalog.Cancel},
 		protocol.Method{Name: "Catalogue", Func: Katalog.Catalogue},
 		protocol.Method{Name: "ClearCache", Func: Katalog.ClearCache},
@@ -289,5 +290,11 @@ func (thisRef katalogStub) RemoteToken(ctx context.Context, in RemoteTokenReques
 func (thisRef katalogStub) RemoteRevoke(ctx context.Context, in string) (RemoteStatus, error) {
 	var out RemoteStatus
 	err := thisRef.caller.Invoke(ctx, katalogAPI+".RemoteRevoke", in, &out)
+	return out, err
+}
+
+func (thisRef katalogStub) Brand(ctx context.Context) (BrandInfo, error) {
+	var out BrandInfo
+	err := thisRef.caller.Invoke(ctx, katalogAPI+".Brand", nil, &out)
 	return out, err
 }
