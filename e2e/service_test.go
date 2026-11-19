@@ -694,6 +694,29 @@ func TestPublisherKeys(t *testing.T) {
 		refusedWith(t, d.wait(jobs[0], nil), "changed without a signed rotation")
 	})
 
+	t.Run("vouching switched off by policy: refused offline, trust accept pins by hand", func(t *testing.T) {
+		w := newWorld(t)
+		w.publish(w.release(app{name: "hello", version: "1.0", seq: 1}))
+		d := newDaemon(t, nil)
+		d.join(w, false)
+		settings, err := d.s.Settings(background)
+		must(t, err)
+		if settings.Vouched != "fallback" {
+			t.Fatalf("the default: %q", settings.Vouched)
+		}
+		settings.Vouched = "off"
+		_, err = d.s.SetSettings(background, settings)
+		must(t, err)
+		settings.Vouched = "sometimes"
+		if _, err := d.s.SetSettings(background, settings); err == nil {
+			t.Fatal("a vouched setting neither fallback nor off")
+		}
+		refusedWith(t, d.install(akapi.InstallRequest{ID: id}), "vouched: off")
+		_, err = d.s.AcceptKey(background, akapi.AcceptRequest{Publisher: w.publisherID, Key: w.publisherKey()})
+		must(t, err)
+		done(t, d.install(akapi.InstallRequest{ID: id}))
+	})
+
 	t.Run("no proof location and no vouch: refused, trust accept pins by hand", func(t *testing.T) {
 		w := newWorld(t)
 		w.publish(w.release(app{name: "hello", version: "1.0", seq: 1}))

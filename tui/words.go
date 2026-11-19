@@ -1,57 +1,22 @@
 package main
 
 import (
-	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/codemodify/appkatalog/akapi"
+	sizes "github.com/codemodify/appkatalog/internal/size"
 )
 
 // The words the list and the details window show, the same as the page's
 // (spec 6.2, 6.4): sizes, the phases of a job, the badges, the order.
 
-// sizeText is a size as the page writes it: "3 MB", "8.1 MB", "1.4 GB",
-// "310 MB" (powers of 1000, one decimal under 10).
-func sizeText(bytes int64) string {
-	value, unit := unitOf(bytes)
-	if unit == "bytes" {
-		return strconv.FormatInt(bytes, 10) + " bytes"
-	}
-	return number(float64(bytes)/value) + " " + unit
-}
-
-// unitOf is the unit a size is written in, and its size.
-func unitOf(bytes int64) (float64, string) {
-	switch {
-	case bytes >= 1e9:
-		return 1e9, "GB"
-	case bytes >= 1e6:
-		return 1e6, "MB"
-	case bytes >= 1e3:
-		return 1e3, "KB"
-	}
-	return 1, "bytes"
-}
-
-// number is a value with one decimal under 10 ("8.1", "3"), none from 10.
-func number(value float64) string {
-	if value >= 10 {
-		return strconv.FormatFloat(value, 'f', 0, 64)
-	}
-	text := strconv.FormatFloat(value, 'f', 1, 64)
-	return strings.TrimSuffix(text, ".0")
-}
+// sizeText is a size as every UI writes it: "3 MB", "8.1 MB", "1.4 GB"
+// (powers of 1000, internal/size).
+func sizeText(bytes int64) string { return sizes.Text(bytes) }
 
 // ofText is "8.1 of 24 MB": done in the total's unit.
-func ofText(done, total int64) string {
-	value, unit := unitOf(total)
-	if unit == "bytes" {
-		return fmt.Sprintf("%d of %d bytes", done, total)
-	}
-	return number(float64(done)/value) + " of " + number(float64(total)/value) + " " + unit
-}
+func ofText(done, total int64) string { return sizes.Of(done, total) }
 
 // phaseText is a running job's phase in words (spec 6.2): "Resolving",
 // "Downloading 8.1 of 24 MB", "Checking", "Unpacking", "Linking".

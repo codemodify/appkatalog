@@ -218,6 +218,9 @@ func withDefaults(settings akapi.Settings) akapi.Settings {
 	if settings.KeyChange == "" {
 		settings.KeyChange = "ask"
 	}
+	if settings.Vouched == "" {
+		settings.Vouched = "fallback"
+	}
 	if settings.Downloads <= 0 {
 		settings.Downloads = 3
 	}

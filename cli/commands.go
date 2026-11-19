@@ -10,6 +10,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/codemodify/appkatalog/akapi"
+	sizes "github.com/codemodify/appkatalog/internal/size"
 	"goframework.io/cliflags"
 )
 
@@ -772,14 +773,5 @@ func showStorage(storage akapi.Storage) error {
 	})
 }
 
-func size(bytes int64) string {
-	switch {
-	case bytes >= 1<<30:
-		return fmt.Sprintf("%.1f GiB", float64(bytes)/(1<<30))
-	case bytes >= 1<<20:
-		return fmt.Sprintf("%.1f MiB", float64(bytes)/(1<<20))
-	case bytes >= 1<<10:
-		return fmt.Sprintf("%.1f KiB", float64(bytes)/(1<<10))
-	}
-	return fmt.Sprintf("%d bytes", bytes)
-}
+// size is a size in powers of 1000, as every UI writes it (the owner, M2).
+func size(bytes int64) string { return sizes.Text(bytes) }

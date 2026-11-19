@@ -31,6 +31,7 @@
         ],
         "pinned": [],
         "user_installs": "allowed-only",
+        "vouched": "off",
         "updates": {
           "mode": "auto",
           "window": "02:00-05:00",
@@ -58,8 +59,8 @@
   },
   "signatures": [
     {
-      "key": "70650de68298b6b7",
-      "sig": "iOXlCMu0h3P0PjjQE/CsfEuyYy9qlzMsEvn1a5U9I/olROYzxeGHZzSdOfHPRkMNMAlozQDtVFcGBzORz193Cw=="
+      "key": "dfe176cbb8a23ff7",
+      "sig": "gOVDhZhGn+/SwEl2SoSIhNXumlXFsolFMNatV/AT2AiPE0rqAdUVavrroAPHnEiZR1yMCOgFjsMDaAN/3Z7VBQ=="
     }
   ]
 }

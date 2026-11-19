@@ -374,7 +374,11 @@ type Settings struct {
 	// Yanked is "allow-explicit" or "refuse".
 	Yanked string `json:"yanked,omitempty"`
 	// KeyChange is "ask" or "refuse".
-	KeyChange   string `json:"key_change,omitempty"`
+	KeyChange string `json:"key_change,omitempty"`
+	// Vouched is "fallback" (the keys a registry vouches for are used when
+	// a publisher's proof location cannot be read) or "off" (never: a
+	// brand's or a fleet's policy may say so; the owner, M2).
+	Vouched     string `json:"vouched,omitempty"`
 	HTTPMirrors bool   `json:"http_mirrors,omitempty"`
 	Downloads   int    `json:"downloads,omitempty"`
 	// CacheMiB is the cache's cap.

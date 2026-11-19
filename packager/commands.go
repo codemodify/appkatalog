@@ -185,7 +185,7 @@ func newCLI(out io.Writer) (*cliflags.Command, error) {
 			name+" registry init site/ --id apps.example.com --url https://apps.example.com/"),
 		command("keyring", "Write keyring.json: the index and approval keys, signed by the root key (DIR --root FILE --index KEY)",
 			registryKeyringFlags{}, func(flags any) error { return registryKeyring(out, flags.(registryKeyringFlags)) },
-			name+" registry keyring site/ --root root.key --index 4e4d255cc20ef2ef:ed25519:... --approval f5c848df547bdfc4:ed25519:..."),
+			name+" registry keyring site/ --root root.key --index 997c157b20c58e3c:ed25519:... --approval d0cb08c6b4b63597:ed25519:..."),
 		command("add", "Add a signed build to the registry (DIR OUT/VERSION)",
 			registryAddFlags{}, func(flags any) error { return registryAdd(out, flags.(registryAddFlags)) },
 			name+" registry add site/ out/1.2.0 --proof appkatalog.json --host"),
@@ -206,7 +206,7 @@ func newCLI(out io.Writer) (*cliflags.Command, error) {
 			name+" registry build site/ --index-key-env AK_INDEX_KEY"),
 		command("check", "Check a registry as a client would (DIR_OR_URL --root KEY)",
 			registryCheckFlags{}, func(flags any) error { return registryCheck(out, flags.(registryCheckFlags)) },
-			name+" registry check https://apps.example.com/ --root df012e8167856f1d:ed25519:... --files"),
+			name+" registry check https://apps.example.com/ --root a9e1d63f49f52ac1:ed25519:... --files"),
 	); err != nil {
 		return nil, err
 	}

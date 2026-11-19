@@ -45,7 +45,8 @@ func (thisRef *Service) fetchProof(ctx context.Context, publisher string) (forma
 // silently, and a key no rotation reaches stops the publisher's updates
 // until the user accepts it. When the proof location cannot be read (an
 // air-gapped registry), the keys and rotations the registry's index
-// vouches for take its place (owner, after M1). A key revoked (by the
+// vouches for take its place (owner, after M1), unless the policy
+// switched vouching off (Settings.Vouched "off": a brand's or a fleet's). A key revoked (by the
 // publisher, or in the registry's index) is refused for releases seen at
 // or after the time it was compromised; a retired key for releases seen
 // after it retired.
@@ -63,7 +64,10 @@ func (thisRef *Service) trustedKey(ctx context.Context, publisher, keyID string,
 	if pin == nil || !known {
 		proof, err := thisRef.fetchProof(ctx, publisher)
 		vouchedBy := ""
-		if err != nil {
+		thisRef.lock.Lock()
+		vouching := thisRef.settings.Vouched != "off"
+		thisRef.lock.Unlock()
+		if err != nil && vouching {
 			if entry, listed := vouched(body, publisher); listed {
 				notes = append(notes, fmt.Sprintf("%v; the keys the registry %s vouches for (checked %s) are used", err, body.Registry.ID, entry.Checked))
 				proof = format.Proof{Kind: format.KindProof, Schema: format.Schema, Publisher: publisher, Keys: entry.Keys, Rotations: entry.Rotations}
@@ -73,6 +77,9 @@ func (thisRef *Service) trustedKey(ctx context.Context, publisher, keyID string,
 		thisRef.lock.Lock()
 		pin = thisRef.trust.Publishers[publisher]
 		switch {
+		case err != nil && pin == nil && !vouching:
+			thisRef.lock.Unlock()
+			return sign.Public{}, nil, refused("%s: the publisher's keys are not pinned, %v, and the policy takes no registry's word for a publisher's keys (vouched: off); pin its key: appkatalog trust accept %s <id>:ed25519:<key>", publisher, err, publisher)
 		case err != nil && pin == nil:
 			thisRef.lock.Unlock()
 			return sign.Public{}, nil, refused("%s: the publisher's keys are not pinned, the registry vouches for none, and %v; to trust it without its proof location, pin its key: appkatalog trust accept %s <id>:ed25519:<key>", publisher, err, publisher)

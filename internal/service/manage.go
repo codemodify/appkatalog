@@ -344,6 +344,8 @@ func (thisRef *Service) SetSettings(_ context.Context, settings akapi.Settings) 
 		return akapi.Settings{}, fmt.Errorf("yanked %q: allow-explicit or refuse", settings.Yanked)
 	case settings.KeyChange != "ask" && settings.KeyChange != "refuse":
 		return akapi.Settings{}, fmt.Errorf("key_change %q: ask or refuse", settings.KeyChange)
+	case settings.Vouched != "fallback" && settings.Vouched != "off":
+		return akapi.Settings{}, fmt.Errorf("vouched %q: fallback or off", settings.Vouched)
 	case settings.Policy != akapi.PolicyNotify && settings.Policy != akapi.PolicyAuto:
 		return akapi.Settings{}, fmt.Errorf("policy %q: notify or auto", settings.Policy)
 	}
