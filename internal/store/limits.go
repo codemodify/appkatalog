@@ -13,7 +13,7 @@ import (
 // Rate limits (the owner, 2026-11-19): per address on the whole API, per
 // publisher on what a publisher signs. resilience's Limiter is one bucket;
 // keyedLimiter keeps one per key, dropping the ones idle for ten minutes
-// (goframework R334 asks for this shape in the framework).
+// (goframework R337 asks for this shape in the framework).
 type keyedLimiter struct {
 	rate  float64
 	burst int

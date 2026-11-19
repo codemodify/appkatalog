@@ -51,6 +51,30 @@
       "name": "appkatalog-fleet",
       "dir": ".",
       "package": "./fleet"
+    },
+    {
+      "name": "acme-appkatalogd",
+      "dir": ".",
+      "package": "./daemon",
+      "tags": "brandtest"
+    },
+    {
+      "name": "acme-appkatalog",
+      "dir": ".",
+      "package": "./cli",
+      "tags": "brandtest"
+    },
+    {
+      "name": "acme-appkatalog-wui",
+      "dir": ".",
+      "package": "./wui",
+      "tags": "brandtest"
+    },
+    {
+      "name": "acme-appkatalog-gui",
+      "dir": ".",
+      "package": "./gui",
+      "tags": "fat brandtest"
     }
   ],
   "links": {

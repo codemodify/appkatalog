@@ -1,0 +1,28 @@
+{
+	"signed": {
+		"kind": "appkatalog/brand-config",
+		"brand": "acme-test",
+		"serial": 1,
+		"issued": "2026-11-19T19:27:55Z",
+		"registries": [
+			{
+				"id": "acme.test",
+				"url": "file:///var/tmp/gf-pretry-appkatalog/out/brand/registry/",
+				"root": {
+					"id": "6cf4830071fd02f5",
+					"public": "ed25519:cUMu_NWgtySnAkuAbPxNQjRKJ2Z_AdSfk9klQRjo9Jw"
+				},
+				"locked": true
+			}
+		],
+		"user_registries": false,
+		"policy": {
+			"install": "signed",
+			"key_change": "refuse"
+		}
+	},
+	"signature": {
+		"key": "9cd224c19fb8f8ef",
+		"sig": "fEEg3E7pXaK52DlPYx0FN7ztQzdgNyVHYtlZ7XyC+Ln2cj2ZA7S/2ppKKfh40+OwmUnakz3VYCjSt+5ylUZyDQ=="
+	}
+}

@@ -2648,6 +2648,11 @@ only what people see: its name, logo, colours and About text in the UI.
   window's title, its logo (`/brand-logo.png`), its accent colours, its
   About and the credit unless `powered_by: false`, Locked registries, no
   Add registry when users may add none.
+- The VM gate runs a branded edition (the owner, 2026-11-19): the
+  `brandtest` build tag bakes e2e/smoke/brand (ACME Test Apps, test keys
+  only) into acme-appkatalogd, -appkatalog, -wui and -gui; vm_brand.py
+  checks its locked registry, its refusals, the WUI's name, accent, About
+  and Locked, and the fat GUI's logo and name.
 - Built since (1.2): OS packages (deb, rpm, FreeBSD pkg), self-update,
   the edition's icons; `self_app` in brand.json; the branded build adds
   appkatalog-packager (it allows the self_app's names). Not built yet:

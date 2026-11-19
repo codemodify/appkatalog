@@ -69,11 +69,12 @@ def settle(s, gui, name, unlike=None, timeout=20):
     return seen[-1]
 
 
-def lay_out(s):
-    """The GUI beside CEF's runtime and the wrapper; its path."""
+def lay_out(s, source="appkatalog-gui", folder="appkatalog-gui-run"):
+    """The GUI (source, a program the gate built) beside CEF's runtime and
+    the wrapper, in folder beside the results; its path."""
     if not (FAT / "libchromium_webview.so").exists():
         raise AssertionError(f"no fat runtime in {FAT}: run goframework's tools/desktop-web-fat.py setup and build in desk first")
-    folder = s.out.parent / "appkatalog-gui-run"  # beside the results: CEF's files are links
+    folder = s.out.parent / folder  # beside the results: CEF's files are links
     folder.mkdir(parents=True, exist_ok=True)
     for entry in FAT.iterdir():
         if entry.name in ("e2e", "wlpointer"):
@@ -82,7 +83,7 @@ def lay_out(s):
         if not target.exists():
             os.symlink(entry.resolve() if entry.is_symlink() else entry, target)
     program = folder / "appkatalog-gui"
-    program.write_bytes((s.bins / "appkatalog-gui").read_bytes())
+    program.write_bytes((s.bins / source).read_bytes())
     program.chmod(0o755)
     return program
 

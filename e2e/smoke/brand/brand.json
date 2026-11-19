@@ -1,0 +1,21 @@
+{
+	"kind": "appkatalog/brand",
+	"schema": 1,
+	"id": "acme-test",
+	"name": {
+		"en": "ACME Test Apps"
+	},
+	"colours": {
+		"accent": "#c03030",
+		"accent_dark": "#e05050"
+	},
+	"about": {
+		"en": "ACME's apps, approved by ACME IT. (The VM gate's test brand.)"
+	},
+	"powered_by": false,
+	"brand_key": {
+		"id": "9cd224c19fb8f8ef",
+		"public": "ed25519:X2Lijd-Ib8RLFvFByHdcryY-NJSvU3xNkh2KF0zkCL4"
+	},
+	"logo": "logo.png"
+}

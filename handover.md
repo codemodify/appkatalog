@@ -162,6 +162,19 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   e2e TestSelfUpdate), the edition's icons (internal/icons, brand build's
   OUT/icons; R331 for .ico/.icns codecs). Not built: MSI, macOS .pkg
   (R330).
+- **2026-11-19: the owner's answers built** (docs/decisions.md "M3, M4,
+  M5 and the OS packages"), each step gated: bae075f (decisions, the
+  store never hosts files, brand build makes the GUI unless --no-gui),
+  6f73b79 (store: accept a new key after a lost one; rate limits per
+  address and per publisher, goframework R337 for a keyed limiter),
+  af1bcf1 (OS packages: prereleases, dependencies, a disabled system
+  unit, brand editions side by side, --runtime), 34120ef (fleet: the
+  groups' registries, the update window, apps installed for everyone in
+  users' lists read-only, system-wide desktop entries; the system daemon
+  runs without HOME), and the branded edition in the VM gate (the
+  brandtest tag bakes e2e/smoke/brand, test keys only; vm_brand.py: its
+  locked registry, the WUI and the fat GUI showing the brand). Not
+  checked: the rpm dependencies on Fedora/RHEL (no VM).
 - **2026-11-19: Windows 11 checked** (e2e/smoke/w11.py, by hand, not in
   the gate: `python3 e2e/smoke/w11.py`, under w11's lock, about 8 min):
   a menu app installed through appkatalog in the w11 VM: the Start menu

@@ -93,13 +93,12 @@ async function askStartup(): Promise<void> {
 		await fetch("/gui/startup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on }) }).catch(() => undefined);
 	};
 	dialog.replaceChildren(
-		h("div", { class: "dialog-head" }, h("h2", { id: "ask-title" }, "Start appkatalog at login?")),
-		h("div", { class: "dialog-body" }, h("p", {}, "appkatalog can start in the tray when you log in, to tell you about updates. You can change this in Settings.")),
+		h("div", { class: "dialog-head" }, h("h2", { id: "ask-title" }, `Start ${baseTitle} at login?`)),
+		h("div", { class: "dialog-body" }, h("p", {}, `${baseTitle} can start in the tray when you log in, to tell you about updates. You can change this in Settings.`)),
 		h("div", { class: "dialog-foot" }, button("No", () => say(false), { id: "ask-no" }), button("Start at login", () => say(true), { id: "ask-yes", class: "primary" })));
 	dialog.addEventListener("cancel", () => say(false), { once: true });
 	dialog.showModal();
 }
-askStartup();
 
 // --- the rows -------------------------------------------------------------------------
 
@@ -532,7 +531,8 @@ way()
 		state.link = "";
 		showStrip();
 		fetchRows();
-		showBrand();
+		// the first start's question names the edition: asked once its brand is known
+		showBrand().finally(() => askStartup());
 	})
 	.catch((error) => {
 		state.link = "appkatalogd cannot be reached: " + String(error?.message ?? error);

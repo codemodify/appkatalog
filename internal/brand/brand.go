@@ -6,19 +6,20 @@
 package brand
 
 import (
-	"embed"
 	"encoding/json"
+	"io/fs"
 
 	"github.com/codemodify/appkatalog/internal/format"
 )
 
-//go:embed edition
-var edition embed.FS
+// edition is the baked folder: edition/ (edition.go), or the VM gate's
+// test brand under the brandtest tag (testedition.go).
+var edition fs.FS
 
 // Baked is the edition's brand, nil for appkatalog's own (or a brand file
 // that does not check, which a branded build never bakes).
 func Baked() *format.Brand {
-	data, err := edition.ReadFile("edition/brand.json")
+	data, err := fs.ReadFile(edition, "brand.json")
 	if err != nil {
 		return nil
 	}
@@ -31,7 +32,7 @@ func Baked() *format.Brand {
 
 // Logo is the edition's logo as PNG, nil for none.
 func Logo() []byte {
-	data, err := edition.ReadFile("edition/logo.png")
+	data, err := fs.ReadFile(edition, "logo.png")
 	if err != nil {
 		return nil
 	}

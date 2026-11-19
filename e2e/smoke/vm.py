@@ -15,7 +15,9 @@ Update, Update all, details, make active, Settings, the keys), the GUI
 (vm_gui.py: desktop-web fat, its own title bar, the keys), the
 attacks the daemon must refuse, the removal with the app's data, and
 the store (vm_store.py: appkatalog-registry over TLS from a test CA,
-publish, a curator's approve in Chromium, install, badge, yank).
+publish, a curator's approve in Chromium, install, badge, yank), the
+fleet (vm_fleet.py) and a branded edition (vm_brand.py: its locked
+registry, the WUI and the GUI showing the brand).
 """
 
 import json
@@ -269,3 +271,5 @@ def smoke(s):
 
     store_root = smoke_store(s, work, keys, icon_png, run, OFFLINE)
     smoke_fleet(s, work, keys, run, OFFLINE, store_root, root_key)
+    from vm_brand import smoke_brand
+    smoke_brand(s, work, keys, release, packager, run, OFFLINE)
