@@ -118,8 +118,9 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
     -tags fat; vm_gui.py drives it by its keys and reads it by its
     pictures (Chromium's page is not on AT-SPI here): the first start's
     question, Ctrl+Enter update (the shim), details, Versions, Settings,
-    no system frame. appkatalog-tui's ProbeTimeout is 1 s (R328: a
-    just-opened terminal answered late, Ctrl+Enter came as Enter).
+    no system frame. appkatalog-tui takes a terminal's late answers to
+    the start's probe (R328 closed, 3f53d20: OnCapabilities binds the
+    page's keys again; the 1 s ProbeTimeout gone).
     Rebuild the wrapper whenever fat-native changes.
 
 - **2026-11-19: M3, the store service**: caps in MB (ddbee78); the store
@@ -172,7 +173,8 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   M5 and the OS packages"), each step gated: bae075f (decisions, the
   store never hosts files, brand build makes the GUI unless --no-gui),
   6f73b79 (store: accept a new key after a lost one; rate limits per
-  address and per publisher, goframework R337 for a keyed limiter),
+  address and per publisher; since 3f53d20 resilience.KeyedLimiter and
+  httpserver.RateLimitBy, R337 closed),
   af1bcf1 (OS packages: prereleases, dependencies, a disabled system
   unit, brand editions side by side, --runtime), 34120ef (fleet: the
   groups' registries, the update window, apps installed for everyone in
@@ -267,7 +269,7 @@ flow for the jobs, xtend-strings NaturalCompare (min_os is compared by
 the daemon's own numeric parts today).
 
 ## Gaps filed (goframework app-requests.md)
-- M2: R328 (terminal-ui probe decides once; ProbeTimeout 1 s kept); R319 (Checkbox.SetTitle), R320 (RadioGroup.SetOptions), R321 (the
+- M2: R328 (closed 2026-11-19, 3f53d20: late probe answers taken, the 1 s ProbeTimeout gone); R319 (Checkbox.SetTitle), R320 (RadioGroup.SetOptions), R321 (the
   Markdown view's raw HTML), terminal-ui-widgets; ledger f2db404.
 - R304 desktop entries (workaround internal/desktop, Linux/BSD), R308 (built and adopted: desktop-web b73bc21),
   R309 (M2) as before.
