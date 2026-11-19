@@ -162,6 +162,18 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   e2e TestSelfUpdate), the edition's icons (internal/icons, brand build's
   OUT/icons; R331 for .ico/.icns codecs). Not built: MSI, macOS .pkg
   (R330).
+- **2026-11-19: Windows 11 checked** (e2e/smoke/w11.py, by hand, not in
+  the gate: `python3 e2e/smoke/w11.py`, under w11's lock, about 8 min):
+  a menu app installed through appkatalog in the w11 VM: the Start menu
+  shortcut (appkatalog\AK Note.lnk to the shim), the file type
+  (OpenWithProgids, ProgID), the URL scheme taken (said yes) and a link
+  starting the app, RegisteredApplications, the job's note that Windows
+  leaves the file type's default to the person, the shim, the thin GUI
+  (WebView2) showing the daemon's list over the relay (UI Automation and
+  a screenshot), remove taking all of it away: PASS. Fixed on the way:
+  defaults are set at once and only probed one by one where the system
+  refuses some. Found: the GUI window cascades off a 1280x800 screen
+  (desktop-web, R333). The Mac: unreachable, skipped.
 - **2026-11-19: R304, R309, R331 adopted**: internal/desktop is a thin
   adapter over system-desktop-entries (one entry per command, SetDefault
   only for what was said yes to, ErrNotSupported as a job note, Remove by
@@ -308,7 +320,6 @@ the daemon's own numeric parts today).
 1. The owner tries M1/M2 (CLI, TUI, WUI) and answers the decisions above.
 2. tools/footprint-apps.json: add appkatalog's four programs (the
    framework's tool; its baseline file had someone else's edits).
-3. Check desktop entries on w11 and macOS VMs (system-desktop-entries
-   is checked there by the framework; appkatalog's install of a menu app
-   is not yet); MSI and the macOS .pkg once R330 has them; code signing
-   (open question 18).
+3. MSI and the macOS .pkg once R330 has them; the Mac check of desktop
+   entries (the Mac was unreachable 2026-11-19); adopt R333 (window
+   placement) when it lands; code signing (open question 18).

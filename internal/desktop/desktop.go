@@ -138,12 +138,32 @@ func (thisRef *Entries) Install(app App) ([]string, []string, error) {
 			return ids, notes, fmt.Errorf("%s: %w", entry.ID, err)
 		}
 		ids = append(ids, entry.ID)
+		// all at once (each call replaces the entry's defaults); where the
+		// system refuses, one at a time to find what it takes (Windows: URL
+		// schemes, not file types), then those at once
+		var left []string
 		if len(defaults) > 0 {
-			if err := thisRef.Desktop.SetDefault(entry.ID, defaults...); errors.Is(err, entries.ErrNotSupported) {
-				notes = append(notes, fmt.Sprintf("This system lets only you choose default apps: make %s the default for %s in its settings", entry.Title[""], strings.Join(defaults, ", ")))
-			} else if err != nil {
+			err := thisRef.Desktop.SetDefault(entry.ID, defaults...)
+			if errors.Is(err, entries.ErrNotSupported) {
+				var taken []string
+				for _, kind := range defaults {
+					if thisRef.Desktop.SetDefault(entry.ID, kind) == nil {
+						taken = append(taken, kind)
+					} else {
+						left = append(left, kind)
+					}
+				}
+				err = nil
+				if len(taken) > 1 {
+					err = thisRef.Desktop.SetDefault(entry.ID, taken...)
+				}
+			}
+			if err != nil {
 				return ids, notes, fmt.Errorf("%s's defaults: %w", entry.ID, err)
 			}
+		}
+		if len(left) > 0 {
+			notes = append(notes, fmt.Sprintf("This system lets only you choose default apps: make %s the default for %s in its settings", entry.Title[""], strings.Join(left, ", ")))
 		}
 	}
 	return ids, notes, nil
