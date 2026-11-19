@@ -105,3 +105,11 @@
 - R305's Windows registry key Software\goframework.io\pathenv (who added each PATH entry): approved.
 - appkatalog-gui uses desktop-web **fat** (CEF), the page drawing its own title bar (the page-titlebar flag).
 - The packager's 24 provisional choices (handover.md) accepted; revisit if one bites.
+
+## M2 (owner, 2026-11-18)
+- Vouched keys: used only when the publisher's proof location can't be reached; a brand or fleet policy can switch vouching off.
+- Open button only for apps with a menu entry (command-line apps get none).
+- First-install questions (file types, URL handlers, autostart): build now: the daemon declares what an app would ask; the UIs show one dialog at first install.
+- Sizes: powers of 1000 (KB, MB, GB) everywhere, CLI included.
+- WUI sign-in on by default.
+- GUI notifications as built (new updates, update installed, failed job, key change, version marked dangerous; not installs the user started).
