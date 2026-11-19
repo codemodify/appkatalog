@@ -24,6 +24,10 @@ async function load(): Promise<void> {
 	if (got) settings = got;
 	if (registries) state.registries = registries;
 	if (publishers) trust = publishers;
+	if (!(window as unknown as { desktopWeb?: unknown }).desktopWeb) {
+		startup = { available: false, on: false }; // the GUI's alone
+		return;
+	}
 	try {
 		const answer = await fetch("/gui/startup", { cache: "no-store" });
 		startup = answer.ok ? { available: true, on: (await answer.json()).on === true } : { available: false, on: false };

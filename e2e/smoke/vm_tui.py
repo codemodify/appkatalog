@@ -74,7 +74,10 @@ def smoke_tui(s, home, app_id):
         tui.key("Return")
         s.wait("Overview", lambda: all(w in tui.screen_text() for w in ("Overview", "Versions", "Copy install command", "App ID " + app_id)),
                timeout=15, seen=lambda: tui.screen_text()[-1200:])
-        s.check("Screen 1" in tui.screen_text() or "Screenshot" in tui.screen_text(), "the screenshot strip", tui.screen_text()[-1200:])
+        # the strip: its pictures' frames (their captions are the frames'
+        # titles, which a small terminal may have scrolled away)
+        strip = tui.screen_text()
+        s.check("Screen 1" in strip or strip.count("╰───") >= 3, "the screenshot strip", strip[-1200:])
         tui.shot("details-overview")
         tui.key("Right")
         s.wait("Versions", lambda: all(w in tui.screen_text() for w in ("Channel", "Tell me", "Make active", "Active")),

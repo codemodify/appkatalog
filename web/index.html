@@ -135,7 +135,8 @@
     .registry .line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .registry .line .grow { flex: 1; }
     .form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    .form input { flex: 1; min-width: 200px; }
+    .form input[type=text] { flex: 1; min-width: 200px; }
+    .form label { display: flex; align-items: center; gap: 4px; }
     .toast { position: fixed; bottom: 46px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--view); padding: 6px 14px; border-radius: 6px; box-shadow: var(--shadow); max-width: 80vw; }
     @media (max-width: 700px) {
       .row { grid-template-columns: 44px minmax(0, 1fr); }
@@ -175,6 +176,7 @@
   <dialog id="settings" aria-labelledby="settings-title"></dialog>
   <dialog id="remove" aria-labelledby="remove-title"></dialog>
   <dialog id="viewer" aria-label="Screenshot"></dialog>
+  <dialog id="ask" aria-labelledby="ask-title"></dialog>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

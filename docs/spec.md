@@ -1763,8 +1763,16 @@ question 18).
   it to a browser.
 - The page talks to the daemon with app-client-typescript over a
   WebSocket to **its program's own loopback server**, which passes it to
-  the daemon's unix socket (as office-calculator-wui and commander-wui
-  do). The server: networking-http-server `Page` (the embedded files),
+  the daemon's **pages socket** (built in M2): `appkatalogd-web.sock`
+  beside `appkatalogd.sock` in the runtime folder, an HTTP server on a
+  Unix socket taking WebSockets (app-spec's `Clients.Handler`,
+  `LocalHandler`), so the daemon still opens no TCP port. The page's
+  server checks Hosts, Origins and the session first, then passes the
+  WebSocket on without the browser's Origin and cookie (the daemon takes
+  it as a local, non-browser client). The server also serves
+  `/media/<sha256>.png` (the daemon's `Media`) and `POST /open` (the UI's
+  process starts the app's shim, never the daemon). Code:
+  `internal/pagesrv`, the page `web/` built into `internal/page`. The server: networking-http-server `Page` (the embedded files),
   `Hosts(LoopbackNames)`, `Origins`, `SecurityHeaders(PagePolicy)`,
   `Launch` (sign-in by the program's one-time link, then a cookie).
   - In the **GUI** the port is `127.0.0.1:0` (random), lives only while the

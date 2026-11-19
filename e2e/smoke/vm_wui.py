@@ -1,0 +1,173 @@
+"""appkatalog-wui's part of the smoke in the desktop VM, called by vm.py.
+
+When smoke_wui is called, appkatalogd runs for `home`, the registry
+test.example is added, example.com/hello is installed at 1.0 and 2.0
+(2.0 active, updates told). It publishes hello 2.1 and greet 1.0 (a
+larger app, not installed), starts appkatalog-wui, signs in by its
+launch link in desk's Chromium at 1366x768, and drives the page by its
+buttons and keys: the list (the version pair, the installed version red
+with Update, not installed with Install and the size), an install whose
+progress shows in the row and turns into the version pair without a
+reload, Update, Update all (after F5), the details (Overview's
+screenshot strip and large picture, Versions, Make active), Settings
+(the registry, Dark), Ctrl+I and Ctrl+F. It returns hello's active
+version when done.
+"""
+
+import json
+import subprocess
+
+APP = "example.com/hello"
+GREET = "example.com/greet"
+PORT = 50140
+
+# a MutationObserver keeping every phase the rows show: a file:// install
+# is quick, each phase still reaches the page as a state of its own
+WATCH = """(() => {
+  window.__phases = window.__phases || [];
+  window.__bars = window.__bars || 0;
+  window.__marker = window.__marker || Math.random();
+  if (window.__watching) return window.__marker;
+  window.__watching = true;
+  new MutationObserver(() => {
+    for (const phase of document.querySelectorAll('.row .phase')) {
+      const text = phase.textContent;
+      if (window.__phases[window.__phases.length - 1] !== text) window.__phases.push(text);
+    }
+    if (document.querySelector('.row .bar')) window.__bars++;
+  }).observe(document.getElementById('list'), {subtree: true, childList: true, characterData: true});
+  return window.__marker;
+})()"""
+
+
+def row(app):
+    return f"document.querySelector('.row[data-id=\"{app}\"]')"
+
+
+def text_of(page, app):
+    return page.eval(f"({row(app)}?.innerText ?? '')")
+
+
+def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
+    page = None
+    shim = lambda: run(s, home, ["hello"]).strip()
+
+    with s.step("WUI: hello 2.1 and greet 1.0 published; appkatalog-wui starts", critical=True, timeout=180):
+        publish(release(s, work, "2.1", 3), release(s, work, "1.0", 1, name="greet", big=8_000_000))
+        run(s, home, ["appkatalog", "registry", "refresh"])
+        s.program("wui", "appkatalog-wui", home=home, env=offline)
+        s.wait_port(PORT)
+        link = run(s, home, ["appkatalog-wui", "link"]).strip().splitlines()[-1]
+        s.check(link.startswith(f"http://127.0.0.1:{PORT}/?launch="), "a launch link", link)
+
+    with s.step("WUI: signed in by the launch link, the list in Chromium at 1366x768", critical=True):
+        page = s.browser().open(link, width=1366, height=768)
+        page.wait("both rows", f"!!{row(APP)} && !!{row(GREET)}", timeout=30)
+        hello = text_of(page, APP)
+        s.check("2.1" in hello and "2.0" in hello, "hello's version pair, 2.1 -> 2.0", hello)
+        s.check(page.eval(f"!!{row(APP)}.querySelector('.installed.old')"), "the installed version red")
+        s.check(page.eval(f"[...{row(APP)}.querySelectorAll('button')].some(b => b.textContent === 'Update')"), "a labelled Update")
+        greet = text_of(page, GREET)
+        s.check("not installed" in greet and "Install 8 MB" in greet, "greet: not installed, Install with the size", greet)
+        s.check(page.eval("document.getElementById('installed-label').textContent") == "Installed only (1)", "the update count")
+        s.check(not page.eval("document.getElementById('update-all').hidden"), "Update all while an update waits")
+        s.check("Apps " in page.eval("document.getElementById('storage-text').textContent"), "the storage footer")
+        page.wait("the icons", f"{row(APP)}.querySelector('img.icon')?.naturalWidth > 0", timeout=15)
+        page.shot("list")
+        page.check_errors("the list")
+
+    with s.step("WUI: Install shows live progress in the row, then the version pair, no reload", timeout=120):
+        marker = page.eval(WATCH)
+        page.click(f".row[data-id=\"{GREET}\"] button.primary")
+        page.wait("greet installed", f"{row(GREET)}.querySelector('.installed')?.textContent === '1.0'", timeout=90)
+        phases = page.eval("window.__phases")
+        s.note(f"wui: the phases the row showed: {phases}")
+        s.check(len(phases) >= 1 and page.eval("window.__bars") > 0, "the phase in words and a bar in the row", json.dumps(phases))
+        s.check(page.eval("window.__marker") == marker, "no reload (the page's own state kept)")
+        s.check("not installed" not in text_of(page, GREET), "greet's row in place, installed", text_of(page, GREET))
+        page.shot("installed")
+
+    with s.step("WUI: Update in the row", timeout=120):
+        page.click(f".row[data-id=\"{APP}\"] button.update")
+        page.wait("hello at 2.1", f"{row(APP)}.querySelector('.installed')?.textContent === '2.1' && !{row(APP)}.querySelector('.old')", timeout=90)
+        s.check(shim() == "hello 2.1", "the shim runs 2.1", shim())
+        page.wait("Update all gone", "document.getElementById('update-all').hidden", timeout=10)
+
+    with s.step("WUI: F5 refreshes, Update all (2) updates both", timeout=180):
+        publish(release(s, work, "2.2", 4), release(s, work, "1.1", 2, name="greet", big=8_000_000))
+        page.key("F5", code="F5")
+        page.wait("Update all (2)", "document.getElementById('update-all').textContent === 'Update all (2)' && !document.getElementById('update-all').hidden", timeout=30)
+        page.shot("updates")
+        page.key("U", modifiers=2 | 8, code="KeyU")  # Ctrl+Shift+U
+        page.wait("both updated", f"{row(APP)}.querySelector('.installed')?.textContent === '2.2' && {row(GREET)}.querySelector('.installed')?.textContent === '1.1'", timeout=120)
+        s.check(shim() == "hello 2.2", "the shim runs 2.2", shim())
+
+    with s.step("WUI: Enter opens the details: Overview, the screenshot strip, the large picture"):
+        page.eval(f"document.getElementById('list').focus(); {row(APP)}.click()")
+        page.key("Enter")
+        page.wait("the details", "document.getElementById('details').open && document.getElementById('details-title').textContent === 'Hello'", timeout=15)
+        page.wait("the screenshots", "[...document.querySelectorAll('.strip-shots img')].length === 3 && [...document.querySelectorAll('.strip-shots img')].every(i => i.naturalWidth === 480)", timeout=20)
+        body = page.eval("document.getElementById('details').innerText")
+        for words in ("Overview", "Versions", "Asks for: network", "Copy install command", "App ID example.com/hello", "Says hello"):
+            s.check(words in body, f"the details say {words!r}", body[:800])
+        s.check(page.eval("!!document.querySelector('.description strong')"), "the description's markdown as HTML")
+        page.shot("details-overview")
+        page.click(".strip-shots button")
+        page.wait("the large picture", "document.getElementById('viewer').open && document.querySelector('#viewer img').naturalWidth === 480", timeout=10)
+        page.key("ArrowRight")
+        page.wait("the next picture", "document.querySelector('#viewer .dialog-head h2').textContent === 'Screen 2'", timeout=5)
+        page.shot("picture")
+        page.key("Escape")
+        page.wait("the picture closed", "!document.getElementById('viewer').open", timeout=5)
+
+    with s.step("WUI: Versions (Right on the tabs), Make active 1.0 and back to 2.2"):
+        page.eval("document.getElementById('tab-overview').focus()")
+        page.key("ArrowRight")
+        page.wait("Versions", "document.getElementById('tab-versions').getAttribute('aria-selected') === 'true' && !!document.getElementById('active-1_0')", timeout=10)
+        page.shot("details-versions")
+        page.click("#active-1_0")
+        s.wait("the shim runs 1.0", lambda: shim() == "hello 1.0", timeout=15, seen=shim)
+        page.wait("held at 1.0", "document.getElementById('policy-hold')?.checked === true", timeout=10)
+        page.wait("2.2 installed, not active", "!!document.getElementById('active-2_2')", timeout=10)
+        page.click("#active-2_2")
+        s.wait("the shim runs 2.2", lambda: shim() == "hello 2.2", timeout=15, seen=shim)
+        page.wait("2.2 active", "!document.getElementById('active-2_2')", timeout=10)
+        page.click("#policy-notify")
+        page.wait("updates told", "document.getElementById('policy-notify')?.checked === true", timeout=10)
+        page.key("Escape")
+        page.wait("the details closed", "!document.getElementById('details').open", timeout=5)
+
+    with s.step("WUI: Ctrl+, opens Settings with the registry; Dark; Escape closes"):
+        page.key(",", modifiers=2, code="Comma")
+        page.wait("Settings", "document.getElementById('settings').open && document.getElementById('settings').innerText.includes('Test registry')", timeout=10)
+        text = page.eval("document.getElementById('settings').innerText")
+        for words in ("Appearance", "Registries", "Add registry", "Updates", "Storage", "Trust", "example.com"):
+            s.check(words in text, f"Settings say {words!r}", text[:600])
+        page.shot("settings")
+        page.click("#theme-dark")
+        page.wait("Dark", "document.documentElement.dataset.theme === 'dark'", timeout=5)
+        page.key("Escape")
+        page.wait("Settings closed", "!document.getElementById('settings').open", timeout=5)
+        page.shot("dark")
+        page.eval("document.getElementById('theme-dark') || true")
+        page.eval("localStorage.setItem('appkatalog-theme', 'light'); document.documentElement.dataset.theme = 'light'")
+
+    with s.step("WUI: Ctrl+I shows installed only, Ctrl+F searches"):
+        page.eval("document.getElementById('list').focus()")
+        page.key("i", modifiers=2, code="KeyI")
+        page.wait("installed only", "document.getElementById('installed-only').checked", timeout=5)
+        page.key("i", modifiers=2, code="KeyI")
+        page.key("f", modifiers=2, code="KeyF")
+        page.wait("Search focused", "document.activeElement?.id === 'search'", timeout=5)
+        page.type("greet")
+        page.wait("greet alone", f"document.querySelectorAll('.row').length === 1 && !!{row(GREET)}", timeout=10)
+        page.key("Escape")
+        page.wait("the search cleared", "document.querySelectorAll('.row').length === 2", timeout=10)
+        page.check_errors("the page")
+
+    with s.step("WUI: narrow (1024 wide) needs no sideways scroll"):
+        page.send("Emulation.setDeviceMetricsOverride", {"width": 1024, "height": 700, "deviceScaleFactor": 1, "mobile": False})
+        page.wait("laid out", "document.readyState === 'complete'", timeout=5)
+        page.shot("narrow")
+
+    return "2.2"

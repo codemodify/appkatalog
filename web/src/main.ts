@@ -42,6 +42,7 @@ interface DesktopWeb {
 	minimize?: () => unknown;
 	toggleMaximize?: () => unknown;
 	close?: () => unknown;
+	on?: (event: string, handler: (payload: unknown) => void) => unknown;
 }
 function windowButtons(): void {
 	const bridge = (window as unknown as { desktopWeb?: DesktopWeb }).desktopWeb;
@@ -51,8 +52,51 @@ function windowButtons(): void {
 	$("win-max").onclick = () => bridge.toggleMaximize?.();
 	$("win-close").onclick = () => bridge.close?.();
 }
-windowButtons();
-window.addEventListener("desktopWebReady", windowButtons);
+let bridged = false;
+function bridge(): void {
+	windowButtons();
+	const desktop = (window as unknown as { desktopWeb?: DesktopWeb }).desktopWeb;
+	if (bridged || !desktop?.on) return;
+	bridged = true;
+	// a notification clicked: the window shows the app it was about
+	desktop.on("appkatalog.open", (id) => {
+		if (typeof id === "string" && id) openDetails(id);
+	});
+}
+bridge();
+window.addEventListener("desktopWebReady", bridge);
+
+// inGUI says the page is in appkatalog-gui's window (desktop-web's bridge).
+export function inGUI(): boolean {
+	return !!(window as unknown as { desktopWeb?: unknown }).desktopWeb;
+}
+
+// askStartup asks, once, whether the GUI starts in the tray at login
+// (spec 6.7: asked first); the page's server says whether it is the GUI's.
+async function askStartup(): Promise<void> {
+	if (!inGUI()) return;
+	let answer: Response;
+	try {
+		answer = await fetch("/gui/startup", { cache: "no-store" });
+	} catch {
+		return;
+	}
+	if (!answer.ok) return;
+	const startup = await answer.json().catch(() => ({ asked: true }));
+	if (startup.asked) return;
+	const dialog = $<HTMLDialogElement>("ask");
+	const say = async (on: boolean) => {
+		dialog.close();
+		await fetch("/gui/startup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on }) }).catch(() => undefined);
+	};
+	dialog.replaceChildren(
+		h("div", { class: "dialog-head" }, h("h2", { id: "ask-title" }, "Start appkatalog at login?")),
+		h("div", { class: "dialog-body" }, h("p", {}, "appkatalog can start in the tray when you log in, to tell you about updates. You can change this in Settings.")),
+		h("div", { class: "dialog-foot" }, button("No", () => say(false), { id: "ask-no" }), button("Start at login", () => say(true), { id: "ask-yes", class: "primary" })));
+	dialog.addEventListener("cancel", () => say(false), { once: true });
+	dialog.showModal();
+}
+askStartup();
 
 // --- the rows -------------------------------------------------------------------------
 

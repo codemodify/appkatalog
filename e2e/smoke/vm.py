@@ -1,23 +1,25 @@
-"""appkatalog's smoke in the desktop VM (milestone 1: no UIs yet).
+"""appkatalog's smoke in the desktop VM (milestone 2: the CLI and the UIs).
 
-A person's day with appkatalog, nothing reaching the internet: a
-publisher's keys, two releases of a fixture app (a shell script with a
-menu entry and an icon) and a company's static registry, all made with
-appkatalog-packager in the VM; the daemon in a fresh home; the CLI (and
-its second name, appk) adding the registry by its root key, installing
-with the keys the registry vouches for pinned (the proof location is out of
-reach: every https request goes to a dead proxy), running the app
-through its shim, finding its menu entry and icon,
-updating, switching back and forth, pinning a version in a folder, then
-the attacks it must refuse (a rolled-back index, an archive that is not
-the one signed, a manifest that is not the one the index pins) and the
-removal with the app's data.
+A person's day with appkatalog, nothing reaching the internet (every
+https request goes to a dead proxy): a publisher's keys, releases of two
+fixture apps (hello: a shell script with a menu entry, an icon,
+screenshots and a description; greet: a larger one) and a company's
+static registry, all made with appkatalog-packager in the VM; the daemon
+in a fresh home; the CLI (and appk) adding the registry by its root key,
+installing with the keys the registry vouches for (the proof location is
+out of reach), running the app through its shim, its menu entry and
+icon; then the terminal UI (vm_tui.py: the update, details, make active,
+Settings, Alt+X), the CLI's switch and folder pin, the web UI in
+Chromium by its launch link (vm_wui.py: install with live progress,
+Update, Update all, details, make active, Settings, the keys), the
+attacks the daemon must refuse and the removal with the app's data.
 """
 
 import json
 import os
 import struct
 import subprocess
+import sys
 import zlib
 
 PUBLISHER = "example.com"
@@ -58,33 +60,67 @@ def icon_png(size=64):
             + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
 
 
-def release(s, work, version, seq):
-    """Builds and signs a release of the fixture app; its out folder."""
-    src = work / "hello"
+def shot_png(width, height, shade):
+    """A picture of one blue-grey, as a PNG."""
+    raw = b"".join(b"\x00" + bytes((shade, shade, 200, 255)) * width for _ in range(height))
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+def release(s, work, version, seq, name="hello", big=0):
+    """Builds and signs a release of a fixture app (hello, or greet with
+    big bytes of noise in it, so that its download takes a while); its
+    out folder."""
+    src = work / name
     (src / "dist/linux-amd64/bin").mkdir(parents=True, exist_ok=True)
     (src / "art").mkdir(exist_ok=True)
     (src / "art/icon.png").write_bytes(icon_png())
-    script = src / "dist/linux-amd64/bin/hello"
-    script.write_text(f'#!/bin/sh\necho "hello {version} $*"\n')
+    script = src / f"dist/linux-amd64/bin/{name}"
+    script.write_text(f'#!/bin/sh\necho "{name} {version} $*"\n')
     script.chmod(0o755)
+    if big:
+        (src / "dist/linux-amd64/share").mkdir(parents=True, exist_ok=True)
+        (src / "dist/linux-amd64/share/noise").write_bytes(os.urandom(big))
+    title = {"hello": {"en": "Hello", "de": "Hallo"}, "greet": {"en": "Greet"}}[name]
     source = {
-        "kind": "appkatalog/source", "schema": 1, "app": APP,
+        "kind": "appkatalog/source", "schema": 1, "app": f"{PUBLISHER}/{name}",
         "publisher": {"name": {"en": "Example"}, "url": "https://example.com"},
-        "title": {"en": "Hello", "de": "Hallo"}, "summary": {"en": "Says hello"},
+        "title": title, "summary": {"en": f"Says {name}"},
         "channels": ["stable", "beta"], "platforms": ["linux/amd64"], "dist": "dist/{os}-{arch}",
         "format": {"*": "tar.xz"},
-        "commands": [{"name": "hello", "main": True, "path": {"linux": "bin/hello"},
-                      "menu": {"title": {"en": "Hello", "de": "Hallo"}, "comment": {"en": "Says hello"},
+        "commands": [{"name": name, "main": True, "path": {"linux": f"bin/{name}"},
+                      "menu": {"title": title, "comment": {"en": f"Says {name}"},
                                "icon": "icon", "categories": ["Utility"]}}],
         "media": {"icon": "art/icon.png"},
         "permissions": ["files-home"],
-        "data": {"*": ["{home}/.config/hello"]},
+        "data": {"*": [f"{{home}}/.config/{name}"]},
     }
+    if name == "hello":
+        shots = []
+        for index, shade in enumerate((70, 150, 210)):
+            (src / f"art/shot-{index + 1}.png").write_bytes(shot_png(480, 300, shade))
+            shots.append({"file": f"art/shot-{index + 1}.png", "caption": {"en": f"Screen {index + 1}"}})
+        source["media"]["screenshots"] = shots
+        source["description"] = {"en": "# Hello\n\nSays **hello** to whoever runs it.\n\n- one line\n- no dependencies\n\n[Home](https://example.com)"}
+        source["permissions"] = ["network", "files-home"]
     (src / "appkatalog-app.json").write_text(json.dumps(source, indent=1))
     packager(s, src, "check", ".")
     packager(s, src, "build", "--version", version, "--seq", str(seq), ".")
     packager(s, src, "sign", "--key", str(work / "keys/publisher.key"), f"out/{version}")
     return src / "out" / version
+
+
+def publish(s, work, registry, keys, *outs, proof=None):
+    """Adds releases to the registry and signs a new index."""
+    for out in outs:
+        args = ["registry", "add", str(registry), str(out), "--host"]
+        if proof:
+            args += ["--proof", str(proof)]
+        packager(s, work, *args)
+    packager(s, work, "registry", "build", str(registry), "--index-key", str(keys / "index.key"))
 
 
 def smoke(s):
@@ -108,9 +144,7 @@ def smoke(s):
         packager(s, work, "registry", "init", str(registry), "--id", "test.example", "--url", url, "--name", "Test registry")
         packager(s, work, "registry", "keyring", str(registry), "--root", str(keys / "root.key"),
                  "--index", public["index"], "--approval", public["approval"])
-        out = release(s, work, "1.0", 1)
-        packager(s, work, "registry", "add", str(registry), str(out), "--proof", str(keys / "proof.json"), "--host")
-        packager(s, work, "registry", "build", str(registry), "--index-key", str(keys / "index.key"))
+        publish(s, work, registry, keys, release(s, work, "1.0", 1), proof=keys / "proof.json")
         packager(s, work, "registry", "check", str(registry), "--root", root_key, "--files", "--proof", str(keys / "proof.json"))
 
     with s.step("the daemon starts", critical=True):
@@ -145,14 +179,18 @@ def smoke(s):
                                   capture_output=True, text=True, timeout=30)
         s.check(validate.stdout.strip() == "" , "desktop-file-validate finds nothing", validate.stdout)
 
-    with s.step("an update, then a switch back and forth"):
-        out = release(s, work, "2.0", 2)
-        packager(s, work, "registry", "add", str(registry), str(out), "--host")
-        packager(s, work, "registry", "build", str(registry), "--index-key", str(keys / "index.key"))
+    with s.step("2.0 published: an update waits", critical=True):
+        publish(s, work, registry, keys, release(s, work, "2.0", 2))
         run(s, home, ["appkatalog", "registry", "refresh"])
         updates = run(s, home, ["appkatalog", "list", "--updates"])
         s.check("2.0" in updates, "2.0 offered", updates)
-        run(s, home, ["appkatalog", "update", "--all"])
+
+    sys.path.insert(0, str(s.smoke))
+    from vm_tui import smoke_tui
+    from vm_wui import smoke_wui
+    smoke_tui(s, home, APP)
+
+    with s.step("the CLI: a switch back and forth"):
         s.check(run(s, home, ["hello"]).strip() == "hello 2.0", "the shim runs 2.0")
         held = run(s, home, ["appkatalog", "use", APP, "1.0"])
         s.check("held" in held, "an older version holds updates", held)
@@ -173,6 +211,8 @@ def smoke(s):
         run(s, home, ["appkatalog", "unpin", "hello", "--dir", str(site)])
         s.check(not (site / ".appkatalog-pins").exists(), "the pin file gone after the last unpin")
 
+    active = smoke_wui(s, home, work, registry, keys, lambda *outs: publish(s, work, registry, keys, *outs), release, run, OFFLINE)
+
     with s.step("attacks refused: a rolled-back index, an archive not the one signed, a manifest not the one pinned"):
         old = (registry / "index.json").read_bytes()
         packager(s, work, "registry", "build", str(registry), "--index-key", str(keys / "index.key"))
@@ -182,9 +222,7 @@ def smoke(s):
         s.check("rollback" in rolled, "the older index refused as a rollback", rolled)
         packager(s, work, "registry", "build", str(registry), "--index-key", str(keys / "index.key"))
         run(s, home, ["appkatalog", "registry", "refresh"])
-        out = release(s, work, "3.0", 3)
-        packager(s, work, "registry", "add", str(registry), str(out), "--host")
-        packager(s, work, "registry", "build", str(registry), "--index-key", str(keys / "index.key"))
+        publish(s, work, registry, keys, release(s, work, "3.0", 30))
         run(s, home, ["appkatalog", "registry", "refresh"])
         archive = registry / "files/example.com/hello/3.0/hello-3.0-linux-amd64.tar.xz"
         data = bytearray(archive.read_bytes())
@@ -194,7 +232,7 @@ def smoke(s):
         s.check("signed" in tampered, "the archive refused", tampered)
         s.check(not (home.folder / ".appkatalog/apps/example.com/hello/3.0").exists(), "no 3.0 folder left")
         index = json.loads((registry / "index.json").read_text())
-        pinned = registry / index["signed"]["apps"][0]["manifest"]["path"]
+        pinned = registry / next(a for a in index["signed"]["apps"] if a["id"] == APP)["manifest"]["path"]
         good = pinned.read_bytes()
         pinned.write_bytes(good.replace(b'"bin/hello"', b'"bin/sh"'))
         run(s, home, ["appkatalog", "registry", "remove", "test.example"])
@@ -202,7 +240,7 @@ def smoke(s):
         s.check("SHA-256" in added, "a manifest not matching the index's hash refused", added)
         pinned.write_bytes(good)
         run(s, home, ["appkatalog", "registry", "add", url, "--key", root_key])
-        s.check(run(s, home, ["hello"]).strip() == "hello 2.0", "the installed app still runs")
+        s.check(run(s, home, ["hello"]).strip() == f"hello {active}", "the installed app still runs", active)
 
     with s.step("remove a version, then the app and its data"):
         data_folder = home.folder / ".config/hello"
@@ -211,6 +249,7 @@ def smoke(s):
         run(s, home, ["appkatalog", "remove", f"{APP}@1.0"])
         s.check(not (home.folder / ".appkatalog/apps/example.com/hello/1.0").exists(), "1.0's folder gone")
         run(s, home, ["appkatalog", "remove", APP, "--data"])
+        run(s, home, ["appkatalog", "remove", f"{PUBLISHER}/greet", "--data"])
         for gone in (data_folder, entry, home.folder / ".appkatalog/bin/hello", home.folder / ".appkatalog/apps/example.com"):
             s.check(not gone.exists(), f"{gone} gone")
         listed = run(s, home, ["appkatalog", "list", "--installed", "--json"])
