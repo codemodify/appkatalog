@@ -119,24 +119,16 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
     the other agent's tree right now. The GUI's tray is desktop-web's
     (Open/Quit); the update count is in the window title meanwhile.
 
-## Decisions made in M2 where the spec was silent (for the owner to confirm)
-1. The vouched keys are used only when the proof location cannot be
-   read; the proof always comes first (spec 3.2 now says so).
-2. The daemon's second socket for pages (spec 6.1 now says so); the
-   page server drops the browser's Origin after its own check.
-3. Open is offered only for an app whose main command has a menu entry
-   (a desktop app); command-line apps show no Open (Copy install
-   command in details).
-4. The first-install questions dialog (spec 6.4: file types, URL
-   handlers, autostart) is not built in any UI: akapi does not yet say
-   what an app would ask. Installs say no to all three.
-5. Sizes in the UIs are powers of 1000 (KB, MB, GB); the CLI keeps MiB.
-6. GUI notifications: updates available (when the count grows), an
-   update installed, a failed job, a key changed, a version marked
-   dangerous; installs the person started are not announced.
-7. The theme is per UI (the page's per browser, the TUI's in its own
-   file); the language is the daemon's setting.
-8. Remote access and Organisation parts of Settings are not shown (M4).
+## M2 decisions (the owner answered, 2026-11-18; docs/decisions.md "M2")
+Built after the answers (d509834, 86f0bb6; gate PASS 20:17): vouched keys
+are a fallback only, and the policy setting `vouched: off` (brand config,
+fleet policy, Settings) switches them off; Open only for apps with a
+menu entry; the first install's questions in the WUI/GUI page and the TUI
+(Row.Asks, InstallRequest.Defaults/Handlers/Autostart, Row.Answers kept;
+the CLI asks nothing); sizes in powers of 1000 everywhere (internal/size,
+CLI included); WUI sign-in on; GUI notifications as built. Still open
+from M2's own choices: the theme per UI (page per browser, TUI its own
+file), Settings without Remote access and Organisation until M4.
 
 ## Decisions made in M1 where the spec was silent (for the owner to confirm)
 1. **Offline/air-gapped publisher trust**: decided by the owner after M1
