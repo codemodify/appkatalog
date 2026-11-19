@@ -8,8 +8,10 @@ by the owner's "build everything agreed", 2026-11-18), docs/decisions.md
 every owner decision.
 
 Programs (spec 1): appkatalogd (daemon, owns state), appkatalog (CLI,
-also `appk`), appkatalog-shim, appkatalog-packager: **built (M1)**.
-appkatalog-gui (desktop-web), -tui, -wui (M2), appkatalog-registry (the
+also `appk`), appkatalog-shim, appkatalog-packager: **built (M1)**;
+appkatalog-tui and appkatalog-wui: **built (M2)**; appkatalog-gui
+(desktop-web fat): written (gui/, uncommitted), waiting on desktop-web's
+page-titlebar flag (see "Where it stands"); appkatalog-registry (the
 store service, M3), appkatalog-fleet (M4): not yet.
 
 ## Layout
@@ -27,6 +29,12 @@ store service, M3), appkatalog-fleet (M4): not yet.
 | `internal/launch/` | ~/.appkatalog's layout and the shim's resolution (owner, folder pin, active, commands.json); shared by the shim and `appkatalog run` |
 | `internal/desktop/` | desktop entries on Linux and the BSDs (the R304 workaround) |
 | `internal/link/` | the Go clients' connection (ensure starts the daemon on the default address) |
+| `web/` | the page of the WUI and the GUI (TypeScript; `web/build.sh` with tsc and esbuild into `internal/page`; `node --test src/`); `src/akapi.ts` generated (`go generate ./akapi`) |
+| `internal/page/`, `internal/pagesrv/` | the built page (embedded) and its loopback server: Hosts, Origins, CSP, Launch, `/clients` passed on to the daemon's pages socket, `/media/<sha256>.png`, `POST /open`; `Backend` (the server's own link, the daemon started) |
+| `wui/` | appkatalog-wui (127.0.0.1:50140, sign-in on; `link`, `open`) |
+| `tui/` | appkatalog-tui (terminal-ui, terminal-ui-widgets) |
+| `gui/` | appkatalog-gui (desktop-web fat, frameless, PageTitleBar; tray, notifications, start at login): not committed yet |
+| `internal/open/` | Open: an installed app's shim started detached from the UI's process |
 | `e2e/` | the threats of spec 3.7 as tests (in process), TestSmoke (the built programs), `e2e/smoke/` the pre-try gate's entry |
 
 ## The owner's rules
@@ -35,12 +43,13 @@ store service, M3), appkatalog-fleet (M4): not yet.
   capped.sh, GOPROXY=off, commit locally only, no attribution).
 - Keys (when the UIs come): only the approved ones (decisions.md 21).
 
-## Build, test, run (checked 2026-11-18)
+## Build, test, run (checked 2026-11-18, M2)
 ```sh
 B=/some/bin
 capped.sh env -i HOME=$HOME PATH=$PATH GOPROXY=off GOMEMLIMIT=2GiB GOFLAGS=-p=4 DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent \
   sh -c "go build -o $B/appkatalogd ./daemon && go build -o $B/appkatalog ./cli && go build -o $B/appkatalog-shim ./shim && go build -o $B/appkatalog-packager ./packager"
-capped.sh env -i ... go test -race ./...                       # e2e included (about 40 s)
+(cd web && ./build.sh && node --test src/)                     # the page, after any change to web/ (commit internal/page too)
+capped.sh env -i ... go test -race ./...                       # e2e included (about 50 s: TestTUI, TestWUI too)
 capped.sh env -i ... GOOS=windows go vet ./...                 # linux, windows, darwin, freebsd: clean
 python3 ~/go/src/goframework.io/tools/pretry.py appkatalog     # the pre-try gate
 ```
@@ -56,8 +65,9 @@ appkatalog-packager registry keyring reg --root root.key --index <index pub> --a
 appkatalog-packager registry add reg app/out/1.0 --proof proof.json --host && appkatalog-packager registry build reg --index-key index.key
 HOME=... XDG_RUNTIME_DIR=... appkatalogd &
 appkatalog registry add file://$PWD/reg/ --key <root pub>
-appkatalog trust accept example.com <publisher pub>      # offline: its proof location is on the internet
-appkatalog install hello && ~/.appkatalog/bin/hello
+appkatalog install hello && ~/.appkatalog/bin/hello     # offline: the keys the registry vouches for are pinned
+appkatalog-tui                                           # Alt+X quits
+appkatalog-wui & appkatalog-wui open                     # the page in the browser, signed in by a one-time link
 ```
 
 ## Where it stands
@@ -84,6 +94,49 @@ appkatalog install hello && ~/.appkatalog/bin/hello
   the store service, brands, Windows/macOS desktop entries (the shim and
   the pipeline build and vet for every OS; Windows' shim and job object
   are untested in a VM).
+
+- **2026-11-18: after M1, the index vouches for publishers' keys**
+  (owner): 3d00eb8 (format, packager, check, daemon fallback, tests,
+  spec 2.1/3.2/3.7, examples re-signed with new throwaway keys).
+- **2026-11-18: M2 (the UIs), all but the GUI's wiring**:
+  8366c30 (akapi: the catalogue state, Media, rows/details for the UIs;
+  the daemon's pages socket appkatalogd-web.sock), b3bb989 (TUI),
+  4dc5dbc (page, pagesrv, WUI, TestWUI), c95f270 (VM smoke of TUI and
+  WUI), and the commit after it (handover, TUI smoke fix). **Pre-try
+  gate 2026-11-18 19:36: PASS** (tests 50 s with the page's node tests,
+  build 4 s, VM 76 s: CLI, TUI and WUI steps, the GUI not yet); vet
+  clean on linux, windows, darwin, freebsd.
+  - **The GUI is not wired**: desktop-web's page-titlebar flag
+    (`Config.PageTitleBar`, fat wrapper API v3) is still uncommitted in
+    desktop-web's tree (another agent). gui/ (main.go, notices.go,
+    startup.go, icon.go) and e2e/smoke/vm_gui.py are written against it
+    and vet clean with -tags fat on the working tree, left uncommitted on
+    purpose. When the flag lands: rebuild the fat wrapper in desk
+    (tools/desktop-web-fat.py setup, build), add appkatalog-gui
+    (tags fat) to smoke.json, call vm_gui.smoke_gui from vm.py after the
+    WUI, run the gate, commit.
+  - R308 (tray menu with Update all, badge) is not built: desktop-web is
+    the other agent's tree right now. The GUI's tray is desktop-web's
+    (Open/Quit); the update count is in the window title meanwhile.
+
+## Decisions made in M2 where the spec was silent (for the owner to confirm)
+1. The vouched keys are used only when the proof location cannot be
+   read; the proof always comes first (spec 3.2 now says so).
+2. The daemon's second socket for pages (spec 6.1 now says so); the
+   page server drops the browser's Origin after its own check.
+3. Open is offered only for an app whose main command has a menu entry
+   (a desktop app); command-line apps show no Open (Copy install
+   command in details).
+4. The first-install questions dialog (spec 6.4: file types, URL
+   handlers, autostart) is not built in any UI: akapi does not yet say
+   what an app would ask. Installs say no to all three.
+5. Sizes in the UIs are powers of 1000 (KB, MB, GB); the CLI keeps MiB.
+6. GUI notifications: updates available (when the count grows), an
+   update installed, a failed job, a key changed, a version marked
+   dangerous; installs the person started are not announced.
+7. The theme is per UI (the page's per browser, the TUI's in its own
+   file); the language is the daemon's setting.
+8. Remote access and Organisation parts of Settings are not shown (M4).
 
 ## Decisions made in M1 where the spec was silent (for the owner to confirm)
 1. **Offline/air-gapped publisher trust**: decided by the owner after M1
@@ -124,11 +177,19 @@ writers for the packager), vfs-operations (Copy, ConfineLinks,
 SafeModes), codecs-compress-xz, codecs-image-webp, graphics-svg,
 system-info-all (OS version), system-service-all (the user service),
 logging-config, flow (not yet: jobs are plain goroutines with contexts).
+M2: codecs-text-markdown (safe HTML), networking-http-server (Page,
+Hosts, Origins, SecurityHeaders, Launch, Mux, Server), graphics-fonts
+webfonts, app-client-typescript (the page), config-json,
+config-source-file, app-as-service (the WUI), system-open,
+system-process-all (Open), terminal-ui, terminal-ui-widgets,
+terminal-colors (TUI), desktop-web (GUI).
 Could use: networking-http-client Conditional for the registry refresh,
 flow for the jobs, xtend-strings NaturalCompare (min_os is compared by
 the daemon's own numeric parts today).
 
 ## Gaps filed (goframework app-requests.md)
+- M2: R319 (Checkbox.SetTitle), R320 (RadioGroup.SetOptions), R321 (the
+  Markdown view's raw HTML), terminal-ui-widgets; ledger f2db404.
 - R304 desktop entries (workaround internal/desktop, Linux/BSD), R308,
   R309 (M2) as before.
 - R317: the tar and zip writers can't make reproducible links and
@@ -136,8 +197,9 @@ the daemon's own numeric parts today).
 - R318: the archive readers clean absolute names silently.
 
 ## Next steps
-1. The owner tries M1 (the CLI) and answers the decisions above.
+0. Wire the GUI once desktop-web's page-titlebar flag lands (above), then
+   R308 in desktop-web under its rules, and the gate with the GUI.
+1. The owner tries M1/M2 (CLI, TUI, WUI) and answers the decisions above.
 2. tools/footprint-apps.json: add appkatalog's four programs (the
    framework's tool; its baseline file had someone else's edits).
-3. M2: the UIs (open question 12 decided: page-drawn title bar, R315
-   built), then M3 store, M4 fleet, M5 brands/other OSes/packages.
+3. M3 store, M4 fleet, M5 brands/other OSes/packages.

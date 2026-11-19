@@ -76,9 +76,11 @@ def smoke_tui(s, home, app_id):
                timeout=15, seen=lambda: tui.screen_text()[-1200:])
         # the strip: its pictures' frames (their captions are the frames'
         # titles, which a small terminal may have scrolled away)
-        strip = tui.screen_text()
-        s.check("Screen 1" in strip or strip.count("╰───") >= 3, "the screenshot strip", strip[-1200:])
+        tui.key("Tab")  # the first screenshot: the page scrolls to the strip
+        s.wait("the screenshot strip", lambda: "Screen 1" in tui.screen_text() or tui.screen_text().count("╰───") >= 4,
+               timeout=20, seen=lambda: tui.screen_text()[-1200:])
         tui.shot("details-overview")
+        tui.key("Tab", mods=["shift"])  # back on the tab strip
         tui.key("Right")
         s.wait("Versions", lambda: all(w in tui.screen_text() for w in ("Channel", "Tell me", "Make active", "Active")),
                timeout=10, seen=lambda: tui.screen_text()[-1200:])
@@ -112,12 +114,12 @@ def smoke_tui(s, home, app_id):
 
     with s.step("TUI: Ctrl+, opens Settings with the registry; Escape closes it"):
         tui.key("comma", mods=["ctrl"])
-        s.wait("Settings", lambda: all(w in tui.screen_text() for w in ("Appearance", "Registries", "Add registry")), timeout=10,
+        s.wait("Settings", lambda: all(w in tui.screen_text() for w in ("Language", "Registries", "Test")), timeout=10,
                seen=lambda: tui.screen_text()[-1200:])
         s.check("test.example" in tui.screen_text() or "Test" in tui.screen_text(), "the registry listed", tui.screen_text()[-1200:])
         tui.shot("settings")
         tui.key("Escape")
-        s.wait("Settings closed", lambda: "Appearance" not in tui.screen_text(), timeout=10)
+        s.wait("Settings closed", lambda: "Language (a code" not in tui.screen_text(), timeout=10)
 
     with s.step("TUI: Alt+X quits (the program ends, the daemon goes on)"):
         tui.key("Escape")  # the search cleared

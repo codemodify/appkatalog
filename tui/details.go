@@ -231,7 +231,11 @@ func (thisRef *details) showRow() {
 	if row.Publisher != "" && row.Publisher != publisher {
 		about = append(about, row.Publisher)
 	}
-	if key := map[string]string{"pinned": "key verified", "changed": "key changed", "first-install": "key not pinned yet"}[thisRef.data.Key]; thisRef.loaded && key != "" {
+	key := map[string]string{"pinned": "key verified", "changed": "key changed", "first-install": "key not pinned yet"}[thisRef.data.Key]
+	if thisRef.data.Key == "pinned" && thisRef.data.Trust.Vouched != "" {
+		key = "key vouched by " + thisRef.data.Trust.Vouched // as the page says
+	}
+	if thisRef.loaded && key != "" {
 		about = append(about, key)
 	}
 	switch {
