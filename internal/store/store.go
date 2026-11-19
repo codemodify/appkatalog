@@ -30,6 +30,7 @@ import (
 	"github.com/codemodify/appkatalog/internal/pack"
 	"github.com/codemodify/appkatalog/internal/sign"
 	httpclient "goframework.io/networking-http-client"
+	"goframework.io/resilience"
 	disk "goframework.io/vfs-source-disk"
 	statefile "goframework.io/vfs-statefile"
 )
@@ -74,7 +75,7 @@ type Store struct {
 	work sync.Mutex
 	// publishers limits each publisher's API requests (an address's are
 	// the server's: Handler).
-	publishers *keyedLimiter
+	publishers *resilience.KeyedLimiter
 }
 
 // persisted is state.json.
@@ -161,7 +162,7 @@ func New(ctx context.Context, config Config) (*Store, error) {
 	if saved.KeyChanges == nil {
 		saved.KeyChanges = map[string]KeyChange{}
 	}
-	thisRef := &Store{config: config, state: saved, publishers: newKeyedLimiter(config.PublisherRate, config.PublisherBurst, nil)}
+	thisRef := &Store{config: config, state: saved, publishers: perPublisher(config)}
 	thisRef.saver = statefile.NewSaver(folder, "state.json", thisRef.snapshot, statefile.Delay(100*time.Millisecond), statefile.Indent("\t"))
 	return thisRef, nil
 }

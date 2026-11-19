@@ -46,9 +46,8 @@ func (thisRef *Store) Handler(config ServerConfig) (handler http.Handler, err er
 		return nil, errors.New("the store listens off the loopback interface: give the names it is reached by (hosts)")
 	}
 	origins := httpserver.Origins(httpserver.OriginsOf(config.Listen, config.Hosts...)...)
-	addresses := newKeyedLimiter(thisRef.config.AddressRate, thisRef.config.AddressBurst, nil)
 	mux := httpserver.NewMux(httpserver.Hosts(names...), httpserver.SecurityHeaders(""), httpserver.Recover(nil))
-	api := mux.With(perAddress(addresses, 5*time.Second), httpserver.BodyLimit(format.MaxUpload))
+	api := mux.With(httpserver.RateLimitBy(perAddress(thisRef.config), nil, 5*time.Second), httpserver.BodyLimit(format.MaxUpload))
 	api.HandleFunc("POST "+pack.StoreUploads, func(w http.ResponseWriter, r *http.Request) {
 		state, err := thisRef.Upload(r.Context(), r)
 		if err != nil {

@@ -90,7 +90,10 @@ def smoke_tui(s, home, app_id):
 
     with s.step("TUI: Enter opens the details, Overview with the screenshot strip; Right shows Versions"):
         tui.key("Return")
-        s.wait("Overview", lambda: all(w in tui.screen_text() for w in ("Overview", "Versions", "Copy install command", "App ID " + app_id)),
+        # the tabs, and the page loaded (its description): the App ID row
+        # sits below the fold once it is (the host test reads it), so it
+        # was seen only when a poll came before the details' reload
+        s.wait("Overview", lambda: all(w in tui.screen_text() for w in ("Overview", "Versions", "Says hello to whoever runs it")),
                timeout=15, seen=lambda: tui.screen_text()[-1200:])
         # the strip: its pictures' frames (their captions are the frames'
         # titles, which a small terminal may have scrolled away)

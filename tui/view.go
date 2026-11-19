@@ -195,6 +195,9 @@ func (thisRef *view) build() ui.Widget {
 		thisRef.root.AddCommand(ui.Command{Name: each.name, Title: each.title, Keys: []string{each.key}, Hidden: true, Run: actions[each.name]})
 	}
 	app.After(0, thisRef.bindLegacy)
+	// A terminal slow to answer at start (one just opened, a busy
+	// machine) is known later: its answers decide the keys again.
+	app.OnCapabilities(thisRef.bindLegacy)
 	thisRef.setTips()
 	app.Do(func() { thisRef.search.Focus() })
 	return thisRef.root

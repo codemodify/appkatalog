@@ -38,7 +38,6 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"time"
 
 	"github.com/codemodify/appkatalog/akapi"
 	"github.com/codemodify/appkatalog/internal/link"
@@ -102,11 +101,7 @@ func run(given flags) error {
 		}
 		options.Token = strings.TrimSpace(string(data))
 	}
-	app := ui.New(ui.Options{Mouse: ui.MouseAll, Title: "appkatalog",
-		// a terminal slow to answer at start (one just opened, a busy
-		// machine) is given a second: its answers decide the keys (the
-		// kitty keyboard protocol, or the Alt+ fallbacks)
-		ProbeTimeout: time.Second})
+	app := ui.New(ui.Options{Mouse: ui.MouseAll, Title: "appkatalog"})
 	view := newView(app, themeFile())
 	owntheme.Apply(app, view.themePath) // Light until Dark is picked
 	root := view.build()
