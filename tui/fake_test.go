@@ -119,6 +119,7 @@ func (thisRef *fakeKatalog) Install(_ context.Context, request akapi.InstallRequ
 	thisRef.lock.Lock()
 	defer thisRef.lock.Unlock()
 	thisRef.note("install %s %s", request.ID, request.Version)
+	thisRef.note("answers defaults=%v handlers=%v autostart=%v", request.Defaults, request.Handlers, request.Autostart)
 	return akapi.Job{ID: "j-install", App: request.ID, Kind: "install", Phase: akapi.PhaseQueued}, nil
 }
 

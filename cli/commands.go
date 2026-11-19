@@ -355,7 +355,7 @@ func install(inv *cliflags.Invocation) error {
 	}
 	api, _ := katalog()
 	job, err := api.Install(current.ctx, akapi.InstallRequest{ID: arg.ID, Version: arg.Version, Channel: arg.Channel, Use: flags.Use,
-		AllowYanked: flags.AllowYanked, Defaults: flags.Defaults, Autostart: flags.Autostart, TakeCommands: flags.TakeCommands})
+		AllowYanked: flags.AllowYanked, Defaults: flags.Defaults, Handlers: flags.Defaults, Autostart: flags.Autostart, TakeCommands: flags.TakeCommands})
 	if err != nil {
 		return err
 	}

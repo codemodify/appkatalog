@@ -98,6 +98,11 @@ def release(s, work, version, seq, name="hello", big=0):
         "permissions": ["files-home"],
         "data": {"*": [f"{{home}}/.config/{name}"]},
     }
+    if name == "greet":
+        # the first install's questions (spec 6.4)
+        source["commands"][0]["opens"] = {"file_types": [{"mime": "application/x-greet", "extensions": ["greet"],
+                                                          "description": {"en": "Greetings"}, "default": "ask"}]}
+        source["commands"][0]["autostart"] = {"args": ["--quiet"], "ask": True}
     if name == "hello":
         shots = []
         for index, shade in enumerate((70, 150, 210)):

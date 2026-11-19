@@ -411,6 +411,9 @@ func (thisRef *Service) record(id string, choice chosen, request akapi.InstallRe
 	if request.Defaults {
 		app.Defaults = true
 	}
+	if request.Handlers {
+		app.Handlers = true
+	}
 	if request.Autostart {
 		app.Autostart = true
 	}

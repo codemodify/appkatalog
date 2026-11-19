@@ -886,3 +886,34 @@ func TestWhatTheUIsShow(t *testing.T) {
 		t.Fatalf("the catalogue's state after the update: %+v", state)
 	}
 }
+
+// TestFirstInstallQuestions: the daemon says what a first install asks
+// (spec 6.4: file types and URL schemes whose default is "ask", an
+// autostart), the answers are kept, and only what was said yes to is
+// done.
+func TestFirstInstallQuestions(t *testing.T) {
+	id := "example.com/hello"
+	w := newWorld(t)
+	w.publish(w.release(app{name: "hello", version: "1.0", seq: 1, menu: true, asks: true}))
+	d := newDaemon(t, nil)
+	d.join(w, true)
+	rows, err := d.s.Catalogue(background, akapi.Filter{})
+	must(t, err)
+	asks := rows[0].Asks
+	if asks == nil || len(asks.FileTypes) != 1 || asks.FileTypes[0] != "App hello files (.hello)" || len(asks.Schemes) != 1 || asks.Schemes[0] != "hello-app" || !asks.Autostart {
+		t.Fatalf("the questions: %+v", asks)
+	}
+	done(t, d.install(akapi.InstallRequest{ID: id, Defaults: true, Autostart: true}))
+	rows, err = d.s.Catalogue(background, akapi.Filter{})
+	must(t, err)
+	if rows[0].Asks != nil || rows[0].Answers == nil || !rows[0].Answers.Defaults || rows[0].Answers.Handlers || !rows[0].Answers.Autostart {
+		t.Fatalf("the answers kept: %+v %+v", rows[0].Asks, rows[0].Answers)
+	}
+	list, _ := os.ReadFile(filepath.Join(d.home, ".config", "mimeapps.list"))
+	if !strings.Contains(string(list), "application/x-hello=") || strings.Contains(string(list), "x-scheme-handler/hello-app=") {
+		t.Fatalf("the defaults: only the file type said yes to:\n%s", list)
+	}
+	if _, err := os.Stat(filepath.Join(d.home, ".config", "autostart", "appkatalog-example-com-hello-hello.desktop")); err != nil {
+		t.Fatalf("the autostart said yes to: %v", err)
+	}
+}

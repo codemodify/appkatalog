@@ -180,7 +180,7 @@ func (thisRef *Service) desktopFor(app *installedApp) {
 	var record format.AppRecord
 	format.Decode("app", app.App, &record)
 	entry := desktop.App{ID: app.ID, Title: record.Title, Comment: record.Summary, Language: thisRef.settings.Language,
-		Defaults: app.Defaults, Autostart: app.Autostart}
+		Defaults: app.Defaults, Handlers: app.Handlers, Autostart: app.Autostart}
 	if version.Icon != "" {
 		entry.Icon = thisRef.mediaFile(version.Icon)
 	}

@@ -186,6 +186,29 @@ type Row struct {
 	Menu    bool   `json:"menu,omitempty"`
 	// PublisherName is the publisher's display name.
 	PublisherName string `json:"publisher_name,omitempty"`
+	// Asks is what a first install of the latest version asks (spec
+	// 6.4), nil when nothing or when installed.
+	Asks *Asks `json:"asks,omitempty"`
+	// Answers are what the person said at the first install, when
+	// installed.
+	Answers *Answers `json:"answers,omitempty"`
+}
+
+// Asks are the first install's questions, from the manifest: the file
+// types and URL schemes whose default is "ask", and an autostart.
+type Asks struct {
+	// FileTypes are the types in words: "Commander sessions (.cmdsession)".
+	FileTypes []string `json:"file_types,omitempty"`
+	// Schemes are the URL schemes: "commander".
+	Schemes   []string `json:"schemes,omitempty"`
+	Autostart bool     `json:"autostart,omitempty"`
+}
+
+// Answers are the first install's answers, kept.
+type Answers struct {
+	Defaults  bool `json:"defaults"`
+	Handlers  bool `json:"handlers"`
+	Autostart bool `json:"autostart"`
 }
 
 // Details is an app's details.
@@ -257,9 +280,12 @@ type InstallRequest struct {
 	// AllowYanked installs a yanked version asked for explicitly (CLI
 	// only, spec 3.6).
 	AllowYanked bool `json:"allow_yanked,omitempty"`
-	// Defaults makes the app the default for its file types and URL
-	// schemes; Autostart starts it at login: the user said yes.
+	// The first install's answers (spec 6.4; Row.Asks says what the app
+	// asks): Defaults makes it the default for the file types it asks to
+	// open, Handlers for the URL schemes it asks to handle, Autostart
+	// starts it at login. Each is no unless the person said yes.
 	Defaults  bool `json:"defaults,omitempty"`
+	Handlers  bool `json:"handlers,omitempty"`
 	Autostart bool `json:"autostart,omitempty"`
 	// TakeCommands lets the app take command names another app owns.
 	TakeCommands bool `json:"take_commands,omitempty"`

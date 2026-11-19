@@ -1958,7 +1958,14 @@ at most 1100x660), with **a title bar holding the app's icon and title**
 - **Install dialog** (first install only, filled in): shows the
   permissions, and asks the questions the manifest makes askable: "Open
   .cmdsession files with Commander by default?", "Handle commander: links?",
-  "Start Commander at login?". Each defaults to No.
+  "Start Commander at login?". Each defaults to No. (Built in M2, the owner:
+  the daemon gives `Row.Asks`: the file types and URL schemes whose
+  `default` is `ask`, and an autostart that asks; the GUI, the WUI and
+  the TUI show one dialog, its boxes unticked, Cancel installs nothing;
+  `InstallRequest.Defaults` (file types), `Handlers` (URL schemes),
+  `Autostart`; the answers kept, `Row.Answers`. The CLI asks nothing:
+  `--defaults` says yes to file types and URL schemes, `--autostart` to
+  starting at login.)
 
 ### 6.5 Settings (decision: agoratool's Settings kept)
 

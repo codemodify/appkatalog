@@ -79,12 +79,22 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
     with s.step("WUI: Install shows live progress in the row, then the version pair, no reload", timeout=120):
         marker = page.eval(WATCH)
         page.click(f".row[data-id=\"{GREET}\"] button.primary")
+        # its first install asks: the file type ticked, starting at login not
+        page.wait("the first install's questions", "document.getElementById('first-install').open && !!document.getElementById('ask-defaults') && !!document.getElementById('ask-autostart')", timeout=10)
+        s.check("Open Greetings (.greet) with Greet by default" in page.eval("document.getElementById('first-install').innerText"), "the question in words")
+        page.shot("first-install")
+        page.click("#ask-defaults")
+        page.click("#first-install-go")
         page.wait("greet installed", f"{row(GREET)}.querySelector('.installed')?.textContent === '1.0'", timeout=90)
         phases = page.eval("window.__phases")
         s.note(f"wui: the phases the row showed: {phases}")
         s.check(len(phases) >= 1 and page.eval("window.__bars") > 0, "the phase in words and a bar in the row", json.dumps(phases))
         s.check(page.eval("window.__marker") == marker, "no reload (the page's own state kept)")
         s.check("not installed" not in text_of(page, GREET), "greet's row in place, installed", text_of(page, GREET))
+        answers = json.loads(run(s, home, ["appkatalog", "list", "--installed", "--json"]))
+        greet_answers = next(a for a in answers["apps"] if a["id"] == GREET).get("answers", {})
+        s.check(greet_answers.get("defaults") is True and not greet_answers.get("autostart"), "the answers kept: the file type yes, login no", json.dumps(greet_answers))
+        s.check(not (home.folder / ".config/autostart/appkatalog-example-com-greet-greet.desktop").exists(), "no autostart entry (said no)")
         page.shot("installed")
 
     with s.step("WUI: Update in the row", timeout=120):

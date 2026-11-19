@@ -684,14 +684,6 @@ func (thisRef *view) act(row akapi.Row, job *akapi.Job) {
 	}
 }
 
-// install starts an install; use makes the version active.
-func (thisRef *view) install(id, version string, use bool) {
-	thisRef.call(func(ctx context.Context, katalog akapi.Katalog) error {
-		_, err := katalog.Install(ctx, akapi.InstallRequest{ID: id, Version: version, Use: use})
-		return err
-	}, nil)
-}
-
 // update starts an app's update.
 func (thisRef *view) update(id string) {
 	thisRef.call(func(ctx context.Context, katalog akapi.Katalog) error {

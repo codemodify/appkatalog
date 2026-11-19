@@ -12,6 +12,18 @@ export interface AddRegistryRequest {
 	key?: string;
 }
 
+export interface Answers {
+	defaults: boolean;
+	handlers: boolean;
+	autostart: boolean;
+}
+
+export interface Asks {
+	file_types?: string[] | null;
+	schemes?: string[] | null;
+	autostart?: boolean;
+}
+
 export interface CatalogueState {
 	revision: number;
 	updates: number;
@@ -47,6 +59,8 @@ export interface Details {
 	command?: string;
 	menu?: boolean;
 	publisher_name?: string;
+	asks?: Asks | null;
+	answers?: Answers | null;
 	description?: string;
 	license?: string;
 	links?: Record<string, string> | null;
@@ -92,6 +106,7 @@ export interface InstallRequest {
 	use?: boolean;
 	allow_yanked?: boolean;
 	defaults?: boolean;
+	handlers?: boolean;
 	autostart?: boolean;
 	take_commands?: boolean;
 }
@@ -212,6 +227,8 @@ export interface Row {
 	command?: string;
 	menu?: boolean;
 	publisher_name?: string;
+	asks?: Asks | null;
+	answers?: Answers | null;
 }
 
 export interface SetActiveRequest {
@@ -232,6 +249,7 @@ export interface Settings {
 	install?: string;
 	yanked?: string;
 	key_change?: string;
+	vouched?: string;
 	http_mirrors?: boolean;
 	downloads?: number;
 	cache_mib?: number;

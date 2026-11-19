@@ -117,9 +117,16 @@ func (thisRef *Freedesktop) Install(app App) ([]string, error) {
 			if err := write(filepath.Join(data, "applications", id+".desktop"), entry); err != nil {
 				return made, err
 			}
-			if app.Defaults {
-				for _, kind := range types {
-					defaults = append(defaults, kind+"="+id+".desktop")
+			if command.Opens != nil {
+				for _, kind := range command.Opens.FileTypes {
+					if app.Defaults && kind.Default == "ask" {
+						defaults = append(defaults, kind.MIME+"="+id+".desktop")
+					}
+				}
+				for _, scheme := range command.Opens.URLSchemes {
+					if app.Handlers && scheme.Default == "ask" {
+						defaults = append(defaults, "x-scheme-handler/"+scheme.Scheme+"="+id+".desktop")
+					}
 				}
 			}
 		}

@@ -2,7 +2,7 @@
 // of the page shares (the list, the details window, Settings).
 
 import { NotConnectedError } from "app-client-typescript";
-import type { CatalogueState, Job, Katalog, Registry, Row, Storage } from "./akapi.ts";
+import type { Asks, CatalogueState, Job, Katalog, Registry, Row, Storage } from "./akapi.ts";
 import { over } from "./words.ts";
 
 export const state = {
@@ -93,7 +93,75 @@ export function registryName(id: string): string {
 }
 
 // The actions.
-export const install = (id: string, version?: string, use?: boolean) => call((k) => k.Install({ id, version, use }));
+// install installs an app; a first install of an app that asks
+// something (spec 6.4: its file types, URL schemes, starting at login)
+// asks it first, in one dialog, each answer no unless ticked.
+export async function install(id: string, version?: string, use?: boolean): Promise<void> {
+	const row = state.rows.find((each) => each.id === id);
+	const asks = row && !(row.installed ?? []).length ? row.asks : undefined;
+	if (!asks) {
+		await call((k) => k.Install({ id, version, use }));
+		return;
+	}
+	const answers = await askFirstInstall(row!.title || id, asks);
+	if (!answers) return; // cancelled: nothing installed
+	await call((k) => k.Install({ id, version, use, ...answers }));
+}
+
+function askFirstInstall(title: string, asks: Asks): Promise<{ defaults: boolean; handlers: boolean; autostart: boolean } | undefined> {
+	const dialog = document.getElementById("first-install") as HTMLDialogElement;
+	return new Promise((resolve) => {
+		let answered = false;
+		const box = (id: string, text: string) => {
+			const input = document.createElement("input");
+			input.type = "checkbox";
+			input.id = id;
+			const label = document.createElement("label");
+			label.append(input, " " + text);
+			const line = document.createElement("p");
+			line.append(label);
+			return { input, line };
+		};
+		const types = asks.file_types?.length ? box("ask-defaults", `Open ${asks.file_types.join(", ")} with ${title} by default`) : undefined;
+		const schemes = asks.schemes?.length ? box("ask-handlers", `Handle ${asks.schemes.map((s) => s + ":").join(", ")} links with ${title}`) : undefined;
+		const login = asks.autostart ? box("ask-autostart", `Start ${title} at login`) : undefined;
+		const finish = (answers?: { defaults: boolean; handlers: boolean; autostart: boolean }) => {
+			if (answered) return;
+			answered = true;
+			if (dialog.open) dialog.close();
+			resolve(answers);
+		};
+		const head = document.createElement("div");
+		head.className = "dialog-head";
+		const h2 = document.createElement("h2");
+		h2.id = "first-install-title";
+		h2.textContent = `Install ${title}`;
+		head.append(h2);
+		const body = document.createElement("div");
+		body.className = "dialog-body";
+		const intro = document.createElement("p");
+		intro.textContent = `${title} asks:`;
+		body.append(intro, ...[types, schemes, login].filter((each) => each).map((each) => each!.line));
+		const foot = document.createElement("div");
+		foot.className = "dialog-foot";
+		const cancelButton = document.createElement("button");
+		cancelButton.type = "button";
+		cancelButton.id = "first-install-cancel";
+		cancelButton.textContent = "Cancel";
+		cancelButton.onclick = () => finish(undefined);
+		const go = document.createElement("button");
+		go.type = "button";
+		go.id = "first-install-go";
+		go.className = "primary";
+		go.textContent = "Install";
+		go.onclick = () => finish({ defaults: !!types?.input.checked, handlers: !!schemes?.input.checked, autostart: !!login?.input.checked });
+		foot.append(cancelButton, go);
+		dialog.replaceChildren(head, body, foot);
+		dialog.addEventListener("close", () => finish(undefined), { once: true });
+		dialog.showModal();
+		go.focus();
+	});
+}
 export const update = (id: string) => call((k) => k.Update({ ids: [id] }));
 export const updateAll = () => call((k) => k.Update({ all: true }));
 export const cancel = (job: string) => call((k) => k.Cancel(job));

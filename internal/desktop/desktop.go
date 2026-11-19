@@ -25,9 +25,12 @@ type App struct {
 	// Icon is a PNG the daemon encoded (never the publisher's bytes), ""
 	// for none.
 	Icon string
-	// Defaults and Autostart are what the user said yes to.
-	Defaults, Autostart bool
-	Commands            []Command
+	// What the user said yes to (the first install's questions, spec
+	// 6.4): Defaults makes the app the default for the file types it asks
+	// to open (default "ask"), Handlers for the URL schemes it asks to
+	// handle, Autostart starts it at login.
+	Defaults, Handlers, Autostart bool
+	Commands                      []Command
 }
 
 // Command is a command with a menu entry, file types, URL schemes or

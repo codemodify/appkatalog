@@ -461,3 +461,61 @@ func TestNarrow(t *testing.T) {
 	})
 	screenshot(t, driver, "tui-narrow-details.txt")
 }
+
+// TestFirstInstallAsks: a first install of an app that asks something
+// asks it first, the page's words, nothing ticked, Install focused;
+// Cancel and Escape install nothing; Install sends what was ticked; every
+// install path asks (Ctrl+Enter, the details' Install).
+func TestFirstInstallAsks(t *testing.T) {
+	driver, thisRef, fake := start(t)
+	fake.setRow("example.com/zeta", func(row *akapi.Row) {
+		row.Asks = &akapi.Asks{FileTypes: []string{"Zeta files (.zeta)"}, Schemes: []string{"zeta"}, Autostart: true}
+	})
+	driver.App.Do(func() { thisRef.catalogueState(akapi.CatalogueState{Revision: 2, Updates: 1}) })
+	driver.Wait(func() bool { row, _ := thisRef.rowOf("example.com/zeta"); return row.Asks != nil })
+	installs := func() int {
+		fake.lock.Lock()
+		defer fake.lock.Unlock()
+		count := 0
+		for _, call := range fake.calls {
+			if strings.HasPrefix(call, "install ") {
+				count++
+			}
+		}
+		return count
+	}
+
+	driver.Press("ctrl+f", "down", "end", "ctrl+enter")
+	driver.Wait(func() bool { return strings.Contains(driver.Screen(), "Zeta asks:") })
+	screen := driver.Screen()
+	for _, want := range []string{"Install Zeta", "[ ] Open Zeta files (.zeta) with Zeta by default", "[ ] Handle zeta: links with Zeta",
+		"[ ] Start Zeta at login", "Cancel", "Install"} {
+		if !strings.Contains(screen, want) {
+			t.Errorf("%q not in the first install's dialog:\n%s", want, screen)
+		}
+	}
+	screenshot(t, driver, "tui-first-install.txt")
+	driver.Press("escape")
+	driver.Wait(func() bool { return !strings.Contains(driver.Screen(), "Zeta asks:") })
+	driver.Press("ctrl+enter")
+	driver.Wait(func() bool { return strings.Contains(driver.Screen(), "Zeta asks:") })
+	driver.Click(columnOf(driver, "Cancel"))
+	driver.Wait(func() bool { return !strings.Contains(driver.Screen(), "Zeta asks:") })
+	if installs() != 0 {
+		t.Fatal("Escape or Cancel installed")
+	}
+
+	// the details' Install: tick the file types and the login, Install
+	driver.Press("enter")
+	driver.Wait(func() bool { return thisRef.details != nil && thisRef.details.loaded })
+	driver.Click(columnOf(driver, "Install 3.1 MB"))
+	driver.Wait(func() bool { return strings.Contains(driver.Screen(), "Zeta asks:") })
+	// from Install (focused): Open… ticked, Handle… not, Start… ticked, Cancel, Install
+	driver.Press("tab", "space", "tab", "tab", "space", "tab", "tab", "enter")
+	driver.Wait(func() bool { return fake.called("install example.com/zeta ") })
+	if !fake.called("answers defaults=true handlers=false autostart=true") {
+		fake.lock.Lock()
+		defer fake.lock.Unlock()
+		t.Fatalf("the answers sent: %v", fake.calls)
+	}
+}

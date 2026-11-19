@@ -188,6 +188,7 @@ func (thisRef *Service) row(id string) (akapi.Row, bool) {
 			if !installed {
 				main := release.MainCommand()
 				row.Command, row.Menu = main.Name, main.Menu != nil
+				row.Asks = asksOf(release, lang)
 			}
 			row.Approved = registry.Approved(source.parsed.Manifest.Versions[i], release, source.registry.verified.Body.Registry.ID, thisRef.approvalKeys(source.registry))
 			if installed && row.Policy != akapi.PolicyHold {
@@ -212,6 +213,7 @@ func (thisRef *Service) row(id string) (akapi.Row, bool) {
 	}
 	row.Icon = thisRef.iconOf(id, all)
 	if installed {
+		row.Answers = &akapi.Answers{Defaults: app.Defaults, Handlers: app.Handlers, Autostart: app.Autostart}
 		if active, ok := app.Versions[app.Active]; ok {
 			main := releaseOf(active).MainCommand()
 			row.Command, row.Menu = main.Name, main.Menu != nil
@@ -222,6 +224,45 @@ func (thisRef *Service) row(id string) (akapi.Row, bool) {
 	}
 	row.Job = thisRef.jobs.current(id)
 	return row, true
+}
+
+// asksOf is what a first install of release asks (spec 6.4): its
+// file types and URL schemes whose default is "ask", its autostart.
+func asksOf(release format.Release, lang string) *akapi.Asks {
+	asks := &akapi.Asks{}
+	for _, command := range release.Commands {
+		if command.Opens != nil {
+			for _, kind := range command.Opens.FileTypes {
+				if kind.Default != "ask" {
+					continue
+				}
+				words := kind.Description.In(lang)
+				if words == "" {
+					words = kind.MIME
+				}
+				var extensions []string
+				for _, extension := range kind.Extensions {
+					extensions = append(extensions, "."+extension)
+				}
+				if len(extensions) > 0 {
+					words += " (" + strings.Join(extensions, ", ") + ")"
+				}
+				asks.FileTypes = append(asks.FileTypes, words)
+			}
+			for _, scheme := range command.Opens.URLSchemes {
+				if scheme.Default == "ask" {
+					asks.Schemes = append(asks.Schemes, scheme.Scheme)
+				}
+			}
+		}
+		if command.Autostart != nil && command.Autostart.Ask {
+			asks.Autostart = true
+		}
+	}
+	if len(asks.FileTypes) == 0 && len(asks.Schemes) == 0 && !asks.Autostart {
+		return nil
+	}
+	return asks
 }
 
 // iconOf is an app's icon: the active version's, else the newest

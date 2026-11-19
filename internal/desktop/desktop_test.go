@@ -12,10 +12,10 @@ import (
 func TestFreedesktop(t *testing.T) {
 	home := t.TempDir()
 	integration := &Freedesktop{Home: home, NoTools: true}
-	app := App{ID: "example.com/tool", Title: format.Text{"en": "Tool"}, Language: "en", Defaults: true, Autostart: true,
+	app := App{ID: "example.com/tool", Title: format.Text{"en": "Tool"}, Language: "en", Defaults: true, Handlers: true, Autostart: true,
 		Commands: []Command{{Name: "tool", Shim: "/home/a b/.appkatalog/bin/tool",
 			Menu:      &format.Menu{Title: format.Text{"en": "Tool", "pt-BR": "Ferramenta"}, Categories: []string{"Utility"}, Terminal: true},
-			Opens:     &format.Opens{FileTypes: []format.FileType{{MIME: "application/x-tool", Extensions: []string{"tl"}, Default: "ask"}}, URLSchemes: []format.URLScheme{{Scheme: "tool"}}},
+			Opens:     &format.Opens{FileTypes: []format.FileType{{MIME: "application/x-tool", Extensions: []string{"tl"}, Default: "ask"}}, URLSchemes: []format.URLScheme{{Scheme: "tool"}, {Scheme: "tool-ask", Default: "ask"}}},
 			Autostart: &format.Autostart{Args: []string{"--tray", "50%"}, Ask: true}}}}
 	must := func(err error) {
 		if err != nil {
@@ -29,7 +29,7 @@ func TestFreedesktop(t *testing.T) {
 	must(err)
 	entry, err := os.ReadFile(filepath.Join(home, ".local/share/applications/appkatalog-example-com-tool-tool.desktop"))
 	must(err)
-	for _, want := range []string{`Exec="/home/a b/.appkatalog/bin/tool" %U`, "Name[pt_BR]=Ferramenta", "Terminal=true", "MimeType=application/x-tool;x-scheme-handler/tool;", "Categories=Utility;"} {
+	for _, want := range []string{`Exec="/home/a b/.appkatalog/bin/tool" %U`, "Name[pt_BR]=Ferramenta", "Terminal=true", "MimeType=application/x-tool;x-scheme-handler/tool;x-scheme-handler/tool-ask;", "Categories=Utility;"} {
 		if !strings.Contains(string(entry), want) {
 			t.Errorf("the entry lacks %q:\n%s", want, entry)
 		}
@@ -40,7 +40,9 @@ func TestFreedesktop(t *testing.T) {
 		t.Errorf("the autostart entry:\n%s", autostart)
 	}
 	defaults, _ := os.ReadFile(list)
-	if !strings.Contains(string(defaults), "application/x-tool=appkatalog-example-com-tool-tool.desktop") || !strings.Contains(string(defaults), "text/plain=gedit.desktop") {
+	// the defaults asked for only: tool-ask's scheme, not tool's
+	if !strings.Contains(string(defaults), "application/x-tool=appkatalog-example-com-tool-tool.desktop") || !strings.Contains(string(defaults), "text/plain=gedit.desktop") ||
+		!strings.Contains(string(defaults), "x-scheme-handler/tool-ask=appkatalog-example-com-tool-tool.desktop") || strings.Contains(string(defaults), "x-scheme-handler/tool=") {
 		t.Errorf("mimeapps.list:\n%s", defaults)
 	}
 	integration.Remove(made)

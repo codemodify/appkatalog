@@ -75,6 +75,9 @@ type app struct {
 	// shots adds two screenshots and a markdown description (the UIs'
 	// fixtures).
 	shots bool
+	// asks adds a file type and a URL scheme whose default is "ask", and
+	// an autostart: the first install's questions.
+	asks bool
 }
 
 // release builds, signs and returns out/<version> for an app.
@@ -96,6 +99,13 @@ func (thisRef *world) release(a app) string {
 			source["media"] = map[string]any{"icon": "art/icon.png"}
 			must(t, os.MkdirAll(filepath.Join(src, "art"), 0o755))
 			must(t, os.WriteFile(filepath.Join(src, "art", "icon.png"), iconPNG(), 0o644))
+		}
+		if a.asks {
+			command["opens"] = map[string]any{
+				"file_types":  []any{map[string]any{"mime": "application/x-" + a.name, "extensions": []string{a.name}, "description": map[string]string{"en": "App " + a.name + " files"}, "default": "ask"}},
+				"url_schemes": []any{map[string]any{"scheme": a.name + "-app", "default": "ask"}},
+			}
+			command["autostart"] = map[string]any{"args": []string{"--tray"}, "ask": true}
 		}
 		source["commands"] = []any{command}
 		if a.shots {

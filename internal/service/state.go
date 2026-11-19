@@ -40,6 +40,7 @@ type installedApp struct {
 	Desktop []string `json:"desktop,omitempty"`
 	// Defaults and Autostart: what the user said yes to.
 	Defaults  bool `json:"defaults,omitempty"`
+	Handlers  bool `json:"handlers,omitempty"`
 	Autostart bool `json:"autostart,omitempty"`
 }
 
