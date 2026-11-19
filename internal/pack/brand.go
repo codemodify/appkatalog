@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"image"
 	"image/png"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -16,6 +18,8 @@ import (
 	"github.com/codemodify/appkatalog/internal/format"
 	"github.com/codemodify/appkatalog/internal/icons"
 	"github.com/codemodify/appkatalog/internal/sign"
+	icns "goframework.io/codecs-image-icns"
+	ico "goframework.io/codecs-image-ico"
 )
 
 // Brands (spec 8.5): appkatalog-packager brand init, sign-config and
@@ -276,15 +280,21 @@ func writeIcons(logo []byte, folder string) error {
 	if err != nil {
 		return err
 	}
-	ico, err := icons.ICO(pngs)
-	if err != nil {
-		return err
+	files := map[string][]byte{}
+	for name, encode := range map[string]struct {
+		sizes  []int
+		encode func(io.Writer, []image.Image) error
+	}{"appkatalog.ico": {icons.ICOSizes, ico.Encode}, "appkatalog.icns": {icons.ICNSSizes, icns.Encode}} {
+		images, err := icons.Images(pngs, encode.sizes)
+		if err != nil {
+			return err
+		}
+		var out bytes.Buffer
+		if err := encode.encode(&out, images); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		files[name] = out.Bytes()
 	}
-	icns, err := icons.ICNS(pngs)
-	if err != nil {
-		return err
-	}
-	files := map[string][]byte{"appkatalog.ico": ico, "appkatalog.icns": icns}
 	for _, size := range icons.Freedesktop {
 		files[filepath.Join("hicolor", fmt.Sprintf("%dx%d", size, size), "apps", "appkatalog.png")] = pngs[size]
 	}

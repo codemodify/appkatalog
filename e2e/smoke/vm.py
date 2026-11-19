@@ -177,11 +177,11 @@ def smoke(s):
     entry = home.folder / ".local/share/applications/appkatalog-example-com-hello-hello.desktop"
     with s.step("the menu entry and its icon"):
         text = entry.read_text()
-        s.check(f'Exec="{home.folder}/.appkatalog/bin/hello"' in text, "Exec is the shim", text)
+        s.check(f'Exec={home.folder}/.appkatalog/bin/hello' in text, "Exec is the shim", text)
         s.check("Name=Hello" in text and "Name[de]=Hallo" in text, "the title and its translation", text)
-        s.check("Icon=appkatalog-example-com-hello" in text, "the icon named", text)
-        for size in (48, 64, 128, 256):
-            icon = home.folder / f".local/share/icons/hicolor/{size}x{size}/apps/appkatalog-example-com-hello.png"
+        s.check("Icon=appkatalog-example-com-hello-hello" in text, "the icon named", text)
+        for size in (16, 48, 64):  # system-desktop-entries makes none larger than the icon (the fixture's is 64)
+            icon = home.folder / f".local/share/icons/hicolor/{size}x{size}/apps/appkatalog-example-com-hello-hello.png"
             s.check(icon.exists() and icon.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n", f"the {size}px icon", str(icon))
         validate = subprocess.run(["sh", "-c", f"command -v desktop-file-validate >/dev/null && desktop-file-validate '{entry}' || true"],
                                   capture_output=True, text=True, timeout=30)

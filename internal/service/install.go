@@ -255,7 +255,9 @@ func (thisRef *Service) install(ctx context.Context, current *job, request akapi
 
 	// link, switch and record
 	thisRef.jobs.phase(current, akapi.PhaseLink)
-	if err := thisRef.record(id, choice, request, icon, newest || request.Use); err != nil {
+	desktopNotes, err := thisRef.record(id, choice, request, icon, newest || request.Use)
+	thisRef.jobs.note(current, desktopNotes...)
+	if err != nil {
 		os.RemoveAll(target)
 		return err
 	}
@@ -399,7 +401,7 @@ func checkFile(path string, size int64, sum string) error {
 // record links the new version (shims, commands.json, desktop entries
 // when it becomes active), switches when it should, and records it; a
 // failure undoes the shims and entries it made.
-func (thisRef *Service) record(id string, choice chosen, request akapi.InstallRequest, icon string, activate bool) error {
+func (thisRef *Service) record(id string, choice chosen, request akapi.InstallRequest, icon string, activate bool) (notes []string, err error) {
 	thisRef.lock.Lock()
 	defer thisRef.lock.Unlock()
 	app := thisRef.installed.Apps[id]
@@ -436,16 +438,16 @@ func (thisRef *Service) record(id string, choice chosen, request akapi.InstallRe
 		app.Versions = previous.Versions
 		*app = previous
 		thisRef.unlinkCommands(made)
-		return err
+		return notes, err
 	}
 	if activate {
 		app.Active = choice.release.Version
 		if err := thisRef.writeActive(id, app.Active); err != nil {
 			*app = previous
 			thisRef.unlinkCommands(made)
-			return err
+			return notes, err
 		}
-		thisRef.desktopFor(app)
+		notes = thisRef.desktopFor(app)
 	}
 	thisRef.installed.Apps[id] = app
 	if err := thisRef.save("installed.json"); err != nil {
@@ -457,9 +459,9 @@ func (thisRef *Service) record(id string, choice chosen, request akapi.InstallRe
 			delete(thisRef.installed.Apps, id)
 		}
 		thisRef.unlinkCommands(made)
-		return err
+		return notes, err
 	}
-	return nil
+	return notes, nil
 }
 
 func maps(versions map[string]*installedVersion) map[string]*installedVersion {

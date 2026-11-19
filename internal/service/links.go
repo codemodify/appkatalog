@@ -165,22 +165,22 @@ func (thisRef *Service) pruneCommands(app *installedApp) error {
 // desktopFor makes the active version's desktop entries in place of the
 // ones made before (spec 5.5: they point at the shim, so a switch only
 // changes titles and icons); a failure is logged, never the install's;
-// under the lock.
-func (thisRef *Service) desktopFor(app *installedApp) {
+// under the lock. It gives what the person is to be told.
+func (thisRef *Service) desktopFor(app *installedApp) []string {
 	if thisRef.options.Desktop == nil {
-		return
+		return nil
 	}
 	thisRef.options.Desktop.Remove(app.Desktop)
 	app.Desktop = nil
 	version, ok := app.Versions[app.Active]
 	if !ok {
-		return
+		return nil
 	}
 	release := releaseOf(version)
 	var record format.AppRecord
 	format.Decode("app", app.App, &record)
 	entry := desktop.App{ID: app.ID, Title: record.Title, Comment: record.Summary, Language: thisRef.settings.Language,
-		Defaults: app.Defaults, Handlers: app.Handlers, Autostart: app.Autostart}
+		Group: thisRef.editionName(), Defaults: app.Defaults, Handlers: app.Handlers, Autostart: app.Autostart}
 	if version.Icon != "" {
 		entry.Icon = thisRef.mediaFile(version.Icon)
 	}
@@ -192,11 +192,24 @@ func (thisRef *Service) desktopFor(app *installedApp) {
 			Menu: command.Menu, Opens: command.Opens, Autostart: command.Autostart})
 	}
 	if len(entry.Commands) == 0 {
-		return
+		return nil
 	}
-	made, err := thisRef.options.Desktop.Install(entry)
+	made, notes, err := thisRef.options.Desktop.Install(entry)
 	app.Desktop = made
 	if err != nil {
 		thisRef.options.Log("warning", fmt.Sprintf("%s: desktop entries: %v", app.ID, err))
+		notes = append(notes, fmt.Sprintf("Its menu entries were not all made: %v", err))
 	}
+	return notes
+}
+
+// editionName is the Start menu's and Applications' folder: the brand's
+// name, or appkatalog.
+func (thisRef *Service) editionName() string {
+	if brand := thisRef.options.Brand; brand != nil {
+		if name := brand.Name.In(thisRef.settings.Language); name != "" {
+			return name
+		}
+	}
+	return "appkatalog"
 }

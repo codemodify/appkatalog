@@ -1,10 +1,11 @@
 // appkatalog's page (spec 6), the whole UI of appkatalog-wui and of
 // appkatalog-gui: one list of the daemon's merged catalogue, the details
 // window, Settings. It connects to the daemon through the server that
-// serves it (/clients), patches its rows in place as the daemon's states
+// serves it (/clients) in the WUI and through desktop-web's relay in the
+// GUI (goframework R309: no port for it), patches its rows in place as the daemon's states
 // change (no reloads), and shows each job's progress where the app is.
 
-import { connect, type Status } from "app-client-typescript";
+import { connect, type Link, type Status } from "app-client-typescript";
 import { katalogStates, newKatalog, type Row } from "./akapi.ts";
 import { button, h, icon, picture } from "./dom.ts";
 import { openDetails, refreshDetails, detailsOpen } from "./details.ts";
@@ -40,6 +41,7 @@ try {
 // --- the window's own title bar in the GUI (desktop-web, the page draws it) ---------
 
 interface DesktopWeb {
+	relay?: (name: string) => Promise<Link>;
 	minimize?: () => unknown;
 	toggleMaximize?: () => unknown;
 	close?: () => unknown;
@@ -466,9 +468,38 @@ function statusText(status: Status): string {
 	return "the connection to appkatalogd ended";
 }
 
-const scheme = location.protocol === "https:" ? "wss:" : "ws:";
-connect({
-	url: `${scheme}//${location.host}/clients`,
+// desktopBridge is desktop-web's bridge once its relay is there.
+function desktopBridge(): Promise<DesktopWeb> {
+	const now = (window as unknown as { desktopWeb?: DesktopWeb }).desktopWeb;
+	if (now?.relay) return Promise.resolve(now);
+	return new Promise((resolve) => {
+		const ready = () => {
+			const bridge = (window as unknown as { desktopWeb?: DesktopWeb }).desktopWeb;
+			if (bridge?.relay) {
+				window.removeEventListener("desktopWebReady", ready);
+				resolve(bridge);
+			}
+		};
+		window.addEventListener("desktopWebReady", ready);
+	});
+}
+
+// way is how the page reaches the daemon: the GUI's server says relay.
+async function way(): Promise<{ url?: string; link?: () => Promise<Link> }> {
+	let relay = false;
+	try {
+		relay = ((await (await fetch("/link", { cache: "no-store" })).json()) as { relay?: boolean }).relay === true;
+	} catch {
+		relay = false;
+	}
+	if (relay) return { link: async () => (await desktopBridge()).relay!("daemon") };
+	const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+	return { url: `${scheme}//${location.host}/clients` };
+}
+
+way()
+	.then((how) => connect({
+	...how,
 	name: "appkatalog-page",
 	reconnect: true,
 	onStatus: (status) => {
@@ -495,7 +526,7 @@ connect({
 			}
 		},
 	}),
-})
+}))
 	.then((connection) => {
 		state.katalog = newKatalog(connection);
 		state.link = "";

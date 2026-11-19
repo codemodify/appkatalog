@@ -87,7 +87,7 @@ func TestFleet(t *testing.T) {
 	home := t.TempDir()
 	system, err := service.New(service.Options{System: true, Layout: launch.Layout{Root: root}, PolicyFile: policyFile, Home: home,
 		Shim: writeShim(t), HTTP: noNetwork, Downloads: noNetwork, GOOS: "linux", GOARCH: "amd64", OSVersion: func() string { return "6.12.1" },
-		Desktop: &desktop.Freedesktop{Home: home, NoTools: true}, Version: "test"})
+		Desktop: desktop.ForHome(home), Version: "test"})
 	must(t, err)
 	t.Cleanup(system.Close)
 	go system.FleetLoop(ctx)
@@ -145,7 +145,7 @@ func TestFleet(t *testing.T) {
 	userRules := service.MachineRules(policyFile)
 	other, err := service.New(service.Options{Layout: launch.Layout{Root: filepath.Join(user.home, ".appkatalog2")}, Home: user.home, Shim: writeShim(t),
 		HTTP: noNetwork, Downloads: noNetwork, GOOS: "linux", GOARCH: "amd64", OSVersion: func() string { return "6.12.1" },
-		Desktop: &desktop.Freedesktop{Home: user.home, NoTools: true}, MachineRules: userRules})
+		Desktop: desktop.ForHome(user.home), MachineRules: userRules})
 	must(t, err)
 	t.Cleanup(other.Close)
 	_, err = other.AddRegistry(background, akapi.AddRegistryRequest{URL: w.url, Key: w.rootKey()})

@@ -21,7 +21,6 @@ package pagesrv
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io/fs"
 	"net"
@@ -52,7 +51,10 @@ type Config struct {
 	SignIn bool
 	Key    []byte
 	Cookie string
-	// Socket is the daemon's pages socket, a path.
+	// Socket is the daemon's pages socket, a path, which the page's
+	// WebSocket (/clients) is passed on to; "" for a page that reaches the
+	// daemon through desktop-web's relay instead (the GUI, goframework
+	// R309): GET /link tells the page which.
 	Socket string
 	// Katalog is the daemon's API, for the pictures and Open; nil while
 	// the daemon is not reached.
@@ -86,9 +88,6 @@ func (thisRef *Server) Link(base string) (string, error) { return thisRef.launch
 func New(config Config) (server *Server, err error) {
 	if _, err := fs.Stat(config.Page, "index.html"); err != nil {
 		return nil, err
-	}
-	if config.Socket == "" {
-		return nil, errors.New("pagesrv: no daemon socket")
 	}
 	if config.Log == nil {
 		config.Log = func(string, ...any) {}
@@ -133,7 +132,14 @@ func New(config Config) (server *Server, err error) {
 		w.Header().Set("Content-Type", "image/png")
 		w.Write(logo)
 	})
-	mux.Handle("GET /clients", origins(proxy(config.Socket, config.Log, config.Unreachable)))
+	if config.Socket != "" {
+		mux.Handle("GET /clients", origins(proxy(config.Socket, config.Log, config.Unreachable)))
+	}
+	mux.HandleFunc("GET /link", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		fmt.Fprintf(w, "{\"relay\":%t}\n", config.Socket == "")
+	})
 	mux.HandleFunc("GET /media/{name}", func(w http.ResponseWriter, r *http.Request) {
 		id, ok := strings.CutSuffix(r.PathValue("name"), ".png")
 		katalog := daemon(config)

@@ -1770,19 +1770,22 @@ needs no rewrite.
 
 | | Linux and the BSDs | Windows | macOS |
 |---|---|---|---|
-| menu entry | `~/.local/share/applications/<id>.desktop` (`Exec=<shim> %U`, `Icon=<id>`, `Categories`, `Terminal`, `Comment`, translations as `Name[de]=`) | Start menu shortcut `%APPDATA%\Microsoft\Windows\Start Menu\Programs\<brand>\<title>.lnk` (system: `%ProgramData%\...`), icon from a generated `.ico` (codecs-image-ico) | a small `.app` bundle in `~/Applications/<brand>/<title>.app` (system: `/Applications/<brand>/`), its executable a hard link to the shim with the command name in `Info.plist`, an `.icns` icon |
-| icon | `~/.local/share/icons/hicolor/<size>/apps/<id>.png` (48, 64, 128, 256 from the release icon) | the `.ico` beside the shortcut target in `apps/.../.appkatalog/` | `.icns` in the bundle |
+| menu entry | `~/.local/share/applications/<id>.desktop` (`Exec=<shim> %U`, `Icon=<id>`, `Categories`, `Terminal`, `Comment`, translations as `Name[de]=`) | Start menu shortcut `%APPDATA%\Microsoft\Windows\Start Menu\Programs\<brand>\<title>.lnk` (system: `%ProgramData%\...`), icon from a generated `.ico` (codecs-image-ico) | a small `.app` bundle in `~/Applications/<brand>/<title>.app` (system: `/Applications/<brand>/`), its executable a hard link to the shim (a symbolic link where a hard link fails; a small script where the command runs in Terminal) with the command name in `Info.plist`, an `.icns` icon; an entry with no menu entry (only file types, URL schemes or autostart) has its bundle hidden in `~/Library/Application Support/<id>/` (system: `/Library/Application Support/`) |
+| icon | `~/.local/share/icons/hicolor/<size>/apps/<id>.png` (16 to 512 from the release icon) | `<id>.ico` in `%LOCALAPPDATA%` (system: `%ProgramData%`), as system-desktop-entries keeps it | `.icns` in the bundle |
 | file types | a shared-mime-info package `~/.local/share/mime/packages/<id>.xml`, `MimeType=` in the entry, `update-mime-database` and `update-desktop-database` when present; defaults in `~/.config/mimeapps.list` only when the user said yes | `HKCU\Software\Classes\.<ext>\OpenWithProgids` + a ProgID `appkatalog.<id>`; RegisteredApplications/Capabilities so it shows in Default apps (Windows asks the user for defaults itself) | `CFBundleDocumentTypes` in the bundle's Info.plist, registered with LaunchServices (`lsregister`) |
 | URL handlers | `x-scheme-handler/<scheme>` in the entry; default only when said yes | `HKCU\Software\Classes\<scheme>` with `URL Protocol` | `CFBundleURLTypes` |
 | autostart | `~/.config/autostart/<id>.desktop` | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` | a LaunchAgent in `~/Library/LaunchAgents/<id>.plist` |
 | system scope | `/usr/local/share/applications`, `/usr/local/share/icons`, `/etc/xdg/autostart` | `HKLM`, `%ProgramData%` Start menu | `/Applications`, `/Library/LaunchAgents` |
 
-All of it is the framework's to build (gap R304, section 11), since every
-suite app needs the same once the distribution and other OSes package
-them; desktop-web's `RegisterSchemes` already writes the URL-handler part
-for itself. Until then appkatalog writes these files with the standard
-library in its own `internal/desktop` package (the workaround the ledger
-row names).
+All of it is goframework's system-desktop-entries (R304, built
+2026-11-19): appkatalog's `internal/desktop` makes one entry per command
+with a menu entry, file types, URL schemes or an autostart (its ID the
+name above, `Exec` the shim, the edition's name as the Start menu's and
+Applications' group), calls `SetDefault` only for the types and schemes
+the person said yes to, and removes by ID. Where the system leaves
+defaults to the person (Windows' file types, macOS) the install's job
+says so (a note the UIs show). The entries list an earlier appkatalog
+kept (its files' paths) is removed once, file by file.
 
 macOS notes: files downloaded by Go carry no quarantine attribute, so
 Gatekeeper does not stop unsigned apps launched through the shim; the
@@ -1817,10 +1820,14 @@ question 18).
   - In the **GUI** the port is `127.0.0.1:0` (random), lives only while the
     window is open, and the window gets the launch link; desktop-web's
     `Permissions.Origins` allows only that origin, `CallOrigins` only it.
-    This keeps one code path for both programs. Decision (the owner's
-    answer 11): the GUI uses this loopback server now (it is the WUI's
-    code) and moves to desktop-web's bridge when gap R309 lands (the
-    protocol's streams over the bridge, no port at all).
+    Decision (the owner's answer 11), built 2026-11-19 with R309: the
+    GUI's page reaches the daemon through desktop-web's relay
+    (`Relay("daemon")` dials appkatalogd.sock; the page's
+    `connect({ link: () => desktopWeb.relay("daemon") })`), no WebSocket
+    and no proxy; the window's loopback server (with `Launch`) still
+    serves the page's files, `/media` and `POST /open` (desktop-web's
+    embedded content is one HTML string). `GET /link` tells the page
+    which way it connects.
   - In the **WUI** the port is fixed per user (decision, answer 20:
     `50140`), sign-in on by default (`appkatalog-wui link` prints the
     link, `open` opens it).

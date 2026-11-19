@@ -18,6 +18,8 @@ import (
 	"github.com/codemodify/appkatalog/internal/registry"
 	"github.com/codemodify/appkatalog/internal/service"
 	"github.com/codemodify/appkatalog/internal/sign"
+	icns "goframework.io/codecs-image-icns"
+	ico "goframework.io/codecs-image-ico"
 )
 
 // brandFolder makes a brand folder for the world's registry, locked,
@@ -70,7 +72,7 @@ func TestBrand(t *testing.T) {
 	home := t.TempDir()
 	s, err := service.New(service.Options{Layout: launch.Layout{Root: filepath.Join(home, ".appkatalog")}, Home: home, Shim: writeShim(t),
 		HTTP: noNetwork, Downloads: noNetwork, GOOS: "linux", GOARCH: "amd64", OSVersion: func() string { return "6.12.1" },
-		Desktop: &desktop.Freedesktop{Home: home, NoTools: true}, Brand: &brand, BrandLogo: true})
+		Desktop: desktop.ForHome(home), Brand: &brand, BrandLogo: true})
 	must(t, err)
 	t.Cleanup(s.Close)
 	ctx, cancel := context.WithCancel(background)
@@ -131,6 +133,14 @@ func TestBrand(t *testing.T) {
 		if info, err := os.Stat(filepath.Join(out, icon)); err != nil || info.Size() < 50 {
 			t.Fatalf("the edition's icon %s: %v", icon, err)
 		}
+	}
+	icoData, _ := os.ReadFile(filepath.Join(out, "icons/appkatalog.ico"))
+	if all, err := ico.DecodeAll(bytes.NewReader(icoData)); err != nil || len(all.Entries) != 7 {
+		t.Fatalf("the .ico: %v", err)
+	}
+	icnsData, _ := os.ReadFile(filepath.Join(out, "icons/appkatalog.icns"))
+	if picture, err := icns.Decode(bytes.NewReader(icnsData)); err != nil || picture.Bounds().Dx() < 512 {
+		t.Fatalf("the .icns: %v", err)
 	}
 	if baked, _ := os.ReadFile("../internal/brand/edition/brand.json"); strings.TrimSpace(string(baked)) != "{}" {
 		t.Fatal("the build changed the source's own edition")

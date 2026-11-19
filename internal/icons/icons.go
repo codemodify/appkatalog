@@ -1,20 +1,13 @@
-// Package icons writes a picture as the icon files the systems want:
-// PNGs at the freedesktop sizes, a Windows .ico and a macOS .icns, every
-// entry a PNG (Windows Vista on, macOS 10.7 on read them).
-//
-// goframework R331: codecs-image-ico decodes only and there is no .icns
-// codec; this is the smallest writer that serves appkatalog's branded
-// editions until the framework's land (then it goes).
+// Package icons draws a picture into the square PNGs an edition's icon
+// files are made of (the freedesktop sizes, and what codecs-image-ico and
+// codecs-image-icns encode).
 package icons
 
 import (
 	"bytes"
-	"encoding/binary"
 	"errors"
-	"fmt"
 	"image"
 	"image/png"
-	"sort"
 
 	paint2d "goframework.io/graphics-paint2d"
 )
@@ -51,62 +44,26 @@ func Render(picture image.Image, sizes []int) (map[int][]byte, error) {
 	return result, nil
 }
 
-// ICO is a Windows icon of the PNGs given by size (16 to 256).
-func ICO(pngs map[int][]byte) ([]byte, error) {
-	var sizes []int
-	for size := range pngs {
-		if size >= 16 && size <= 256 {
-			sizes = append(sizes, size)
-		}
-	}
-	if len(sizes) == 0 {
-		return nil, errors.New("no size from 16 to 256")
-	}
-	sort.Ints(sizes)
-	var out bytes.Buffer
-	binary.Write(&out, binary.LittleEndian, [3]uint16{0, 1, uint16(len(sizes))})
-	offset := 6 + 16*len(sizes)
-	for _, size := range sizes {
-		side := byte(size) // 256 is written as 0
-		entry := struct {
-			W, H, Colours, Reserved byte
-			Planes, Bits            uint16
-			Bytes, Offset           uint32
-		}{side, side, 0, 0, 1, 32, uint32(len(pngs[size])), uint32(offset)}
-		binary.Write(&out, binary.LittleEndian, entry)
-		offset += len(pngs[size])
-	}
-	for _, size := range sizes {
-		out.Write(pngs[size])
-	}
-	return out.Bytes(), nil
-}
+// The sizes of the .ico and the .icns entries (codecs-image-ico's and
+// codecs-image-icns's Encode).
+var (
+	ICOSizes  = []int{16, 24, 32, 48, 64, 128, 256}
+	ICNSSizes = []int{16, 32, 64, 128, 256, 512, 1024}
+)
 
-// icnsTypes are the .icns PNG entries by pixel size (the @2x ones share a
-// size with the next 1x one).
-var icnsTypes = []struct {
-	kind string
-	size int
-}{{"icp4", 16}, {"ic11", 32}, {"icp5", 32}, {"ic12", 64}, {"ic07", 128}, {"ic13", 256}, {"ic08", 256}, {"ic14", 512}, {"ic09", 512}, {"ic10", 1024}}
-
-// ICNS is a macOS icon of the PNGs given by size.
-func ICNS(pngs map[int][]byte) ([]byte, error) {
-	var body bytes.Buffer
-	for _, each := range icnsTypes {
-		data, ok := pngs[each.size]
+// Images are Render's PNGs at sizes read back, as the encoders take them.
+func Images(pngs map[int][]byte, sizes []int) ([]image.Image, error) {
+	images := make([]image.Image, 0, len(sizes))
+	for _, size := range sizes {
+		data, ok := pngs[size]
 		if !ok {
 			continue
 		}
-		body.WriteString(each.kind)
-		binary.Write(&body, binary.BigEndian, uint32(8+len(data)))
-		body.Write(data)
+		picture, err := png.Decode(bytes.NewReader(data))
+		if err != nil {
+			return nil, err
+		}
+		images = append(images, picture)
 	}
-	if body.Len() == 0 {
-		return nil, fmt.Errorf("none of the .icns sizes")
-	}
-	var out bytes.Buffer
-	out.WriteString("icns")
-	binary.Write(&out, binary.BigEndian, uint32(8+body.Len()))
-	out.Write(body.Bytes())
-	return out.Bytes(), nil
+	return images, nil
 }

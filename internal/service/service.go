@@ -146,7 +146,7 @@ func New(options Options) (*Service, error) {
 		options.Downloads = httpclient.Client(httpclient.AttemptTimeout(30*time.Second), httpclient.IdleTimeout(time.Minute))
 	}
 	if options.Desktop == nil {
-		options.Desktop = desktop.ForPlatform(options.GOOS)
+		options.Desktop = desktop.ForScope(options.System)
 	}
 	if options.Log == nil {
 		options.Log = func(string, string) {}

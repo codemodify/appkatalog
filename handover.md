@@ -161,8 +161,14 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   (internal/selfupdate, service/self.go, the hand-off in every program;
   e2e TestSelfUpdate), the edition's icons (internal/icons, brand build's
   OUT/icons; R331 for .ico/.icns codecs). Not built: MSI, macOS .pkg
-  (R330), Windows/macOS desktop integration (R304: a framework agent
-  builds it; adopt it when it lands, and R309 too).
+  (R330).
+- **2026-11-19: R304, R309, R331 adopted**: internal/desktop is a thin
+  adapter over system-desktop-entries (one entry per command, SetDefault
+  only for what was said yes to, ErrNotSupported as a job note, Remove by
+  ID, an earlier files list removed once); brand build's .ico/.icns from
+  codecs-image-ico Encode and codecs-image-icns; the GUI's page reaches
+  the daemon through desktop-web's relay to appkatalogd.sock (pagesrv
+  without /clients for it, GET /link tells the page). Spec 5.5, 6.1.
 
 ## M5 decisions where the spec was silent (for the owner to confirm)
 1. The brand's policy is a floor: SetSettings never makes a setting
@@ -302,7 +308,7 @@ the daemon's own numeric parts today).
 1. The owner tries M1/M2 (CLI, TUI, WUI) and answers the decisions above.
 2. tools/footprint-apps.json: add appkatalog's four programs (the
    framework's tool; its baseline file had someone else's edits).
-3. Adopt R304 (desktop integration on Windows/macOS: menu entries,
-   file types, the .ico/.icns) and R309 (bridge streaming) when the
-   framework lands them; then MSI and the macOS .pkg once R330 has them;
-   code signing (open question 18).
+3. Check desktop entries on w11 and macOS VMs (system-desktop-entries
+   is checked there by the framework; appkatalog's install of a menu app
+   is not yet); MSI and the macOS .pkg once R330 has them; code signing
+   (open question 18).

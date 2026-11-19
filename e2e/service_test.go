@@ -79,7 +79,7 @@ func newDaemon(t testing.TB, client *http.Client) *daemon {
 	var err error
 	d.s, err = service.New(service.Options{Layout: d.layout, Home: home, Shim: shim, HTTP: client, Downloads: client, Now: d.clock.Now,
 		GOOS: "linux", GOARCH: "amd64", OSVersion: func() string { return "6.12.1" },
-		Desktop: &desktop.Freedesktop{Home: home, NoTools: true}})
+		Desktop: desktop.ForHome(home)})
 	must(t, err)
 	t.Cleanup(d.s.Close)
 	return d
@@ -180,10 +180,10 @@ func TestInstallUpdateSwitchPinRemove(t *testing.T) {
 	entry := filepath.Join(d.home, ".local/share/applications", desktop.EntryID(id, "hello")+".desktop")
 	data, err := os.ReadFile(entry)
 	if err != nil || !strings.Contains(string(data), "Name=App hello") || !strings.Contains(string(data), "Name[de]=Anwendung hello") ||
-		!strings.Contains(string(data), "Icon="+desktop.IconName(id)) {
+		!strings.Contains(string(data), "Icon="+desktop.EntryID(id, "hello")) {
 		t.Fatalf("the menu entry: %v\n%s", err, data)
 	}
-	if _, err := os.Stat(filepath.Join(d.home, ".local/share/icons/hicolor/48x48/apps", desktop.IconName(id)+".png")); err != nil {
+	if _, err := os.Stat(filepath.Join(d.home, ".local/share/icons/hicolor/48x48/apps", desktop.EntryID(id, "hello")+".png")); err != nil {
 		t.Fatalf("the icon: %v", err)
 	}
 
@@ -927,7 +927,7 @@ func TestCapsInMB(t *testing.T) {
 	must(t, os.WriteFile(filepath.Join(layout.State(), "settings.json"), []byte(`{"cache_mib":2048,"max_unpacked_mib":1024,"key_change":"refuse"}`), 0o600))
 	open := func() *service.Service {
 		s, err := service.New(service.Options{Layout: layout, Home: home, Shim: "/nonexistent", HTTP: noNetwork, Downloads: noNetwork,
-			GOOS: "linux", GOARCH: "amd64", OSVersion: func() string { return "6.12.1" }, Desktop: &desktop.Freedesktop{Home: home, NoTools: true}})
+			GOOS: "linux", GOARCH: "amd64", OSVersion: func() string { return "6.12.1" }, Desktop: desktop.ForHome(home)})
 		must(t, err)
 		t.Cleanup(s.Close)
 		return s
@@ -943,7 +943,7 @@ func TestCapsInMB(t *testing.T) {
 	}
 	fresh := t.TempDir()
 	s, err := service.New(service.Options{Layout: launch.Layout{Root: filepath.Join(fresh, ".appkatalog")}, Home: fresh, Shim: "/nonexistent",
-		HTTP: noNetwork, Downloads: noNetwork, GOOS: "linux", GOARCH: "amd64", OSVersion: func() string { return "6.12.1" }, Desktop: &desktop.Freedesktop{Home: fresh, NoTools: true}})
+		HTTP: noNetwork, Downloads: noNetwork, GOOS: "linux", GOARCH: "amd64", OSVersion: func() string { return "6.12.1" }, Desktop: desktop.ForHome(fresh)})
 	must(t, err)
 	defer s.Close()
 	if settings, _ := s.Settings(background); settings.CacheMB != 2000 || settings.MaxUnpackedMB != 16000 {

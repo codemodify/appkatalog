@@ -197,7 +197,7 @@ func TestSmoke(t *testing.T) {
 		t.Fatalf("the shim runs %q", output)
 	}
 	desktopFile := filepath.Join(u.home, ".local", "share", "applications", "appkatalog-example-com-hello-hello.desktop")
-	if data, err := os.ReadFile(desktopFile); err != nil || !strings.Contains(string(data), "Exec=\""+filepath.Join(u.home, ".appkatalog", "bin", "hello")+"\"") {
+	if data, err := os.ReadFile(desktopFile); err != nil || !strings.Contains(string(data), "Exec="+filepath.Join(u.home, ".appkatalog", "bin", "hello")) {
 		t.Fatalf("the menu entry: %v\n%s", err, data)
 	}
 

@@ -20,9 +20,11 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -93,10 +95,9 @@ func gui(startToTray bool) error {
 			}
 		}
 	}
-	socket, err := pagesrv.Socket()
-	if err != nil {
-		return err
-	}
+	// the page reaches the daemon through the window's relay (goframework
+	// R309): its socket, no port and no WebSocket for it
+	daemonSocket := filepath.Join(places.Runtime, akapi.SocketName)
 	// this window's own server: a port of its own, gone with the window
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -106,7 +107,7 @@ func gui(startToTray bool) error {
 	_, port, _ := net.SplitHostPort(address)
 	startup := &startupSetting{places: places}
 	handler, err := pagesrv.New(pagesrv.Config{Page: page.Files, Listen: address, SignIn: true, Cookie: "appkatalog-gui-" + port,
-		Socket: socket, Katalog: backend.Katalog, Open: openCommand, Unreachable: backend.Unreachable, Log: backend.Log,
+		Katalog: backend.Katalog, Open: openCommand, Unreachable: backend.Unreachable, Log: backend.Log,
 		Extra: func(mux *httpserver.Mux, origins httpserver.Middleware) {
 			mux.HandleFunc("GET /gui/startup", startup.get)
 			mux.Handle("POST /gui/startup", origins(http.HandlerFunc(startup.set)))
@@ -146,6 +147,16 @@ func gui(startToTray bool) error {
 	return desktopweb.RunEmbedded(cfg, desktopweb.EmbeddedContent{
 		HTML: loading,
 		Setup: func(session desktopweb.EmbeddedSession) error {
+			if err := session.Relay("daemon", func(ctx context.Context) (io.ReadWriteCloser, error) {
+				var dialer net.Dialer
+				connection, err := dialer.DialContext(ctx, "unix", daemonSocket)
+				if err != nil {
+					backend.Unreachable()
+				}
+				return connection, err
+			}); err != nil {
+				return err
+			}
 			tell.start(session)
 			session.Window().Navigate(link)
 			return nil
