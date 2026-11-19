@@ -20,6 +20,7 @@ func WriteDeb(w io.Writer, p Package) error {
 	if err != nil {
 		return err
 	}
+	p.Version = FormatVersion(Deb, p.Version)
 	data, err := newSpool()
 	if err != nil {
 		return err
@@ -196,6 +197,7 @@ func debControl(items []item, p Package) ([]byte, error) {
 	field("Architecture", p.Arch) // Go's amd64 and arm64 are Debian's names too
 	field("Maintainer", p.Maintainer)
 	field("Installed-Size", fmt.Sprint(installed))
+	field("Depends", strings.Join(p.Depends, ", "))
 	field("Section", "admin")
 	field("Priority", "optional")
 	field("Homepage", p.Homepage)

@@ -70,8 +70,9 @@ type File struct {
 type Package struct {
 	// Name is the package's name: lower case letters, digits, +, - and .
 	Name string
-	// Version is the version: a digit first, then letters, digits, "." and
-	// "+" (no "-": it separates the version from the release).
+	// Version is the version: a digit first, then letters, digits and ".",
+	// and optionally a prerelease after "-" (1.0-rc1), which each format
+	// writes so that it sorts before the release (Versions).
 	Version string
 	// Release is the rpm's release (default "1").
 	Release string
@@ -85,14 +86,33 @@ type Package struct {
 	// Origin is the FreeBSD port origin, category/name (default
 	// sysutils/<name>); Prefix the pkg's prefix (default /usr/local).
 	Origin, Prefix string
+	// Depends are the deb's dependencies ("libnss3", "libasound2t64 |
+	// libasound2"), Requires the rpm's (names, as rpm writes a soname:
+	// "libnss3.so()(64bit)"), PkgDeps the pkg's.
+	Depends, Requires []string
+	PkgDeps           []PkgDep
 	// Time is every file's and the package's time.
 	Time  time.Time
 	Files []File
 }
 
+// PkgDep is a FreeBSD package's dependency: the package's name, its
+// port's origin and the version it was built with.
+type PkgDep struct{ Name, Origin, Version string }
+
+// FormatVersion is a version as a format writes it, so that a prerelease
+// sorts before its release: deb and rpm 1.0~rc1 (dpkg's and rpm's "~"),
+// FreeBSD 1.0.rc1 (pkg version -t: 1.0.rc1 < 1.0, 1.0.beta2 < 1.0.rc1).
+func FormatVersion(format, version string) string {
+	if format == FreeBSD {
+		return strings.Replace(version, "-", ".", 1)
+	}
+	return strings.Replace(version, "-", "~", 1)
+}
+
 var (
 	nameRule    = regexp.MustCompile(`^[a-z0-9][a-z0-9+.-]*$`)
-	versionRule = regexp.MustCompile(`^[0-9][A-Za-z0-9.+]*$`)
+	versionRule = regexp.MustCompile(`^[0-9][A-Za-z0-9.]*(-[A-Za-z0-9.]+)?$`)
 	releaseRule = regexp.MustCompile(`^[0-9][A-Za-z0-9.+]*$`)
 )
 
@@ -113,7 +133,7 @@ func prepare(p *Package) ([]item, error) {
 		return nil, fmt.Errorf("the package name %q: lower case letters, digits, +, - and .", p.Name)
 	}
 	if !versionRule.MatchString(p.Version) {
-		return nil, fmt.Errorf("the version %q: a digit first, then letters, digits, . and + (OS packages take release versions)", p.Version)
+		return nil, fmt.Errorf("the version %q: a digit first, then letters, digits and ., optionally -prerelease", p.Version)
 	}
 	if p.Release == "" {
 		p.Release = "1"
@@ -280,13 +300,14 @@ func FileName(format string, p Package) (string, error) {
 	if release == "" {
 		release = "1"
 	}
+	version := FormatVersion(format, p.Version)
 	switch format {
 	case Deb:
-		return fmt.Sprintf("%s_%s_%s.deb", p.Name, p.Version, p.Arch), nil
+		return fmt.Sprintf("%s_%s_%s.deb", p.Name, version, p.Arch), nil
 	case RPM:
-		return fmt.Sprintf("%s-%s-%s.%s.rpm", p.Name, p.Version, release, rpmArch(p.Arch)), nil
+		return fmt.Sprintf("%s-%s-%s.%s.rpm", p.Name, version, release, rpmArch(p.Arch)), nil
 	case FreeBSD:
-		return fmt.Sprintf("%s-%s.pkg", p.Name, p.Version), nil
+		return fmt.Sprintf("%s-%s.pkg", p.Name, version), nil
 	}
 	return "", fmt.Errorf("the format %q: one of %s", format, strings.Join(Formats, ", "))
 }

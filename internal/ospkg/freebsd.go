@@ -25,9 +25,15 @@ type pkgManifest struct {
 	Licenses     []string          `json:"licenses,omitempty"`
 	Desc         string            `json:"desc"`
 	Categories   []string          `json:"categories"`
+	Deps         map[string]pkgDep `json:"deps,omitempty"`
 	Files        map[string]string `json:"files,omitempty"`
 	Directories  map[string]string `json:"directories,omitempty"`
 	Config       []string          `json:"config,omitempty"`
+}
+
+type pkgDep struct {
+	Origin  string `json:"origin"`
+	Version string `json:"version"`
 }
 
 // pkgABI is the ABI a package runs on: any FreeBSD release on the
@@ -50,6 +56,7 @@ func WritePkg(w io.Writer, p Package) error {
 	if err != nil {
 		return err
 	}
+	p.Version = FormatVersion(FreeBSD, p.Version)
 	if p.Prefix == "" {
 		p.Prefix = "/usr/local"
 	}
@@ -65,6 +72,12 @@ func WritePkg(w io.Writer, p Package) error {
 		WWW: p.Homepage, ABI: abi, Arch: arch, Prefix: p.Prefix, LicenseLogic: "single", Desc: description, Categories: []string{"sysutils"}}
 	if p.License != "" {
 		manifest.Licenses = []string{p.License}
+	}
+	for _, dep := range p.PkgDeps {
+		if manifest.Deps == nil {
+			manifest.Deps = map[string]pkgDep{}
+		}
+		manifest.Deps[dep.Name] = pkgDep{dep.Origin, dep.Version}
 	}
 	for _, each := range items {
 		if each.Kind == Regular {

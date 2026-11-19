@@ -13,39 +13,61 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/codemodify/appkatalog/internal/format"
 	"github.com/codemodify/appkatalog/internal/icons"
 	"goframework.io/app-plugin/client/ensure"
+	freebsd "goframework.io/system-service-freebsd/manage"
 	spec "goframework.io/system-service-spec"
 	systemd "goframework.io/system-service-systemd/manage"
 )
 
-// appkatalog's OS packages (spec 1.1): the programs in the system place,
-// appk a hard link of appkatalog, appkatalogd's user unit (Linux), PATH
-// for login shells, and, with the GUI, its menu entry and icons. Nothing
-// runs per user at install: the user's first `appkatalog setup` or GUI
-// start makes ~/.appkatalog, installs the user service and sets PATH.
+// appkatalog's OS packages (spec 1.1, 1.2): the programs in the system
+// place, appk a hard link of appkatalog, appkatalogd's user unit (Linux,
+// opt-in) and a system unit or rc.d script for `appkatalogd --system`
+// (not enabled), PATH for login shells, and, with the GUI, its menu entry,
+// icons and the libraries it needs. Nothing runs at install: the user's
+// first `appkatalog setup` or GUI start makes ~/.appkatalog, installs the
+// user service and sets PATH.
+//
+// A branded edition (a name other than appkatalog) installs beside
+// appkatalog's: every program in /usr/lib/<name>/ (their names stay
+// appkatalog's, the owner's answer 10), /usr/bin/<name> its CLI, the menu
+// entry <name>.desktop with the brand's title, <name>.png icons,
+// <name>.sh, the system unit <name>-system; no user unit (its name,
+// appkatalogd, is the one ensure starts, and setup writes it per user).
 
 // Programs are the programs a package needs, in its build folder.
 var Programs = []string{"appkatalogd", "appkatalog", "appkatalog-shim", "appkatalog-tui", "appkatalog-wui"}
 
-// GUI is the GUI's program, packed when the build folder has it; with
-// files beside it (desktop-web fat's runtime), they all go in the lib
-// folder, the GUI linked from bin.
+// GUI is the GUI's program, packed when the build folder has it: thin
+// (WebKitGTK) alone, fat (CEF) with its runtime (--runtime) beside it.
 const GUI = "appkatalog-gui"
 
 // AppkatalogOptions are Appkatalog's.
 type AppkatalogOptions struct {
 	// Format is Deb, RPM or FreeBSD.
 	Format string
-	// Programs is the build folder; Icons what `brand build` wrote into
-	// OUT/icons (hicolor/<n>x<n>/apps/appkatalog.png), or "" for
-	// appkatalog's own mark.
-	Programs, Icons string
-	// Name is the package's name (default appkatalog); Version its
-	// version; Arch amd64 or arm64; Maintainer "Name <email>".
+	// Programs is the build folder: Programs, optionally GUI, and what
+	// `brand build` writes beside them (appk, which the package makes
+	// itself, and icons/); anything else is refused.
+	Programs string
+	// Runtime is the fat GUI's runtime folder (CEF's files and
+	// fat-native's): its entries go beside the GUI.
+	Runtime string
+	// Icons is a brand's icons folder (brand build's OUT/icons:
+	// hicolor/<n>x<n>/apps/appkatalog.png); default Programs/icons when
+	// it is there, else appkatalog's mark.
+	Icons string
+	// Brand is a brand folder: its brand.json gives the package's name
+	// (the brand's ID) and the menu's title (its name).
+	Brand string
+	// Name is the package's name (default the brand's ID, else
+	// appkatalog); Version its version; Arch amd64 or arm64; Maintainer
+	// "Name <email>".
 	Name, Version, Arch, Maintainer string
 	// Time is the files' time (reproducible builds: SOURCE_DATE_EPOCH's).
 	Time time.Time
@@ -53,25 +75,43 @@ type AppkatalogOptions struct {
 
 // places are a system's folders.
 type places struct {
-	bin, lib, profile, share, unit string
+	bin, lib, profile, share, userUnit, systemUnit, rcd string
 }
 
 func placesFor(format string) places {
 	if format == FreeBSD {
-		return places{"/usr/local/bin", "/usr/local/lib", "/usr/local/etc/profile.d", "/usr/local/share", ""}
+		return places{"/usr/local/bin", "/usr/local/lib", "/usr/local/etc/profile.d", "/usr/local/share", "", "", "/usr/local/etc/rc.d"}
 	}
-	return places{"/usr/bin", "/usr/lib", "/etc/profile.d", "/usr/share", "/usr/lib/systemd/user"}
+	return places{"/usr/bin", "/usr/lib", "/etc/profile.d", "/usr/share", "/usr/lib/systemd/user", "/usr/lib/systemd/system", ""}
 }
 
 // Appkatalog lays out appkatalog's package from a build folder.
 func Appkatalog(options AppkatalogOptions) (Package, error) {
+	title := format.Text{"en": "appkatalog"}
+	if options.Brand != "" {
+		brand, err := readBrand(options.Brand)
+		if err != nil {
+			return Package{}, err
+		}
+		if options.Name == "" {
+			options.Name = brand.ID
+		}
+		title = brand.Name
+	}
 	if options.Name == "" {
 		options.Name = "appkatalog"
+	}
+	branded := options.Name != "appkatalog"
+	if branded && options.Brand == "" {
+		title = format.Text{"en": options.Name}
 	}
 	p := Package{Name: options.Name, Version: options.Version, Arch: options.Arch, Maintainer: options.Maintainer,
 		Summary:     "App market: find, install and update apps from signed registries",
 		Description: "appkatalog installs, updates and removes apps listed in signed registries, for each user in ~/.appkatalog.\nIt has a daemon (appkatalogd, a user service), a CLI (appkatalog, also appk), a terminal UI, a web UI and a desktop UI.\nEach user runs `appkatalog setup` once (the desktop UI does it at its first start).",
 		License:     "The Free License", Homepage: "https://appkatalog.com", Time: options.Time}
+	if branded {
+		p.Summary = title.In("en") + ": an app market (an edition of appkatalog)"
+	}
 	switch options.Format {
 	case Deb, RPM, FreeBSD:
 	default:
@@ -81,18 +121,34 @@ func Appkatalog(options AppkatalogOptions) (Package, error) {
 		return p, fmt.Errorf("the architecture %q: amd64 or arm64", options.Arch)
 	}
 	at := placesFor(options.Format)
+	lib := path.Join(at.lib, options.Name)
 	entries, err := os.ReadDir(options.Programs)
 	if err != nil {
 		return p, fmt.Errorf("the programs: %w", err)
 	}
 	present := map[string]bool{}
 	for _, entry := range entries {
-		present[entry.Name()] = true
+		name := entry.Name()
+		known := slices.Contains(Programs, name) || name == GUI || name == "appk" || (name == "icons" && entry.IsDir())
+		if !known {
+			return p, fmt.Errorf("%s: %s is not one of appkatalog's programs (the fat GUI's runtime goes in --runtime)", options.Programs, name)
+		}
+		present[name] = true
 	}
 	for _, program := range Programs {
 		if !present[program] {
 			return p, fmt.Errorf("%s has no %s (the programs: %s, and optionally %s)", options.Programs, program, strings.Join(Programs, ", "), GUI)
 		}
+	}
+	gui, fat := present[GUI], options.Runtime != ""
+	switch {
+	case fat && !gui:
+		return p, fmt.Errorf("--runtime without %s in %s", GUI, options.Programs)
+	case fat && options.Format == FreeBSD:
+		return p, errors.New("--runtime: desktop-web fat (CEF) runs on Linux only; FreeBSD's GUI is thin (WebKitGTK)")
+	}
+	if options.Icons == "" && present["icons"] {
+		options.Icons = filepath.Join(options.Programs, "icons")
 	}
 	add := func(file File) { p.Files = append(p.Files, file) }
 	program := func(name, to string) error {
@@ -103,68 +159,105 @@ func Appkatalog(options AppkatalogOptions) (Package, error) {
 		add(File{Path: to, Mode: 0o755, Source: source})
 		return nil
 	}
+	home := at.bin // the programs' folder
+	if branded {
+		home = lib
+	}
+	if branded || fat {
+		add(File{Path: lib, Kind: Dir, Mode: 0o755})
+	}
 	for _, name := range Programs {
-		if err := program(name, path.Join(at.bin, name)); err != nil {
+		if err := program(name, path.Join(home, name)); err != nil {
 			return p, err
 		}
 	}
-	add(File{Path: path.Join(at.bin, "appk"), Kind: HardLink, Target: path.Join(at.bin, "appkatalog"), Mode: 0o755})
-	if present[GUI] {
-		var runtime []string
-		for _, entry := range entries {
-			if name := entry.Name(); isRuntime(name) {
-				runtime = append(runtime, name)
-			}
+	add(File{Path: path.Join(home, "appk"), Kind: HardLink, Target: path.Join(home, "appkatalog"), Mode: 0o755})
+	if branded {
+		add(File{Path: path.Join(at.bin, options.Name), Kind: Symlink, Target: "../lib/" + options.Name + "/appkatalog"})
+	}
+	if gui {
+		guiHome := home
+		if fat {
+			guiHome = lib
 		}
-		if len(runtime) == 0 {
-			if err := program(GUI, path.Join(at.bin, GUI)); err != nil {
-				return p, err
+		if err := program(GUI, path.Join(guiHome, GUI)); err != nil {
+			return p, err
+		}
+		if fat {
+			runtime, err := os.ReadDir(options.Runtime)
+			if err != nil {
+				return p, fmt.Errorf("the runtime: %w", err)
 			}
-		} else {
-			lib := path.Join(at.lib, options.Name)
-			add(File{Path: lib, Kind: Dir, Mode: 0o755})
-			if err := program(GUI, path.Join(lib, GUI)); err != nil {
-				return p, err
+			if len(runtime) == 0 {
+				return p, fmt.Errorf("the runtime %s is empty", options.Runtime)
 			}
-			for _, name := range runtime {
-				if err := addTree(&p, filepath.Join(options.Programs, name), path.Join(lib, name)); err != nil {
+			for _, entry := range runtime {
+				if slices.Contains(Programs, entry.Name()) || entry.Name() == GUI || entry.Name() == "appk" {
+					return p, fmt.Errorf("the runtime %s has %s, one of the programs", options.Runtime, entry.Name())
+				}
+				if err := addTree(&p, filepath.Join(options.Runtime, entry.Name()), path.Join(lib, entry.Name())); err != nil {
 					return p, err
 				}
 			}
-			add(File{Path: path.Join(at.bin, GUI), Kind: Symlink, Target: "../lib/" + options.Name + "/" + GUI})
+			if !branded {
+				add(File{Path: path.Join(at.bin, GUI), Kind: Symlink, Target: "../lib/" + options.Name + "/" + GUI})
+			}
 		}
-		add(File{Path: path.Join(at.share, "applications", "appkatalog.desktop"), Mode: 0o644, Data: []byte(desktopEntry)})
+		exec := GUI
+		if branded {
+			exec = path.Join(guiHome, GUI)
+		}
+		add(File{Path: path.Join(at.share, "applications", options.Name+".desktop"), Mode: 0o644, Data: desktopEntry(title, exec, options.Name)})
 		pngs, err := iconFiles(options.Icons)
 		if err != nil {
 			return p, err
 		}
 		for _, size := range icons.Freedesktop {
 			if data, ok := pngs[size]; ok {
-				add(File{Path: path.Join(at.share, "icons", "hicolor", fmt.Sprintf("%dx%d", size, size), "apps", "appkatalog.png"), Mode: 0o644, Data: data})
+				add(File{Path: path.Join(at.share, "icons", "hicolor", fmt.Sprintf("%dx%d", size, size), "apps", options.Name+".png"), Mode: 0o644, Data: data})
 			}
 		}
+		if err := guiDependencies(&p, options.Format, fat, lib); err != nil {
+			return p, err
+		}
 	}
-	add(File{Path: path.Join(at.profile, "appkatalog.sh"), Mode: 0o644, Data: []byte(profileScript), Config: true})
-	if at.unit != "" {
-		unit, err := UserUnit(path.Join(at.bin, "appkatalogd"))
+	add(File{Path: path.Join(at.profile, options.Name+".sh"), Mode: 0o644, Data: []byte(profileScript), Config: true})
+	daemon := path.Join(home, "appkatalogd")
+	if at.userUnit != "" && !branded {
+		unit, err := UserUnit(daemon)
 		if err != nil {
 			return p, err
 		}
-		add(File{Path: path.Join(at.unit, "appkatalogd.service"), Mode: 0o644, Data: unit})
+		add(File{Path: path.Join(at.userUnit, "appkatalogd.service"), Mode: 0o644, Data: unit})
+	}
+	name, script, err := SystemService(options.Format, options.Name, daemon)
+	if err != nil {
+		return p, err
+	}
+	if options.Format == FreeBSD {
+		add(File{Path: path.Join(at.rcd, name), Mode: 0o755, Data: script})
+	} else {
+		add(File{Path: path.Join(at.systemUnit, name+".service"), Mode: 0o644, Data: script})
 	}
 	return p, nil
 }
 
-// isRuntime reports whether a build folder's entry is the GUI's runtime:
-// anything but appkatalog's programs (appkatalog*, appk), hidden entries
-// and the brand's icons folder.
-func isRuntime(name string) bool {
-	return !strings.HasPrefix(name, ".") && !strings.HasPrefix(name, "appk") && name != "icons"
+// readBrand reads a brand folder's brand.json.
+func readBrand(folder string) (format.Brand, error) {
+	var brand format.Brand
+	data, err := os.ReadFile(filepath.Join(folder, "brand.json"))
+	if err != nil {
+		return brand, fmt.Errorf("the brand: %w", err)
+	}
+	if err := format.Decode("brand.json", data, &brand); err != nil {
+		return brand, err
+	}
+	return brand, format.CheckBrand(brand)
 }
 
 // addTree adds a file or a folder of the GUI's runtime, links followed
-// (a build folder may link CEF's files from where they were unpacked);
-// files keep whether they are executable.
+// (a build may link CEF's files from where they were unpacked); files
+// keep whether they are executable.
 func addTree(p *Package, source, to string) error {
 	info, err := os.Stat(source)
 	if err != nil {
@@ -245,6 +338,51 @@ func UserUnit(exe string) ([]byte, error) {
 	return manager.Render()
 }
 
+// SystemService is the machine's daemon (`appkatalogd --system`, spec
+// 4.7) as the system's service manager runs it, for the package name and
+// the daemon at exe: its name and its systemd unit (appkatalogd-system;
+// a brand's <name>-system) or FreeBSD rc.d script (appkatalogd; a
+// brand's <name>, "-" written "_"), rendered by system-service-systemd or
+// -freebsd. The package does not enable it: an administrator does
+// (systemctl enable --now appkatalogd-system; sysrc appkatalogd_enable=YES).
+func SystemService(packageFormat, name, exe string) (string, []byte, error) {
+	service := spec.Service{
+		Description:     "appkatalog's system daemon: apps installed for every user of the machine",
+		Documentation:   "https://github.com/codemodify/appkatalog",
+		Executable:      exe,
+		Args:            []string{"--system"},
+		Scope:           spec.ScopeSystem,
+		StartAtBoot:     true, // the unit's [Install] section, for systemctl enable; the package enables nothing
+		Restart:         spec.RestartOnFailure,
+		RestartDelaySec: 5,
+	}
+	if packageFormat == FreeBSD {
+		service.Name = "appkatalogd"
+		if name != "appkatalog" {
+			service.Name = strings.ReplaceAll(name, "-", "_")
+		}
+		service.StartAtBoot = false
+		service.Restart = spec.RestartAlways // daemon(8) -r: rc.d restarts on any end
+		manager, err := freebsd.New(service)
+		if err != nil {
+			return "", nil, err
+		}
+		script, err := manager.Render()
+		return service.Name, script, err
+	}
+	service.Name = "appkatalogd-system"
+	if name != "appkatalog" {
+		service.Name = name + "-system"
+	}
+	service.Extras = map[string]map[string][]string{"systemd": {"Service.RestartPreventExitStatus": {fmt.Sprint(ensure.ExitAnother)}}}
+	manager, err := systemd.New(service)
+	if err != nil {
+		return "", nil, err
+	}
+	unit, err := manager.Render()
+	return service.Name, unit, err
+}
+
 // profileScript puts ~/.appkatalog/bin first on PATH for login shells, as
 // the user's own setup does (vfs-source-disk pathenv's line).
 const profileScript = `# appkatalog: the commands of the apps it installs, in ~/.appkatalog/bin,
@@ -258,17 +396,27 @@ if [ -n "${HOME}" ]; then
 fi
 `
 
-const desktopEntry = `[Desktop Entry]
-Type=Application
-Name=appkatalog
-GenericName=App market
-Comment=Find, install and update apps from signed registries
-Exec=appkatalog-gui
-Icon=appkatalog
-Terminal=false
-Categories=System;PackageManager;
-StartupWMClass=appkatalog-gui
-`
+// desktopEntry is the GUI's menu entry: its title in each language the
+// brand gives, the program to run, the icon's name.
+func desktopEntry(title format.Text, exec, icon string) []byte {
+	var out strings.Builder
+	out.WriteString("[Desktop Entry]\nType=Application\n")
+	fmt.Fprintf(&out, "Name=%s\n", title.In("en"))
+	langs := make([]string, 0, len(title))
+	for lang := range title {
+		if lang != "en" {
+			langs = append(langs, lang)
+		}
+	}
+	slices.Sort(langs)
+	for _, lang := range langs {
+		fmt.Fprintf(&out, "Name[%s]=%s\n", lang, strings.ReplaceAll(title[lang], "\n", " "))
+	}
+	out.WriteString("GenericName=App market\nComment=Find, install and update apps from signed registries\n")
+	fmt.Fprintf(&out, "Exec=%s\nIcon=%s\n", exec, icon)
+	out.WriteString("Terminal=false\nCategories=System;PackageManager;\nStartupWMClass=appkatalog-gui\n")
+	return []byte(out.String())
+}
 
 // iconFiles are the hicolor PNGs by size: from a brand's icons folder, or
 // appkatalog's mark drawn.

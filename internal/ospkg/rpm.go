@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"path"
 	"sort"
+	"strings"
 )
 
 // The RPM v4 file (rpm's lib/rpmlead.c, lib/header.c, lib/rpmtag.h): a
@@ -192,6 +193,7 @@ func WriteRPM(w io.Writer, p Package) error {
 	if err != nil {
 		return err
 	}
+	p.Version = FormatVersion(RPM, p.Version)
 	payload, err := newSpool()
 	if err != nil {
 		return err
@@ -293,8 +295,14 @@ func rpmMain(items []item, p Package, payloadDigest string) ([]byte, error) {
 		{"rpmlib(FileDigests)", "4.6.0-1"},
 		{"rpmlib(PayloadFilesHavePrefix)", "4.0-1"},
 	}
+	if strings.Contains(p.Version, "~") {
+		requires = append(requires, struct{ name, version string }{"rpmlib(TildeInVersions)", "4.10.0-1"})
+	}
 	var names, versions []string
 	var flags []uint32
+	for _, name := range p.Requires {
+		names, versions, flags = append(names, name), append(versions, ""), append(flags, 0)
+	}
 	for _, each := range requires {
 		names, versions = append(names, each.name), append(versions, each.version)
 		flags = append(flags, rpmSenseLess|rpmSenseEqual|rpmSenseRPMLib)
