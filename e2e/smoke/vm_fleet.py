@@ -34,11 +34,9 @@ def smoke_fleet(s, work, keys, run, offline, store_root, registry_root):
     fleet_config = fleet_dir / "fleet.json"
 
     def fleet(*args, code=0):
-        words = 2 if args[0] in ("enrol", "policy") else 1
-        command = [str(s.bins / "appkatalog-fleet"), *args[:words]]
+        command = [str(s.bins / "appkatalog-fleet"), *args]
         if args[:2] != ("policy", "sign"):
-            command += ["--config", str(fleet_config)]  # the flags before the operands (Go's flag package)
-        command += list(args[words:])
+            command += ["--config", str(fleet_config)]
         done = subprocess.run(command, capture_output=True, text=True, timeout=60, env=s._env(None, offline))
         output = done.stdout + done.stderr
         s.note(f"$ appkatalog-fleet {' '.join(args)}  (exit {done.returncode})\n{output.strip()[-800:]}")
@@ -50,7 +48,7 @@ def smoke_fleet(s, work, keys, run, offline, store_root, registry_root):
         body = {"fleet": "acme-it", "serial": serial, "issued": "2026-01-01T00:00:00Z", "expires": "2099-01-01T00:00:00Z",
                 "sources": [{"id": "store.test", "url": STORE + "/registry/", "root": store_root}], "groups": groups, "report_every": "1h"}
         (fleet_dir / f"policy-{serial}.json").write_text(json.dumps(body, indent=1))
-        signed = fleet("policy", "sign", "--key", str(keys / "fleet.key"), str(fleet_dir / f"policy-{serial}.json"))
+        signed = fleet("policy", "sign", "--key", str(keys / "fleet.key"), "--policy", str(fleet_dir / f"policy-{serial}.json"))
         (fleet_dir / f"signed-{serial}.json").write_text(signed)
         return fleet_dir / f"signed-{serial}.json"
 
@@ -62,7 +60,7 @@ def smoke_fleet(s, work, keys, run, offline, store_root, registry_root):
                                             "tls": {"cert": str(certs / "cert.pem"), "key": str(certs / "key.pem")}}, indent=1))
         s.program("fleet", "appkatalog-fleet", ["serve", "--config", str(fleet_config)], env=offline)
         s.wait_port(50170)
-        fleet("policy", "push", str(policy(1, {"*": {"required": [{"app": APP, "scope": "system"}], "deny": {"apps": ["example.com/hello"]},
+        fleet("policy", "push", "--policy", str(policy(1, {"*": {"required": [{"app": APP, "scope": "system"}], "deny": {"apps": ["example.com/hello"]},
                                                      "user_installs": "allowed-only", "allow": {"publishers": [], "apps": [APP]}}})))
         s.program("system-daemon", "appkatalogd", ["--system", "--root", str(system_root), "--socket", str(socket)], home=admin, env=system_env)
         s.wait_file(socket)
@@ -104,7 +102,7 @@ def smoke_fleet(s, work, keys, run, offline, store_root, registry_root):
         s.check("denies example.com/hello" in refused, "a denied app refused", refused)
 
     with s.step("fleet: a new policy is pushed and applied in seconds", timeout=120):
-        fleet("policy", "push", str(policy(2, {"*": {"required": [{"app": APP, "scope": "system"}], "updates": {"mode": "auto"}}})))
+        fleet("policy", "push", "--policy", str(policy(2, {"*": {"required": [{"app": APP, "scope": "system"}], "updates": {"mode": "auto"}}})))
         s.wait("policy 2 applied", lambda: "policy 2" in run(s, admin, ["appkatalog", "--system", "fleet", "status"], env=system_env), timeout=60, every=1)
         user_status = lambda: run(s, user, ["appkatalog", "fleet", "status"], env=dict(offline, APPKATALOG_SYSTEM_ROOT=str(system_root)))
         s.wait("the users' daemons follow", lambda: "policy 2" in user_status(), timeout=30, every=1, seen=user_status)

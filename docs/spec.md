@@ -2698,7 +2698,7 @@ static serving, ETags), behind ACME TLS (networking-acme).
   record's against the version before.
 - The review page: server-made HTML (html/template), no script, the
   strict CSP; curators sign in with a token (SHA-256 in the config,
-  compared in constant time; `appkatalog-registry curator-token NAME`), a
+  compared in constant time; `appkatalog-registry curator-token --name NAME`), a
   session cookie (HttpOnly, SameSite=Strict, Secure over TLS), every
   change checked by Origins. Pages: the queue, an item (approve, reject
   with a reason), takedowns and badges (approve with the store's approval
@@ -2838,16 +2838,16 @@ changes apply within seconds; otherwise daemons fetch every
 `report_every`.
 
 Admins: `appkatalog-fleet machines [--group G] [--failing]`,
-`appkatalog-fleet machine <id>`, `appkatalog-fleet policy sign --key FILE
-policy.json`, `appkatalog-fleet policy push`. A web view is later (filled
+`appkatalog-fleet machine --id ID`, `appkatalog-fleet policy sign --key FILE
+--policy policy.json`, `appkatalog-fleet policy push --policy signed.json`. A web view is later (filled
 in).
 
 ### 10.4 As built (M4, 2026-11-19)
 - `fleetapi` (Fleet: Report, Failed, the policy as the state
   `fleet.policy`; Admin: NewCode, Machines, Machine, Push), `internal/fleet`
   and `fleet/` (appkatalog-fleet: `serve`, `enrol new --group`, `machines
-  [--group] [--failing]`, `machine ID`, `policy sign --key` (offline),
-  `policy push`); its administration on a Unix socket in its state folder.
+  [--group] [--failing]`, `machine --id`, `policy sign --key --policy` (offline),
+  `policy push --policy`; cliflags, named flags only); its administration on a Unix socket in its state folder.
   TLS is required (machines pin the certificate at enrolment).
 - The policy (`format.FleetPolicy`) adds `sources[]` `{id, url, root}`:
   registries the fleet adds to its machines. A machine's rules: the `"*"`

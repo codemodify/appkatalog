@@ -9,7 +9,7 @@
 // later, spec 9.6).
 //
 //	appkatalog-registry --config store.json          # serve
-//	appkatalog-registry curator-token NAME            # a new curator token, and the line for curators
+//	appkatalog-registry curator-token --name NAME     # a new curator token, and the line for curators
 //
 // The registry folder is made first with appkatalog-packager registry init
 // (its URL the service's /registry/) and registry keyring (the root key
@@ -34,6 +34,7 @@ import (
 	"github.com/codemodify/appkatalog/internal/sign"
 	"github.com/codemodify/appkatalog/internal/store"
 	app "goframework.io/app-as-service"
+	"goframework.io/cliflags"
 	config "goframework.io/config-json"
 	source "goframework.io/config-source-file"
 	logconfig "goframework.io/logging-config"
@@ -62,7 +63,7 @@ type Config struct {
 	IndexKey    string `json:"index_key"`
 	ApprovalKey string `json:"approval_key,omitempty"`
 	// Curators are the curators' tokens' SHA-256 (hex) by name
-	// (appkatalog-registry curator-token NAME).
+	// (appkatalog-registry curator-token --name NAME).
 	Curators map[string]string `json:"curators"`
 	// Proofs are proof files the operator gives for publishers whose
 	// proof location the service cannot read (air-gapped), by publisher.
@@ -82,32 +83,57 @@ type Config struct {
 	} `json:"tls,omitempty"`
 }
 
+// The commands' flags (cliflags: named flags only).
+type (
+	serveFlags struct {
+		Config string `flagName:"config" flagDescription:"store.json (default: appkatalog-registry.json in the user's config folder)"`
+	}
+	tokenFlags struct {
+		Name string `flagName:"name" flagRequired:"true" flagDescription:"The curator's name"`
+	}
+)
+
 func main() {
 	app.AnswerVersion("appkatalog-registry", Version)
-	args := os.Args[1:]
-	if len(args) == 2 && args[0] == "curator-token" {
-		token := make([]byte, 32)
-		rand.Read(token)
-		text := hex.EncodeToString(token)
-		fmt.Printf("token (give it to %s, once): %s\nfor store.json's curators: %q: %q\n", args[1], text, args[1], store.TokenDigest(text))
+	err := cliflags.Execute(func() (*cliflags.Command, error) {
+		root := &cliflags.Command{Name: "appkatalog-registry", Description: "The store operator's service: uploads, the curators' review page, the signed registry",
+			Version: Version, Flags: serveFlags{}, Examples: []string{"appkatalog-registry --config store.json"},
+			Handler: func(i *cliflags.Invocation) error { return serve(i.Flags.(serveFlags).Config) }}
+		err := root.AddCommand(&cliflags.Command{Name: "curator-token", Description: "A new curator token, and the line for store.json's curators",
+			Flags: tokenFlags{}, Examples: []string{"appkatalog-registry curator-token --name alice"},
+			Handler: func(i *cliflags.Invocation) error {
+				name := i.Flags.(tokenFlags).Name
+				token := make([]byte, 32)
+				rand.Read(token)
+				text := hex.EncodeToString(token)
+				fmt.Printf("token (give it to %s, once): %s\nfor store.json's curators: %q: %q\n", name, text, name, store.TokenDigest(text))
+				return nil
+			}})
+		return root, err
+	})
+	if err == nil {
 		return
 	}
-	file := ""
-	if len(args) == 2 && args[0] == "--config" {
-		file = args[1]
-	} else if len(args) != 0 {
-		fail(fmt.Errorf("appkatalog-registry [--config FILE] | curator-token NAME"))
+	var bad *cliflags.Error
+	if errors.As(err, &bad) {
+		fmt.Fprintln(os.Stderr, "appkatalog-registry:", err)
+		os.Exit(2)
 	}
+	fail(err)
+}
+
+// serve runs the service with store.json.
+func serve(file string) error {
 	if file == "" {
 		places, err := disk.UserPlaces("appkatalog")
 		if err != nil {
-			fail(err)
+			return err
 		}
 		file = filepath.Join(places.Config, "appkatalog-registry.json")
 	}
 	settings := Config{Listen: "127.0.0.1:50150"}
 	if _, err := config.Load(&settings, source.Open(file), source.Environment("APPKATALOG_REGISTRY")); err != nil {
-		fail(err)
+		return err
 	}
 
 	var service *store.Store
@@ -234,6 +260,7 @@ func main() {
 			return err
 		},
 	})
+	return nil
 }
 
 func fail(err error) {

@@ -177,12 +177,9 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
    run at each refresh).
 5. Denied versions are removed by the system daemon at once (spec "filled
    in"); a user's denied app is refused but not removed.
-6. appkatalog-fleet and appkatalog-registry parse their arguments with
-   the standard library's flag package, not cliflags (small programs;
-   switch if the owner wants one style).
-7. Remote access: remote clients cannot enrol, leave, or change remote
+6. Remote access: remote clients cannot enrol, leave, or change remote
    access; a wrong fingerprint or token ends with exit 5 (unreachable).
-8. Desktop entries for system-wide installs are not written (R304).
+7. Desktop entries for system-wide installs are not written (R304).
 
 ## M3 decisions where the spec was silent (for the owner to confirm)
 1. Curators sign in with tokens only; the challenge signed with a

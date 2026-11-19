@@ -7,9 +7,9 @@
 //	appkatalog-fleet serve --config fleet.json
 //	appkatalog-fleet enrol new --group build-servers [--config fleet.json]
 //	appkatalog-fleet machines [--group G] [--failing] [--json]
-//	appkatalog-fleet machine ID
-//	appkatalog-fleet policy sign --key policy.key policy.json > signed.json   # offline
-//	appkatalog-fleet policy push signed.json
+//	appkatalog-fleet machine --id ID
+//	appkatalog-fleet policy sign --key policy.key --policy policy.json > signed.json   # offline
+//	appkatalog-fleet policy push --policy signed.json
 //
 // fleet.json: listen ("127.0.0.1:50170"), hosts, tls {cert, key} (TLS is
 // required: machines pin the fleet's certificate at enrolment), state (a
@@ -22,7 +22,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"net"
 	"net/http"
@@ -36,6 +35,7 @@ import (
 	"github.com/codemodify/appkatalog/internal/sign"
 	app "goframework.io/app-as-service-w-plugins"
 	appclient "goframework.io/app-plugin/client"
+	"goframework.io/cliflags"
 	config "goframework.io/config-json"
 	source "goframework.io/config-source-file"
 	logconfig "goframework.io/logging-config"
@@ -72,88 +72,154 @@ func load(file string) Config {
 	return settings
 }
 
+// The commands' flags (cliflags: named flags only).
+type (
+	configFlags struct {
+		Config string `flagName:"config" flagDescription:"fleet.json (default ./fleet.json)"`
+	}
+	enrolFlags struct {
+		Config string `flagName:"config" flagDescription:"fleet.json (default ./fleet.json)"`
+		Group  string `flagName:"group" flagRequired:"true" flagDescription:"The machine's groups, comma-separated"`
+	}
+	machinesFlags struct {
+		Config  string `flagName:"config" flagDescription:"fleet.json (default ./fleet.json)"`
+		Group   string `flagName:"group" flagDescription:"Only this group's machines"`
+		Failing bool   `flagName:"failing" flagDescription:"Only machines with failures"`
+		JSON    bool   `flagName:"json" flagDescription:"Write JSON"`
+	}
+	machineFlags struct {
+		Config string `flagName:"config" flagDescription:"fleet.json (default ./fleet.json)"`
+		ID     string `flagName:"id" flagRequired:"true" flagDescription:"The machine's ID"`
+	}
+	signFlags struct {
+		Key    string `flagName:"key" flagRequired:"true" flagDescription:"The policy key's secret file"`
+		Policy string `flagName:"policy" flagRequired:"true" flagDescription:"The policy's JSON file"`
+	}
+	pushFlags struct {
+		Config string `flagName:"config" flagDescription:"fleet.json (default ./fleet.json)"`
+		Policy string `flagName:"policy" flagRequired:"true" flagDescription:"The signed policy file (policy sign's output)"`
+	}
+)
+
 func main() {
 	app.AnswerVersion("appkatalog-fleet", Version)
-	args := os.Args[1:]
-	if len(args) == 0 {
-		usage()
+	err := cliflags.Execute(commands)
+	if err == nil {
+		return
 	}
-	switch {
-	case args[0] == "serve":
-		serve(args[1:])
-	case len(args) > 1 && args[0] == "enrol" && args[1] == "new":
-		set := flag.NewFlagSet("enrol new", flag.ExitOnError)
-		file := set.String("config", "", "fleet.json")
-		var groups listFlag
-		set.Var(&groups, "group", "a machine group, repeated")
-		set.Parse(args[2:])
-		code, err := admin(load(*file)).NewCode(context.Background(), fleetapi.CodeRequest{Groups: groups})
-		check(err)
-		fmt.Printf("code %s (good once, until %s)\non the machine (an administrator):\n  appkatalog --system fleet join https://<this fleet> --code %s --key %s\n", code.Code, code.Expires, code.Code, code.Key)
-	case args[0] == "machines":
-		set := flag.NewFlagSet("machines", flag.ExitOnError)
-		file := set.String("config", "", "fleet.json")
-		group := set.String("group", "", "a machine group")
-		failing := set.Bool("failing", false, "only machines with failures")
-		asJSON := set.Bool("json", false, "JSON")
-		set.Parse(args[1:])
-		list, err := admin(load(*file)).Machines(context.Background(), fleetapi.MachineFilter{Group: *group, Failing: *failing})
-		check(err)
-		if *asJSON {
-			json.NewEncoder(os.Stdout).Encode(map[string]any{"machines": list})
-			return
-		}
-		fmt.Printf("%-18s %-22s %-10s %-8s %-7s %s\n", "MACHINE", "GROUPS", "OS", "APPS", "SERIAL", "CONTACT")
-		for _, each := range list {
-			fmt.Printf("%-18s %-22s %-10s %-8d %-7d %s\n", each.ID, strings.Join(each.Groups, ","), each.Inventory.OS, len(each.Inventory.Apps), each.Inventory.Serial, each.Contact)
-			for _, failure := range each.Failures {
-				fmt.Printf("  failed %s %s (%s): %s\n", failure.App, failure.Version, failure.Phase, failure.Error)
-			}
-		}
-	case args[0] == "machine" && len(args) >= 2:
-		set := flag.NewFlagSet("machine", flag.ExitOnError)
-		file := set.String("config", "", "fleet.json")
-		set.Parse(args[2:])
-		found, err := admin(load(*file)).Machine(context.Background(), args[1])
-		check(err)
-		data, _ := json.MarshalIndent(found, "", "  ")
-		fmt.Println(string(data))
-	case len(args) > 1 && args[0] == "policy" && args[1] == "sign":
-		set := flag.NewFlagSet("policy sign", flag.ExitOnError)
-		keyFile := set.String("key", "", "the policy key's secret file")
-		set.Parse(args[2:])
-		if set.NArg() != 1 || *keyFile == "" {
-			usage()
-		}
-		key, err := sign.ReadSecretFile(*keyFile)
-		check(err)
-		body, err := os.ReadFile(set.Arg(0))
-		check(err)
-		signed, err := fleetcore.SignPolicy(body, key)
-		check(err)
-		fmt.Println(string(signed))
-	case len(args) > 1 && args[0] == "policy" && args[1] == "push":
-		set := flag.NewFlagSet("policy push", flag.ExitOnError)
-		file := set.String("config", "", "fleet.json")
-		set.Parse(args[2:])
-		if set.NArg() != 1 {
-			usage()
-		}
-		data, err := os.ReadFile(set.Arg(0))
-		check(err)
-		pushed, err := admin(load(*file)).Push(context.Background(), data)
-		check(err)
-		fmt.Printf("policy %d pushed to %d machines\n", pushed.Serial, pushed.Machines)
-	default:
-		usage()
+	var bad *cliflags.Error
+	if errors.As(err, &bad) {
+		fmt.Fprintln(os.Stderr, "appkatalog-fleet:", err)
+		os.Exit(2)
 	}
+	fail(err)
 }
 
-// listFlag is a repeated flag.
-type listFlag []string
-
-func (thisRef *listFlag) String() string         { return strings.Join(*thisRef, ",") }
-func (thisRef *listFlag) Set(value string) error { *thisRef = append(*thisRef, value); return nil }
+func commands() (*cliflags.Command, error) {
+	ctx := context.Background()
+	root := &cliflags.Command{Name: "appkatalog-fleet", Description: "A company's control server: machines enrol, follow its signed policy and report", Version: Version}
+	enrol := &cliflags.Command{Name: "enrol", Description: "Enrolment codes"}
+	if err := enrol.AddCommand(&cliflags.Command{Name: "new", Description: "A one-time code for a machine to join with", Flags: enrolFlags{},
+		Examples: []string{"appkatalog-fleet enrol new --group build-servers"},
+		Handler: func(i *cliflags.Invocation) error {
+			flags := i.Flags.(enrolFlags)
+			var groups []string
+			for _, group := range strings.Split(flags.Group, ",") {
+				if group = strings.TrimSpace(group); group != "" {
+					groups = append(groups, group)
+				}
+			}
+			code, err := admin(load(flags.Config)).NewCode(ctx, fleetapi.CodeRequest{Groups: groups})
+			if err != nil {
+				return err
+			}
+			fmt.Printf("code %s (good once, until %s)\non the machine (an administrator):\n  appkatalog --system fleet join https://<this fleet> --code %s --key %s\n", code.Code, code.Expires, code.Code, code.Key)
+			return nil
+		}}); err != nil {
+		return nil, err
+	}
+	policy := &cliflags.Command{Name: "policy", Description: "The fleet's signed policy"}
+	if err := policy.AddCommand(
+		&cliflags.Command{Name: "sign", Description: "Sign a policy with the policy key, offline; the signed policy is written to standard output", Flags: signFlags{},
+			Examples: []string{"appkatalog-fleet policy sign --key policy.key --policy policy.json > signed.json"},
+			Handler: func(i *cliflags.Invocation) error {
+				flags := i.Flags.(signFlags)
+				key, err := sign.ReadSecretFile(flags.Key)
+				if err != nil {
+					return err
+				}
+				body, err := os.ReadFile(flags.Policy)
+				if err != nil {
+					return err
+				}
+				signed, err := fleetcore.SignPolicy(body, key)
+				if err != nil {
+					return err
+				}
+				fmt.Println(string(signed))
+				return nil
+			}},
+		&cliflags.Command{Name: "push", Description: "Give the running fleet a signed policy; its machines apply it in seconds", Flags: pushFlags{},
+			Examples: []string{"appkatalog-fleet policy push --policy signed.json"},
+			Handler: func(i *cliflags.Invocation) error {
+				flags := i.Flags.(pushFlags)
+				data, err := os.ReadFile(flags.Policy)
+				if err != nil {
+					return err
+				}
+				pushed, err := admin(load(flags.Config)).Push(ctx, data)
+				if err != nil {
+					return err
+				}
+				fmt.Printf("policy %d pushed to %d machines\n", pushed.Serial, pushed.Machines)
+				return nil
+			}},
+	); err != nil {
+		return nil, err
+	}
+	if err := root.AddCommand(
+		&cliflags.Command{Name: "serve", Description: "Run the fleet", Flags: configFlags{},
+			Examples: []string{"appkatalog-fleet serve --config fleet.json"},
+			Handler:  func(i *cliflags.Invocation) error { serve(i.Flags.(configFlags).Config); return nil }},
+		enrol,
+		&cliflags.Command{Name: "machines", Description: "The enrolled machines, their inventory and failures", Flags: machinesFlags{},
+			Examples: []string{"appkatalog-fleet machines --failing"},
+			Handler: func(i *cliflags.Invocation) error {
+				flags := i.Flags.(machinesFlags)
+				list, err := admin(load(flags.Config)).Machines(ctx, fleetapi.MachineFilter{Group: flags.Group, Failing: flags.Failing})
+				if err != nil {
+					return err
+				}
+				if flags.JSON {
+					return json.NewEncoder(os.Stdout).Encode(map[string]any{"machines": list})
+				}
+				fmt.Printf("%-18s %-22s %-10s %-8s %-7s %s\n", "MACHINE", "GROUPS", "OS", "APPS", "SERIAL", "CONTACT")
+				for _, each := range list {
+					fmt.Printf("%-18s %-22s %-10s %-8d %-7d %s\n", each.ID, strings.Join(each.Groups, ","), each.Inventory.OS, len(each.Inventory.Apps), each.Inventory.Serial, each.Contact)
+					for _, failure := range each.Failures {
+						fmt.Printf("  failed %s %s (%s): %s\n", failure.App, failure.Version, failure.Phase, failure.Error)
+					}
+				}
+				return nil
+			}},
+		&cliflags.Command{Name: "machine", Description: "One machine, in full (JSON)", Flags: machineFlags{},
+			Examples: []string{"appkatalog-fleet machine --id m-3f9a2c"},
+			Handler: func(i *cliflags.Invocation) error {
+				flags := i.Flags.(machineFlags)
+				found, err := admin(load(flags.Config)).Machine(ctx, flags.ID)
+				if err != nil {
+					return err
+				}
+				data, _ := json.MarshalIndent(found, "", "  ")
+				fmt.Println(string(data))
+				return nil
+			}},
+		policy,
+	); err != nil {
+		return nil, err
+	}
+	return root, nil
+}
 
 // admin is the running fleet's administration, on its Unix socket.
 func admin(settings Config) fleetapi.Admin {
@@ -166,11 +232,8 @@ func admin(settings Config) fleetapi.Admin {
 	return fleetapi.NewAdmin(connection)
 }
 
-func serve(args []string) {
-	set := flag.NewFlagSet("serve", flag.ExitOnError)
-	file := set.String("config", "", "fleet.json")
-	set.Parse(args)
-	settings := load(*file)
+func serve(file string) {
+	settings := load(file)
 	var service *fleetcore.Fleet
 	var machines, administration *app.Clients
 	var web *httpserver.Server
@@ -223,22 +286,6 @@ func serve(args []string) {
 			return err
 		},
 	}, nil)
-}
-
-func check(err error) {
-	if err != nil {
-		fail(err)
-	}
-}
-
-func usage() {
-	fmt.Fprintln(os.Stderr, `appkatalog-fleet serve --config fleet.json
-appkatalog-fleet enrol new --group G [--config fleet.json]
-appkatalog-fleet machines [--group G] [--failing] [--json] [--config fleet.json]
-appkatalog-fleet machine ID [--config fleet.json]
-appkatalog-fleet policy sign --key policy.key policy.json
-appkatalog-fleet policy push signed.json [--config fleet.json]`)
-	os.Exit(2)
 }
 
 func fail(err error) {
