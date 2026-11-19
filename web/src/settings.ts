@@ -87,8 +87,8 @@ function draw(): void {
 	policy.value = s.policy ?? "notify";
 	policy.addEventListener("change", () => save((next) => (next.policy = policy.value)));
 
-	const cache = h("input", { type: "number", id: "cache-cap", min: 64, value: s.cache_mib ?? 2048, "aria-label": "Cache cap (MiB)" }) as HTMLInputElement;
-	cache.addEventListener("change", () => save((next) => (next.cache_mib = Math.max(64, Number(cache.value) || 2048))));
+	const cache = h("input", { type: "number", id: "cache-cap", min: 64, value: s.cache_mb ?? 2000, "aria-label": "Cache cap (MB)" }) as HTMLInputElement;
+	cache.addEventListener("change", () => save((next) => (next.cache_mb = Math.max(64, Number(cache.value) || 2000))));
 
 	const startupPart = startup.available ? part("Startup", h("label", {}, (() => {
 		const box = h("input", { type: "checkbox", id: "start-at-login" }) as HTMLInputElement;
@@ -108,7 +108,7 @@ function draw(): void {
 			part("Registries", ...state.registries.map(registryPart), addRegistry()),
 			part("Updates", h("p", {}, h("label", {}, "Check every ", hours, " hours")), h("p", {}, h("label", {}, "Default for new installs ", policy))),
 			startupPart,
-			part("Storage", h("p", {}, h("label", {}, "Cache cap ", cache, " MiB")), h("p", { class: "muted" }, "The totals and Clear cache are in the footer; each app's sizes in its details.")),
+			part("Storage", h("p", {}, h("label", {}, "Cache cap ", cache, " MB")), h("p", { class: "muted" }, "The totals and Clear cache are in the footer; each app's sizes in its details.")),
 			part("Trust", ...trustPart()),
 			part("About", h("p", {}, "appkatalog: apps from signed registries."), h("p", { class: "muted" }, "Powered by appkatalog")),
 		));

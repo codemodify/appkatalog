@@ -407,10 +407,10 @@ type Settings struct {
 	Vouched     string `json:"vouched,omitempty"`
 	HTTPMirrors bool   `json:"http_mirrors,omitempty"`
 	Downloads   int    `json:"downloads,omitempty"`
-	// CacheMiB is the cache's cap.
-	CacheMiB int64 `json:"cache_mib,omitempty"`
-	// MaxUnpackedMiB caps any one archive's unpacked size.
-	MaxUnpackedMiB int64 `json:"max_unpacked_mib,omitempty"`
+	// CacheMB is the cache's cap, in MB (powers of 1000, the owner, M2).
+	CacheMB int64 `json:"cache_mb,omitempty"`
+	// MaxUnpackedMB caps any one archive's unpacked size, in MB.
+	MaxUnpackedMB int64 `json:"max_unpacked_mb,omitempty"`
 	// ApprovalKeys are approval keys trusted beyond each registry's own.
 	ApprovalKeys []string `json:"approval_keys,omitempty"`
 }

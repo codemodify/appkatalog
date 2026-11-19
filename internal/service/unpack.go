@@ -31,9 +31,9 @@ const tarSlack = 2048 * format.MaxEntries
 // inside the tree (ConfineLinks), modes made safe (SafeModes); then every
 // command's program checked there.
 func (thisRef *Service) unpack(ctx context.Context, archive string, file format.File, release format.Release, staging string) (string, error) {
-	limit := thisRef.settings.MaxUnpackedMiB << 20
+	limit := thisRef.settings.MaxUnpackedMB * 1_000_000
 	if file.Unpacked > limit {
-		return "", refused("%s %s unpacks to %d bytes, more than the cap here (%d MiB)", release.App, release.Version, file.Unpacked, thisRef.settings.MaxUnpackedMiB)
+		return "", refused("%s %s unpacks to %d bytes, more than the cap here (%d MB)", release.App, release.Version, file.Unpacked, thisRef.settings.MaxUnpackedMB)
 	}
 	if err := os.MkdirAll(staging, 0o700); err != nil {
 		return "", err

@@ -57,7 +57,7 @@ func newFake() *fakeKatalog {
 		},
 		registries: []akapi.Registry{{ID: "test.example", Name: "Test", URL: "file:///registry/", Enabled: true, Root: "abc123:ed25519:xyz", Apps: 4,
 			Refreshed: "2026-11-18T10:00:00Z", Expires: "2026-11-25T10:00:00Z"}},
-		settings:   akapi.Settings{Language: "en", CheckHours: 6, Policy: akapi.PolicyNotify, CacheMiB: 2048},
+		settings:   akapi.Settings{Language: "en", CheckHours: 6, Policy: akapi.PolicyNotify, CacheMB: 2048},
 		publishers: []akapi.Publisher{{ID: "example.com", Keys: []akapi.Key{{ID: "k1"}}, Pinned: "2026-11-01T10:00:00Z", Vouched: "test.example"}},
 	}
 }
@@ -205,7 +205,7 @@ func (thisRef *fakeKatalog) Settings(context.Context) (akapi.Settings, error) {
 func (thisRef *fakeKatalog) SetSettings(_ context.Context, settings akapi.Settings) (akapi.Settings, error) {
 	thisRef.lock.Lock()
 	defer thisRef.lock.Unlock()
-	thisRef.note("settings check=%d cache=%d policy=%s", settings.CheckHours, settings.CacheMiB, settings.Policy)
+	thisRef.note("settings check=%d cache=%d policy=%s", settings.CheckHours, settings.CacheMB, settings.Policy)
 	thisRef.settings = settings
 	return settings, nil
 }

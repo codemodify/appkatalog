@@ -917,3 +917,36 @@ func TestFirstInstallQuestions(t *testing.T) {
 		t.Fatalf("the autostart said yes to: %v", err)
 	}
 }
+
+// TestCapsInMB: the caps are MB (powers of 1000, the owner, M2); an earlier
+// settings.json's MiB caps are read as MB once.
+func TestCapsInMB(t *testing.T) {
+	home := t.TempDir()
+	layout := launch.Layout{Root: filepath.Join(home, ".appkatalog")}
+	must(t, os.MkdirAll(layout.State(), 0o700))
+	must(t, os.WriteFile(filepath.Join(layout.State(), "settings.json"), []byte(`{"cache_mib":2048,"max_unpacked_mib":1024,"key_change":"refuse"}`), 0o600))
+	open := func() *service.Service {
+		s, err := service.New(service.Options{Layout: layout, Home: home, Shim: "/nonexistent", HTTP: noNetwork, Downloads: noNetwork,
+			GOOS: "linux", GOARCH: "amd64", OSVersion: func() string { return "6.12.1" }, Desktop: &desktop.Freedesktop{Home: home, NoTools: true}})
+		must(t, err)
+		t.Cleanup(s.Close)
+		return s
+	}
+	settings, err := open().Settings(background)
+	must(t, err)
+	if settings.CacheMB != 2148 || settings.MaxUnpackedMB != 1074 || settings.KeyChange != "refuse" {
+		t.Fatalf("the caps read once as MB: %+v", settings)
+	}
+	data, _ := os.ReadFile(filepath.Join(layout.State(), "settings.json"))
+	if strings.Contains(string(data), "_mib") || !strings.Contains(string(data), `"cache_mb": 2148`) && !strings.Contains(string(data), `"cache_mb":2148`) {
+		t.Fatalf("settings.json after: %s", data)
+	}
+	fresh := t.TempDir()
+	s, err := service.New(service.Options{Layout: launch.Layout{Root: filepath.Join(fresh, ".appkatalog")}, Home: fresh, Shim: "/nonexistent",
+		HTTP: noNetwork, Downloads: noNetwork, GOOS: "linux", GOARCH: "amd64", OSVersion: func() string { return "6.12.1" }, Desktop: &desktop.Freedesktop{Home: fresh, NoTools: true}})
+	must(t, err)
+	defer s.Close()
+	if settings, _ := s.Settings(background); settings.CacheMB != 2000 || settings.MaxUnpackedMB != 16000 {
+		t.Fatalf("the defaults: %+v", settings)
+	}
+}

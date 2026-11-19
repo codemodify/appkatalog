@@ -140,17 +140,17 @@ func (thisRef *settingsView) show() {
 		mib, err := strconv.ParseInt(strings.TrimSpace(text), 10, 64)
 		if err != nil || mib < 1 {
 			if thisRef.loaded {
-				thisRef.cache.SetText(strconv.FormatInt(thisRef.settings.CacheMiB, 10))
+				thisRef.cache.SetText(strconv.FormatInt(thisRef.settings.CacheMB, 10))
 			}
 			return
 		}
-		if thisRef.loaded && mib != thisRef.settings.CacheMiB {
-			thisRef.change(func(settings *akapi.Settings) { settings.CacheMiB = mib })
+		if thisRef.loaded && mib != thisRef.settings.CacheMB {
+			thisRef.change(func(settings *akapi.Settings) { settings.CacheMB = mib })
 		}
 	}
 	thisRef.cache.OnSubmit(commitCache)
 	thisRef.cache.OnFocusLost(commitCache)
-	cacheRow := ui.Row(widgets.NewLabel("Keep the cache under"), thisRef.cache, widgets.NewLabel("MiB"))
+	cacheRow := ui.Row(widgets.NewLabel("Keep the cache under"), thisRef.cache, widgets.NewLabel("MB"))
 	cacheRow.SetGap(1)
 
 	// Trust: the publishers pinned, the key changes waiting
@@ -226,7 +226,7 @@ func (thisRef *settingsView) showSettings(settings akapi.Settings) {
 		thisRef.check.SetText(strconv.Itoa(settings.CheckHours))
 	}
 	if !thisRef.cache.Focused() {
-		thisRef.cache.SetText(strconv.FormatInt(settings.CacheMiB, 10))
+		thisRef.cache.SetText(strconv.FormatInt(settings.CacheMB, 10))
 	}
 	thisRef.policy.SetValue(min(policyIndex(settings.Policy), 1))
 }

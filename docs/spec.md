@@ -1338,7 +1338,7 @@ installs, approval shown as a badge):
 | `vouched` | `fallback`: when a publisher's proof location cannot be read, the keys the registry vouches for are used (3.2); `off`: never (a brand's or a fleet's choice; the owner, M2) | `fallback` |
 | `http_mirrors` | allow `http://` mirrors | no |
 | `yanked` | `refuse` or `allow-explicit`: installable only when asked for explicitly, from the CLI only (`appkatalog install <app>@<v> --allow-yanked`; decision, the owner's answer 19); the GUI, the TUI and the WUI never offer a yanked version | `allow-explicit` |
-| `max_unpacked` | a cap on any one archive's unpacked size | 16 GiB |
+| `max_unpacked` | a cap on any one archive's unpacked size (`max_unpacked_mb` in the user's settings; MB, the owner M2) | 16 GB |
 
 Precedence (filled in): fleet policy, then the brand's signed config,
 then the user's settings; a lower level can only make it stricter.
@@ -1983,7 +1983,7 @@ A dialog with sections in one scroll (filled in):
   notifications.
 - **Startup**: start minimised in the tray at login (asked at first run,
   decision).
-- **Storage**: the cache size cap (2 GiB). The totals and Clear cache are
+- **Storage**: the cache size cap (2 GB; `cache_mb`: MB, powers of 1000, the owner M2; an earlier `cache_mib` is read once as MB). The totals and Clear cache are
   in the storage footer (6.2); each app's sizes in its details window.
 - **Trust**: publishers pinned (ID, key, since), key changes waiting.
 - **Remote access**: off; Enable (listen address, certificate, tokens).

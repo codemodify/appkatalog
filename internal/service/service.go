@@ -8,6 +8,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -154,7 +155,13 @@ func New(options Options) (*Service, error) {
 	if service.trust.Publishers == nil {
 		service.trust.Publishers = map[string]*pinnedPublisher{}
 	}
+	migrated := service.migrateSettings()
 	service.settings = withDefaults(service.settings)
+	if migrated {
+		if err := service.save("settings.json"); err != nil {
+			options.Log("warning", "settings.json: "+err.Error())
+		}
+	}
 	service.jobs = newJobs(service)
 	service.cleanAtStart()
 	for _, registry := range service.registries.Registries {
@@ -199,6 +206,31 @@ func (thisRef *Service) RefreshLoop(ctx context.Context) {
 	}
 }
 
+// migrateSettings reads the caps an earlier settings.json kept in MiB
+// (cache_mib, max_unpacked_mib) as MB, once (the owner, M2: powers of
+// 1000 everywhere); true when it found any.
+func (thisRef *Service) migrateSettings() bool {
+	data, err := os.ReadFile(filepath.Join(thisRef.layout.State(), "settings.json"))
+	if err != nil {
+		return false
+	}
+	var old struct {
+		CacheMiB       int64 `json:"cache_mib"`
+		MaxUnpackedMiB int64 `json:"max_unpacked_mib"`
+	}
+	if json.Unmarshal(data, &old) != nil || old.CacheMiB <= 0 && old.MaxUnpackedMiB <= 0 {
+		return false
+	}
+	mb := func(mib int64) int64 { return (mib*1_048_576 + 999_999) / 1_000_000 }
+	if old.CacheMiB > 0 && thisRef.settings.CacheMB <= 0 {
+		thisRef.settings.CacheMB = mb(old.CacheMiB)
+	}
+	if old.MaxUnpackedMiB > 0 && thisRef.settings.MaxUnpackedMB <= 0 {
+		thisRef.settings.MaxUnpackedMB = mb(old.MaxUnpackedMiB)
+	}
+	return true
+}
+
 func withDefaults(settings akapi.Settings) akapi.Settings {
 	if settings.Language == "" {
 		settings.Language = "en"
@@ -224,11 +256,11 @@ func withDefaults(settings akapi.Settings) akapi.Settings {
 	if settings.Downloads <= 0 {
 		settings.Downloads = 3
 	}
-	if settings.CacheMiB <= 0 {
-		settings.CacheMiB = 2048
+	if settings.CacheMB <= 0 {
+		settings.CacheMB = 2000 // 2 GB
 	}
-	if settings.MaxUnpackedMiB <= 0 {
-		settings.MaxUnpackedMiB = 16 << 10
+	if settings.MaxUnpackedMB <= 0 {
+		settings.MaxUnpackedMB = 16000 // 16 GB
 	}
 	return settings
 }

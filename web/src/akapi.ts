@@ -252,8 +252,8 @@ export interface Settings {
 	vouched?: string;
 	http_mirrors?: boolean;
 	downloads?: number;
-	cache_mib?: number;
-	max_unpacked_mib?: number;
+	cache_mb?: number;
+	max_unpacked_mb?: number;
 	approval_keys?: string[] | null;
 }
 
