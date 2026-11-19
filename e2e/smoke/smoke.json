@@ -46,6 +46,11 @@
       "name": "testca",
       "dir": ".",
       "package": "./e2e/smoke/testca"
+    },
+    {
+      "name": "appkatalog-fleet",
+      "dir": ".",
+      "package": "./fleet"
     }
   ],
   "links": {

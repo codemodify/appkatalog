@@ -35,9 +35,9 @@ var program = "appkatalog"
 type Globals struct {
 	JSON        bool   `flagName:"json" flagDescription:"Write one JSON document (job events as JSON lines)"`
 	Daemon      string `flagName:"daemon" flagDescription:"The daemon's address (default: this user's, started when not running)"`
-	TokenFile   string `flagName:"token-file" flagDescription:"A remote daemon's token file (remote access: a later milestone)"`
-	Fingerprint string `flagName:"fingerprint" flagDescription:"A remote daemon's certificate fingerprint (a later milestone)"`
-	System      bool   `flagName:"system" flagDescription:"Act on the system daemon (system-wide installs: a later milestone)"`
+	TokenFile   string `flagName:"token-file" flagDescription:"A remote daemon's token file (with --daemon wss://host:port/clients)"`
+	Fingerprint string `flagName:"fingerprint" flagDescription:"A remote daemon's certificate fingerprint, sha256:<hex> (appkatalog remote status shows it there)"`
+	System      bool   `flagName:"system" flagDescription:"Act on the system daemon: system-wide installs, the fleet (an administrator)"`
 }
 
 // exitError ends the CLI with a code.
@@ -115,11 +115,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if globals, ok := invocation.Globals.(*Globals); ok {
 		current.globals = globals
 	}
-	if current.globals.TokenFile != "" || current.globals.Fingerprint != "" || strings.HasPrefix(current.globals.Daemon, "wss://") {
-		return report(usage("remote daemons (--daemon wss://..., --token-file, --fingerprint) come in a later milestone"))
+	if strings.HasPrefix(current.globals.Daemon, "wss://") && current.globals.TokenFile == "" {
+		return report(usage("a remote daemon takes --token-file (appkatalog remote token on that machine)"))
 	}
-	if current.globals.System {
-		return report(usage("--system (the system daemon, system-wide installs) comes in a later milestone"))
+	if current.globals.System && current.globals.Daemon == "" {
+		current.globals.Daemon = link.SystemAddress()
 	}
 	return report(invocation.Run())
 }
@@ -153,7 +153,16 @@ func (thisRef *session) connect() (*link.Link, error) {
 		return thisRef.link, nil
 	}
 	thisRef.jobs = make(chan akapi.JobsState, 1)
+	token := ""
+	if thisRef.globals.TokenFile != "" {
+		data, err := os.ReadFile(thisRef.globals.TokenFile)
+		if err != nil {
+			return nil, err
+		}
+		token = strings.TrimSpace(string(data))
+	}
 	connection, err := link.Connect(thisRef.ctx, link.Options{Address: thisRef.globals.Daemon, Name: program, Version: Version,
+		Token: token, Fingerprint: thisRef.globals.Fingerprint,
 		Jobs: func(state akapi.JobsState) {
 			select { // the newest only
 			case <-thisRef.jobs:

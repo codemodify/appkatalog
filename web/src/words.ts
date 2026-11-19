@@ -94,7 +94,9 @@ export function badges(row: Row): Badge[] {
 	if (has(row, "yanked")) made.push({ text: "Withdrawn" });
 	if (has(row, "revoked")) made.push({ text: "Dangerous", warn: true });
 	if (has(row, "key-changed")) made.push({ text: "Key changed", warn: true });
-	if (row.policy === "hold" && row.hold) made.push({ text: "Held at " + row.hold });
+	if (has(row, "required")) made.push({ text: "Required by your organisation" });
+	if (has(row, "org-pinned")) made.push({ text: "Pinned by your organisation at " + (row.hold ?? "") });
+	else if (row.policy === "hold" && row.hold) made.push({ text: "Held at " + row.hold });
 	if (has(row, "source-unavailable")) made.push({ text: "source unavailable" });
 	if (has(row, "registry-expired")) made.push({ text: "registry expired", warn: true });
 	return made;

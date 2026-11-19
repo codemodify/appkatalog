@@ -198,6 +198,7 @@ def smoke(s):
     from vm_wui import smoke_wui
     from vm_gui import smoke_gui
     from vm_store import smoke_store
+    from vm_fleet import smoke_fleet
     smoke_tui(s, home, APP)
 
     with s.step("the CLI: a switch back and forth"):
@@ -266,4 +267,5 @@ def smoke(s):
         listed = run(s, home, ["appkatalog", "list", "--installed", "--json"])
         s.check(json.loads(listed)["apps"] == [], "nothing installed", listed)
 
-    smoke_store(s, work, keys, icon_png, run, OFFLINE)
+    store_root = smoke_store(s, work, keys, icon_png, run, OFFLINE)
+    smoke_fleet(s, work, keys, run, OFFLINE, store_root, root_key)

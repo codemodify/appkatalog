@@ -219,6 +219,15 @@ func (thisRef *Service) row(id string) (akapi.Row, bool) {
 			row.Command, row.Menu = main.Name, main.Menu != nil
 		}
 	}
+	if rules := thisRef.machineRules(); rules != nil {
+		if rules.IsRequired(id) {
+			row.Marks = append(row.Marks, "required")
+		}
+		if pinned := rules.PinnedVersion(id); pinned != "" {
+			// held there: the system daemon makes it the active one
+			row.Marks, row.Hold, row.Update = append(row.Marks, "org-pinned"), pinned, false
+		}
+	}
 	if thisRef.keyState(row.Publisher) == "changed" {
 		row.Marks = append(row.Marks, "key-changed")
 	}

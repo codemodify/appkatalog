@@ -29,6 +29,7 @@ type fakeKatalog struct {
 	publishers []akapi.Publisher
 	calls      []string
 	filters    []akapi.Filter
+	fleet      akapi.FleetStatus
 }
 
 func newFake() *fakeKatalog {
@@ -251,4 +252,10 @@ func (thisRef *fakeKatalog) Media(_ context.Context, id string) ([]byte, error) 
 	var out bytes.Buffer
 	png.Encode(&out, picture)
 	return out.Bytes(), nil
+}
+
+func (thisRef *fakeKatalog) Fleet(context.Context) (akapi.FleetStatus, error) {
+	thisRef.lock.Lock()
+	defer thisRef.lock.Unlock()
+	return thisRef.fleet, nil
 }

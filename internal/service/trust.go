@@ -64,9 +64,8 @@ func (thisRef *Service) trustedKey(ctx context.Context, publisher, keyID string,
 	if pin == nil || !known {
 		proof, err := thisRef.fetchProof(ctx, publisher)
 		vouchedBy := ""
-		thisRef.lock.Lock()
-		vouching := thisRef.settings.Vouched != "off"
-		thisRef.lock.Unlock()
+		vouching := thisRef.vouching() // the user's setting, and the fleet's
+
 		if err != nil && vouching {
 			if entry, listed := vouched(body, publisher); listed {
 				notes = append(notes, fmt.Sprintf("%v; the keys the registry %s vouches for (checked %s) are used", err, body.Registry.ID, entry.Checked))

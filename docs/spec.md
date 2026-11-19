@@ -2817,6 +2817,45 @@ Admins: `appkatalog-fleet machines [--group G] [--failing]`,
 policy.json`, `appkatalog-fleet policy push`. A web view is later (filled
 in).
 
+### 10.4 As built (M4, 2026-11-19)
+- `fleetapi` (Fleet: Report, Failed, the policy as the state
+  `fleet.policy`; Admin: NewCode, Machines, Machine, Push), `internal/fleet`
+  and `fleet/` (appkatalog-fleet: `serve`, `enrol new --group`, `machines
+  [--group] [--failing]`, `machine ID`, `policy sign --key` (offline),
+  `policy push`); its administration on a Unix socket in its state folder.
+  TLS is required (machines pin the certificate at enrolment).
+- The policy (`format.FleetPolicy`) adds `sources[]` `{id, url, root}`:
+  registries the fleet adds to its machines. A machine's rules: the `"*"`
+  group, each member its groups give replacing it.
+- The system daemon: `appkatalogd --system [--root DIR] [--socket PATH]`
+  (by default /opt/appkatalog and /run/appkatalog/appkatalogd.sock,
+  /Library/appkatalog and /var/run/appkatalog on macOS, %ProgramFiles% and
+  %ProgramData% on Windows; `APPKATALOG_SYSTEM_ROOT`,
+  `APPKATALOG_SYSTEM_SOCKET`); its folders and versions readable by every
+  user, its shims in `<root>/bin`. It alone enrols (`appkatalog --system
+  fleet join URL --code C --key K`): the code over HTTPS, the certificate
+  pinned, a machine token kept (state/fleet.json, 0600); one wss://
+  connection; the policy verified with the pinned key (serial never
+  lower), applied: sources added, pinned versions installed, active and
+  held, required apps installed (auto updates when the policy says so;
+  none while it is expired), denied versions removed; reports at each
+  connection, after each change and every report_every; failures as they
+  happen. The machine's rules are written to `<root>/policy.json` (0644).
+- A user's daemon reads `<root>/policy.json`: deny, allow,
+  `user_installs`, pinned versions and `vouched: off` apply to its
+  installs; required and pinned apps cannot be removed; rows carry
+  `required` and `org-pinned`; the UIs show "Required by your
+  organisation", "Pinned by your organisation at v" and Settings'
+  Organisation part.
+- Remote access (4.4): `appkatalog remote enable --listen H:P [--cert F
+  --key F]` (else a certificate the daemon makes), `remote token NAME
+  --role view|manage` (shown once, kept as SHA-256), `remote revoke`,
+  `remote status` (the fingerprint), `remote disable`; a second listener
+  of the daemon on wss://, every call's role checked (view reads; manage
+  also installs, updates, removes; remote access and the fleet only on
+  the machine itself). The CLI and the TUI: `--daemon wss://H:P/clients
+  --token-file F --fingerprint sha256:...`.
+
 ---
 
 ## 11. Framework use and gaps
@@ -2892,7 +2931,7 @@ a named smoke step.
 | **M1: format, packager, static registry, CLI, daemon install** | the record types, validation, canonical signing; packager `init`, `check`, `build`, `sign`, `key new`, `verify`, `registry add/approve/build/check/keyring`; appkatalogd (state, refresh, trust, the pipeline, shims, pins, remove, switch, policies, cache); appkatalog-shim; the CLI; desktop entries on Linux | unit tests and fuzzing of every parser (manifest, index, proof, pin file, archives' names); e2e: packager -> registry -> daemon -> install, update, switch, pin, remove; every threat of 3.7 as a test (a tampered manifest, an expired index, a rolled-back serial, a bomb, an escaping link, a revoked key, a key change, a wrong mirror) | host: TestSmoke drives the CLI; VM: install a fixture app, run it through its shim, a folder pin picks another version, the menu entry appears (the .desktop file and its icon), remove with data |
 | **M2: the UIs** | the page (list, details, settings), appkatalog-wui, appkatalog-gui (desktop-web, tray, notifications), appkatalog-tui | the page's own tests (node), terminal-ui tests headless, e2e | VM: GUI at its first size within 1366x768, a row's Install shows live progress and becomes the version pair without a reload, the Update button and Update all, details tabs, screenshot strip, Settings registries; TUI in a real terminal the same tasks; WUI in Chromium by its launch link. The GUI's controls get accessible names (the gate drives by them) |
 | **M3: the store service** (built 2026-11-19, 9.5a) | appkatalog-registry: signed uploads, checks, queue, review page, takedowns, static output, ACME | e2e: packager `publish` to a local registry service, a first publisher waiting, a curator approving in the page, yank/revoke reaching a daemon | VM: the service with a test CA, publish, approve in Chromium, the daemon sees the badge, then a yank |
-| **M4: fleet** | appkatalog-fleet, the daemon's client mode, system-wide installs | e2e: enrol (the system daemon; a user's daemon refuses `fleet join`), required install, pinned version, deny, `user_installs` applied to a user's daemon, reports, failures reported | VM: the system daemon enrolled; a required system-wide install (as root in the VM) seen by a user |
+| **M4: fleet** (built 2026-11-19, 10.4) | appkatalog-fleet, the daemon's client mode, system-wide installs | e2e: enrol (the system daemon; a user's daemon refuses `fleet join`), required install, pinned version, deny, `user_installs` applied to a user's daemon, reports, failures reported | VM: the system daemon enrolled; a required system-wide install (as root in the VM) seen by a user |
 | **M5: brands, other OSes, packages** | packager `brand`; Windows and macOS desktop integration; OS packages; self-update | e2e: a branded build with a locked registry refusing a swapped config; self-update from a local registry | VM: the branded GUI shows the brand's name and colours; w11 VM: Start menu entry and file type (vm-tests.py) |
 
 Before M1 starts: the owner's approval of this spec (section 13's

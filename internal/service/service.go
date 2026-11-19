@@ -8,6 +8,7 @@ package service
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/codemodify/appkatalog/akapi"
 	"github.com/codemodify/appkatalog/internal/desktop"
+	"github.com/codemodify/appkatalog/internal/format"
 	"github.com/codemodify/appkatalog/internal/launch"
 	httpclient "goframework.io/networking-http-client"
 	sysinfo "goframework.io/system-info-all"
@@ -54,6 +56,19 @@ type Options struct {
 	Log  func(level, text string)
 	// Catalogue is told the catalogue's state after each change.
 	Catalogue func(akapi.CatalogueState)
+	// System makes this the machine's system daemon (spec 4.7): it alone
+	// enrols in a fleet; it writes the machine's rules to PolicyFile for
+	// the users' daemons, which read them through MachineRules.
+	System       bool
+	PolicyFile   string
+	MachineRules func() *format.FleetRules
+	// FleetTLS checks the fleet's certificate at enrolment beside the pin
+	// (tests); Version is appkatalogd's, for the fleet's reports.
+	FleetTLS *tls.Config
+	Version  string
+	// RemoteChanged is told when remote access's state changed (the
+	// daemon restarts its listener).
+	RemoteChanged func()
 }
 
 // Service is appkatalogd's state and its work.
@@ -76,6 +91,15 @@ type Service struct {
 	// dirty asks publishCatalogue for a new state; closed ends it.
 	dirty  chan struct{}
 	closed chan struct{}
+
+	// the fleet (system daemon): its enrolment, the machine's rules, the
+	// connection; reconciling serialises applying the rules
+	fleetLock   sync.Mutex
+	fleet       fleetState
+	rules       *format.FleetRules
+	fleetConn   *fleetLink
+	reconciling sync.Mutex
+	remoteLock  sync.Mutex
 }
 
 // New loads the state (moving aside a state file that does not read) and
@@ -131,6 +155,13 @@ func New(options Options) (*Service, error) {
 			return nil, err
 		}
 	}
+	if options.System {
+		// every user runs the system's apps: its folder, bin, apps and the
+		// shims' table readable (the state's other files stay the daemon's)
+		for _, folder := range []string{service.layout.Root, service.layout.Bin(), service.layout.Apps(), service.layout.State(), filepath.Join(service.layout.State(), "shims")} {
+			os.Chmod(folder, 0o755)
+		}
+	}
 	for _, file := range []struct {
 		name  string
 		value any
@@ -171,6 +202,9 @@ func New(options Options) (*Service, error) {
 	}
 	if err := service.ensureShim(); err != nil {
 		options.Log("warning", err.Error())
+	}
+	if options.System {
+		service.loadFleet()
 	}
 	go service.publishCatalogue(service.closed)
 	return service, nil

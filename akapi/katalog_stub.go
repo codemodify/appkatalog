@@ -32,6 +32,9 @@ func init() {
 		protocol.Method{Name: "Doctor", Func: Katalog.Doctor},
 		protocol.Method{Name: "EnableRegistry", Func: Katalog.EnableRegistry},
 		protocol.Method{Name: "Find", Func: Katalog.Find},
+		protocol.Method{Name: "Fleet", Func: Katalog.Fleet},
+		protocol.Method{Name: "FleetJoin", Func: Katalog.FleetJoin},
+		protocol.Method{Name: "FleetLeave", Func: Katalog.FleetLeave},
 		protocol.Method{Name: "ForgetPublisher", Func: Katalog.ForgetPublisher},
 		protocol.Method{Name: "Install", Func: Katalog.Install},
 		protocol.Method{Name: "Jobs", Func: Katalog.Jobs},
@@ -41,6 +44,11 @@ func init() {
 		protocol.Method{Name: "Pins", Func: Katalog.Pins},
 		protocol.Method{Name: "Refresh", Func: Katalog.Refresh},
 		protocol.Method{Name: "Registries", Func: Katalog.Registries},
+		protocol.Method{Name: "Remote", Func: Katalog.Remote},
+		protocol.Method{Name: "RemoteDisable", Func: Katalog.RemoteDisable},
+		protocol.Method{Name: "RemoteEnable", Func: Katalog.RemoteEnable},
+		protocol.Method{Name: "RemoteRevoke", Func: Katalog.RemoteRevoke},
+		protocol.Method{Name: "RemoteToken", Func: Katalog.RemoteToken},
 		protocol.Method{Name: "Remove", Func: Katalog.Remove},
 		protocol.Method{Name: "RemoveRegistry", Func: Katalog.RemoveRegistry},
 		protocol.Method{Name: "SetActive", Func: Katalog.SetActive},
@@ -233,5 +241,53 @@ func (thisRef katalogStub) Doctor(ctx context.Context) (Doctor, error) {
 func (thisRef katalogStub) Media(ctx context.Context, in string) ([]byte, error) {
 	var out []byte
 	err := thisRef.caller.Invoke(ctx, katalogAPI+".Media", in, &out)
+	return out, err
+}
+
+func (thisRef katalogStub) Fleet(ctx context.Context) (FleetStatus, error) {
+	var out FleetStatus
+	err := thisRef.caller.Invoke(ctx, katalogAPI+".Fleet", nil, &out)
+	return out, err
+}
+
+func (thisRef katalogStub) FleetJoin(ctx context.Context, in FleetJoinRequest) (FleetStatus, error) {
+	var out FleetStatus
+	err := thisRef.caller.Invoke(ctx, katalogAPI+".FleetJoin", in, &out)
+	return out, err
+}
+
+func (thisRef katalogStub) FleetLeave(ctx context.Context) (FleetStatus, error) {
+	var out FleetStatus
+	err := thisRef.caller.Invoke(ctx, katalogAPI+".FleetLeave", nil, &out)
+	return out, err
+}
+
+func (thisRef katalogStub) Remote(ctx context.Context) (RemoteStatus, error) {
+	var out RemoteStatus
+	err := thisRef.caller.Invoke(ctx, katalogAPI+".Remote", nil, &out)
+	return out, err
+}
+
+func (thisRef katalogStub) RemoteEnable(ctx context.Context, in RemoteEnableRequest) (RemoteStatus, error) {
+	var out RemoteStatus
+	err := thisRef.caller.Invoke(ctx, katalogAPI+".RemoteEnable", in, &out)
+	return out, err
+}
+
+func (thisRef katalogStub) RemoteDisable(ctx context.Context) (RemoteStatus, error) {
+	var out RemoteStatus
+	err := thisRef.caller.Invoke(ctx, katalogAPI+".RemoteDisable", nil, &out)
+	return out, err
+}
+
+func (thisRef katalogStub) RemoteToken(ctx context.Context, in RemoteTokenRequest) (RemoteToken, error) {
+	var out RemoteToken
+	err := thisRef.caller.Invoke(ctx, katalogAPI+".RemoteToken", in, &out)
+	return out, err
+}
+
+func (thisRef katalogStub) RemoteRevoke(ctx context.Context, in string) (RemoteStatus, error) {
+	var out RemoteStatus
+	err := thisRef.caller.Invoke(ctx, katalogAPI+".RemoteRevoke", in, &out)
 	return out, err
 }

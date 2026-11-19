@@ -99,7 +99,12 @@ func badges(row akapi.Row) []badge {
 	if has("key-changed") {
 		made = append(made, badge{text: "Key changed", warn: true})
 	}
-	if row.Policy == akapi.PolicyHold && row.Hold != "" {
+	if has("required") {
+		made = append(made, badge{text: "Required by your organisation"})
+	}
+	if has("org-pinned") {
+		made = append(made, badge{text: "Pinned by your organisation at " + row.Hold})
+	} else if row.Policy == akapi.PolicyHold && row.Hold != "" {
 		made = append(made, badge{text: "Held at " + row.Hold})
 	}
 	if has("source-unavailable") {
@@ -115,6 +120,17 @@ func badges(row akapi.Row) []badge {
 type badge struct {
 	text string
 	warn bool
+}
+
+// required says the machine's fleet policy requires the app: Remove… is
+// not offered (the daemon refuses it anyway).
+func required(row akapi.Row) bool {
+	for _, mark := range row.Marks {
+		if mark == "required" {
+			return true
+		}
+	}
+	return false
 }
 
 // dangerous says a version the user has was marked dangerous.

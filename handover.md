@@ -11,7 +11,8 @@ Programs (spec 1): appkatalogd (daemon, owns state), appkatalog (CLI,
 also `appk`), appkatalog-shim, appkatalog-packager: **built (M1)**;
 appkatalog-tui, appkatalog-wui and appkatalog-gui (desktop-web fat,
 PageTitleBar): **built (M2)**; appkatalog-registry (the store
-service): **built (M3)**; appkatalog-fleet (M4): not yet.
+service): **built (M3)**; appkatalog-fleet, the system daemon and
+remote access: **built (M4)**.
 
 ## Layout
 | folder | is |
@@ -34,6 +35,7 @@ service): **built (M3)**; appkatalog-fleet (M4): not yet.
 | `tui/` | appkatalog-tui (terminal-ui, terminal-ui-widgets) |
 | `gui/` | appkatalog-gui (desktop-web fat, `go build -tags fat ./gui`; frameless, PageTitleBar; the page's loopback server per window; tray: Open, Update all (N), Quit, the count on the icon (R308); notifications; start at login asked at the first start) |
 | `registry/`, `internal/store/` | appkatalog-registry, the store service (spec 9): signed uploads, checks, the review page, takedowns, the static registry it serves |
+| `fleet/`, `internal/fleet/`, `fleetapi/` | appkatalog-fleet (spec 10) and its contract with the machines and its admins |
 | `internal/unpack/` | the install pipeline's unpacking, shared by appkatalogd and the store's checks |
 | `e2e/smoke/testca/` | test tooling: a throwaway CA for the store's VM steps (never shipped) |
 | `internal/open/` | Open: an installed app's shim started detached from the UI's process |
@@ -133,6 +135,35 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   Try: try/build.sh appkatalog, try/appkatalog-test-registry.sh,
   try/appkatalog-TRY.txt (nothing launched).
 
+- **2026-11-19: M4, the fleet, the system daemon, remote access** (see
+  the commit after dd61861): spec 10.4 says what was built. e2e TestFleet
+  (in process: enrol, the code once, a user's daemon refused, the
+  registry added, a required app pinned and held, reports, a failure,
+  the users' rules, a new policy, an older serial refused) and TestRemote
+  (the built programs: wss://, tokens and roles, fingerprints, revoke);
+  the VM: vm_fleet.py (the fleet over TLS, the system daemon enrolled by
+  the CLI, the required app installed from the store system-wide and run,
+  the inventory, a user's daemon managed, a new policy).
+
+## M4 decisions where the spec was silent (for the owner to confirm)
+1. The fleet's policy gets `sources[]` (registries it adds with their
+   root keys); the groups' `registries` (IDs) are kept but not enforced.
+2. The fleet's certificate is pinned at enrolment on trust of the
+   one-time code (the code is the secret; no CA check).
+3. The system daemon's socket is the administrator's only (0600): users
+   do not see system-wide apps in their lists yet; they run them through
+   `<root>/bin` (put on PATH by the administrator).
+4. The policy's `updates.window` is read but not enforced (auto updates
+   run at each refresh).
+5. Denied versions are removed by the system daemon at once (spec "filled
+   in"); a user's denied app is refused but not removed.
+6. appkatalog-fleet and appkatalog-registry parse their arguments with
+   the standard library's flag package, not cliflags (small programs;
+   switch if the owner wants one style).
+7. Remote access: remote clients cannot enrol, leave, or change remote
+   access; a wrong fingerprint or token ends with exit 5 (unreachable).
+8. Desktop entries for system-wide installs are not written (R304).
+
 ## M3 decisions where the spec was silent (for the owner to confirm)
 1. Curators sign in with tokens only; the challenge signed with a
    curator's key (spec 9.3 "filled in") is not built.
@@ -225,4 +256,4 @@ the daemon's own numeric parts today).
 1. The owner tries M1/M2 (CLI, TUI, WUI) and answers the decisions above.
 2. tools/footprint-apps.json: add appkatalog's four programs (the
    framework's tool; its baseline file had someone else's edits).
-3. M4 fleet, M5 brands/other OSes/packages.
+3. M5 brands/other OSes/packages.

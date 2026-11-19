@@ -30,9 +30,12 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/codemodify/appkatalog/akapi"
+	"github.com/codemodify/appkatalog/internal/launch"
+	"github.com/codemodify/appkatalog/internal/link"
 	"github.com/codemodify/appkatalog/internal/service"
 	app "goframework.io/app-as-service-w-plugins"
 	"goframework.io/app-plugin/client/ensure"
@@ -59,66 +62,134 @@ type Config struct {
 	Listen []string `json:"listen,omitempty"`
 }
 
+// systemFlags reads --system, --root DIR and --socket PATH (spec 4.7:
+// the machine's system daemon, run by an administrator or the system's
+// service manager), and returns the other arguments.
+func systemFlags(args []string) (system bool, root, socket string, rest []string) {
+	for i := 0; i < len(args); i++ {
+		switch arg := args[i]; {
+		case arg == "--system":
+			system = true
+		case (arg == "--root" || arg == "--socket") && i+1 < len(args):
+			if arg == "--root" {
+				root = args[i+1]
+			} else {
+				socket = args[i+1]
+			}
+			i++
+		default:
+			rest = append(rest, arg)
+		}
+	}
+	return
+}
+
 func main() {
 	app.AnswerVersion("appkatalogd", Version)
-	if command(os.Args[1:]) { // install, uninstall
+	system, root, socket, rest := systemFlags(os.Args[1:])
+	if !system && command(rest) { // install, uninstall (the user's service)
 		return
+	}
+	if len(rest) > 0 {
+		fail(fmt.Errorf("unknown arguments %q: appkatalogd [--system [--root DIR] [--socket PATH]] | install | uninstall", rest))
 	}
 	places, err := disk.UserPlaces(Name)
 	if err != nil {
 		fail(err)
 	}
-	lock, err := disk.Single(context.Background(), Name)
-	if errors.Is(err, vfs.ErrLocked) {
-		fmt.Fprintln(os.Stderr, "appkatalogd: another appkatalogd runs for this user")
-		os.Exit(ensure.ExitAnother)
-	} else if err != nil {
-		fail(err)
+	options := service.Options{Version: Version}
+	listen := SocketAddress(places.Runtime)
+	if system {
+		if root == "" {
+			root = link.SystemRoot()
+		}
+		if socket != "" {
+			listen = "unix://" + filepath.ToSlash(socket)
+		} else {
+			listen = link.SystemAddress()
+		}
+		options.System, options.Layout, options.PolicyFile = true, launch.Layout{Root: root}, filepath.Join(root, "policy.json")
+		if err := os.MkdirAll(root, 0o755); err != nil {
+			fail(err)
+		}
+		folder, err := disk.Open(root)
+		if err != nil {
+			fail(err)
+		}
+		held, err := folder.Lock(context.Background(), "appkatalogd.lock")
+		if errors.Is(err, vfs.ErrLocked) {
+			fmt.Fprintln(os.Stderr, "appkatalogd: another system appkatalogd runs on", root)
+			os.Exit(ensure.ExitAnother)
+		} else if err != nil {
+			fail(err)
+		}
+		defer held.Unlock()
+	} else {
+		// a user's daemon applies the machine's fleet rules (spec 4.7)
+		options.MachineRules = service.MachineRules(filepath.Join(link.SystemRoot(), "policy.json"))
+		lock, err := disk.Single(context.Background(), Name)
+		if errors.Is(err, vfs.ErrLocked) {
+			fmt.Fprintln(os.Stderr, "appkatalogd: another appkatalogd runs for this user")
+			os.Exit(ensure.ExitAnother)
+		} else if err != nil {
+			fail(err)
+		}
+		defer lock.Unlock()
 	}
-	defer lock.Unlock()
 
 	var clients *app.Clients
 	var katalog *service.Service
 	var pages *http.Server
-	var cancelRefresh context.CancelFunc
+	var cancelLoops context.CancelFunc
+	remote := &remoteHost{}
 	app.Run(app.App[Config]{
 		Name:    "appkatalogd",
 		Version: Version,
-		Config:  Config{Listen: []string{SocketAddress(places.Runtime)}},
+		Config:  Config{Listen: []string{listen}},
 		Logging: logconfig.Config{Level: logconfig.Info},
 		Start: func(ctx context.Context, a *app.Context[Config]) error {
 			if err := disk.MkdirAll(places.Runtime, 0o700); err != nil {
 				return err
 			}
-			katalog, err = service.New(service.Options{
-				Jobs: func(state akapi.JobsState) {
-					if clients != nil {
-						if _, err := clients.SetState(akapi.JobsEvent, state); err != nil {
-							a.Log.Errorf("telling the clients: %v", err)
-						}
+			if system {
+				if path := strings.TrimPrefix(listen, "unix://"); path != listen {
+					os.MkdirAll(filepath.Dir(filepath.FromSlash(path)), 0o755)
+				}
+			}
+			loops, cancel := context.WithCancel(context.Background())
+			cancelLoops = cancel
+			options.Jobs = func(state akapi.JobsState) {
+				if clients != nil {
+					if _, err := clients.SetState(akapi.JobsEvent, state); err != nil {
+						a.Log.Errorf("telling the clients: %v", err)
 					}
-				},
-				Catalogue: func(state akapi.CatalogueState) {
-					if clients != nil {
-						if _, err := clients.SetState(akapi.CatalogueEvent, state); err != nil {
-							a.Log.Errorf("telling the clients: %v", err)
-						}
+				}
+				remote.setState(akapi.JobsEvent, state)
+			}
+			options.Catalogue = func(state akapi.CatalogueState) {
+				if clients != nil {
+					if _, err := clients.SetState(akapi.CatalogueEvent, state); err != nil {
+						a.Log.Errorf("telling the clients: %v", err)
 					}
-				},
-				Log: func(level, text string) {
-					switch level {
-					case "warning":
-						a.Log.Warningf("%s", text)
-					case "error":
-						a.Log.Errorf("%s", text)
-					default:
-						a.Log.Infof("%s", text)
-					}
-				},
-			})
+				}
+				remote.setState(akapi.CatalogueEvent, state)
+			}
+			options.Log = func(level, text string) {
+				switch level {
+				case "warning":
+					a.Log.Warningf("%s", text)
+				case "error":
+					a.Log.Errorf("%s", text)
+				default:
+					a.Log.Infof("%s", text)
+				}
+			}
+			options.RemoteChanged = func() { go remote.apply(loops) }
+			katalog, err = service.New(options)
 			if err != nil {
 				return err
 			}
+			remote.katalog, remote.info, remote.log = katalog, app.Info{Name: a.Name, Version: a.Version}, a.Log.Warningf
 			clients = app.NewClients(app.ClientsConfig{
 				Listen:       a.Config().Listen,
 				LocalSockets: true,
@@ -129,29 +200,32 @@ func main() {
 			if err := clients.Start(ctx, app.Info{Name: a.Name, Version: a.Version}, a.LogPipe()); err != nil {
 				return err
 			}
-			listener, err := pageListener(places.Runtime)
-			if err != nil {
-				return err
-			}
-			pages = &http.Server{Handler: clients.Handler(), ReadHeaderTimeout: 10 * time.Second}
-			go func() {
-				if err := pages.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
-					a.Log.Errorf("the pages' socket: %v", err)
+			if !system { // the pages (the GUI's and the WUI's) are the user's
+				listener, err := pageListener(places.Runtime)
+				if err != nil {
+					return err
 				}
-			}()
-			var refresh context.Context
-			refresh, cancelRefresh = context.WithCancel(context.Background())
-			go katalog.RefreshLoop(refresh)
+				pages = &http.Server{Handler: clients.Handler(), ReadHeaderTimeout: 10 * time.Second}
+				go func() {
+					if err := pages.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+						a.Log.Errorf("the pages' socket: %v", err)
+					}
+				}()
+			}
+			remote.apply(loops)
+			go katalog.RefreshLoop(loops)
+			go katalog.FleetLoop(loops)
 			a.Log.Infof("serving appkatalog at %v, its folder %s", a.Config().Listen, katalog.Layout().Root)
 			return nil
 		},
 		Stop: func(ctx context.Context, a *app.Context[Config]) error {
-			if cancelRefresh != nil {
-				cancelRefresh()
+			if cancelLoops != nil {
+				cancelLoops()
 			}
 			if pages != nil {
 				pages.Shutdown(ctx)
 			}
+			remote.stop(ctx)
 			clients.Stop(ctx)
 			katalog.Close()
 			return nil

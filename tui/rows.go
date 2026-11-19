@@ -31,7 +31,7 @@ func mainOf(row akapi.Row, job *akapi.Job) action {
 		return actionCancel
 	case job != nil && job.Phase == akapi.PhaseFailed:
 		return actionRetry
-	case installed && dangerous(row):
+	case installed && dangerous(row) && !required(row):
 		return actionRemove
 	case installed && row.Update:
 		return actionUpdate
@@ -97,7 +97,7 @@ func (thisRef *appRow) setJobs(job *akapi.Job) {
 	switch {
 	case running:
 		title = "Cancel"
-	case len(thisRef.row.Installed) > 0 && dangerous(thisRef.row):
+	case len(thisRef.row.Installed) > 0 && dangerous(thisRef.row) && !required(thisRef.row):
 		title = "Remove…"
 	case len(thisRef.row.Installed) > 0 && thisRef.row.Update:
 		title = "Update"

@@ -170,7 +170,7 @@ func (thisRef *details) show() {
 	}{
 		{"details.main", "ctrl+enter", thisRef.mainPressed},
 		{"details.remove", "delete", func() {
-			if len(thisRef.data.Installed) > 0 {
+			if len(thisRef.data.Installed) > 0 && !required(thisRef.data.Row) {
 				view.openRemove(thisRef.id)
 			}
 		}},
@@ -275,7 +275,7 @@ func (thisRef *details) showRow() {
 	thisRef.main.SetTitle(main)
 	thisRef.main.SetHidden(main == "")
 	thisRef.open.SetHidden(!(installed && row.Menu && row.Command != ""))
-	thisRef.removeApp.SetHidden(!installed)
+	thisRef.removeApp.SetHidden(!installed || required(row))
 	view.tips.Set(thisRef.main, main+" ("+view.keyName("ctrl+enter")+")")
 	view.tips.Set(thisRef.removeApp, "Remove versions of "+titleOf(row)+", and its data if you say so ("+view.keyName("delete")+")")
 }

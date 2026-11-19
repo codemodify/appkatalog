@@ -125,6 +125,14 @@ func (thisRef *Service) resolve(ctx context.Context, request akapi.InstallReques
 				allowed(parsed.App, channel)[len(allowed(parsed.App, channel))-1], thisRef.platform(), thisRef.options.OSVersion())
 		}
 	}
+	if why, pinned := thisRef.policyRefusalLocked(request.ID, parsed.Releases[index].Version); why != "" {
+		return chosen{}, refused("%s %s: %s", request.ID, parsed.Releases[index].Version, why)
+	} else if pinned != "" && parsed.Releases[index].Version != pinned {
+		if request.Version != "" || !update {
+			return chosen{}, refused("%s is pinned at %s by your organisation's policy", request.ID, pinned)
+		}
+		return chosen{}, errNothing
+	}
 	release := parsed.Releases[index]
 	build, err := thisRef.runsHere(release)
 	if err != nil {
@@ -240,6 +248,9 @@ func (thisRef *Service) install(ctx context.Context, current *job, request akapi
 	}
 	if err := os.Rename(tree, target); err != nil {
 		return fmt.Errorf("moving the version into place: %w", err)
+	}
+	if thisRef.options.System {
+		openToUsers(target)
 	}
 
 	// link, switch and record
@@ -486,4 +497,29 @@ func releaseOf(version *installedVersion) format.Release {
 	var release format.Release
 	format.Decode("release", version.Release, &release)
 	return release
+}
+
+// openToUsers lets every user read and run a system-wide version (its
+// folders 0755, its files readable): the system daemon's installs.
+func openToUsers(folder string) {
+	filepath.WalkDir(folder, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.Type()&os.ModeSymlink != 0 {
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return nil
+		}
+		mode := info.Mode().Perm()
+		if entry.IsDir() {
+			mode |= 0o755
+		} else {
+			mode |= 0o444
+			if mode&0o100 != 0 {
+				mode |= 0o111
+			}
+		}
+		os.Chmod(path, mode&^0o022)
+		return nil
+	})
 }

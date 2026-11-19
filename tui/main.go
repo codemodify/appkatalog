@@ -37,6 +37,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/codemodify/appkatalog/akapi"
@@ -54,7 +55,12 @@ var Version = "0.1.0"
 // program is the TUI's name, as the daemon hears it.
 const program = "appkatalog-tui"
 
-type flags struct{}
+type flags struct {
+	Daemon      string `flagName:"daemon" flagDescription:"The daemon's address: a remote one, wss://host:7443/clients (default: this user's, started when not running)"`
+	TokenFile   string `flagName:"token-file" flagDescription:"A remote daemon's token file"`
+	Fingerprint string `flagName:"fingerprint" flagDescription:"A remote daemon's certificate fingerprint, sha256:<hex>"`
+	System      bool   `flagName:"system" flagDescription:"The system daemon (system-wide installs; an administrator)"`
+}
 
 func main() {
 	width := 0
@@ -72,14 +78,28 @@ func command() (*cliflags.Command, error) {
 		Name:    program,
 		Version: Version,
 		Description: "appkatalog in a terminal: find, install, update and switch apps, the catalogue appkatalogd keeps " +
-			"(the daemon on this machine, started when it does not answer; a remote daemon, --daemon, comes with a later milestone)",
+			"(the daemon on this machine, started when it does not answer; a remote one with --daemon, --token-file and --fingerprint)",
 		Flags:    &flags{},
 		Examples: []string{program},
-		Handler:  func(*cliflags.Invocation) error { return run() },
+		Handler:  func(invocation *cliflags.Invocation) error { return run(*invocation.Flags.(*flags)) },
 	}, nil
 }
 
-func run() error {
+func run(given flags) error {
+	options := link.Options{Name: program, Version: Version, Address: given.Daemon, Fingerprint: given.Fingerprint, Reconnect: given.Daemon != ""}
+	if given.System && options.Address == "" {
+		options.Address = link.SystemAddress()
+	}
+	if strings.HasPrefix(given.Daemon, "wss://") && given.TokenFile == "" {
+		return fmt.Errorf("a remote daemon takes --token-file")
+	}
+	if given.TokenFile != "" {
+		data, err := os.ReadFile(given.TokenFile)
+		if err != nil {
+			return err
+		}
+		options.Token = strings.TrimSpace(string(data))
+	}
 	app := ui.New(ui.Options{Mouse: ui.MouseAll, Title: "appkatalog",
 		// a terminal slow to answer at start (one just opened, a busy
 		// machine) is given a second: its answers decide the keys (the
@@ -90,10 +110,9 @@ func run() error {
 	root := view.build()
 	app.After(0, func() {
 		app.Go(func(ctx context.Context) {
-			connection, err := link.Connect(ctx, link.Options{Name: program, Version: Version,
-				Jobs:      func(state akapi.JobsState) { app.Do(func() { view.jobsState(state) }) },
-				Catalogue: func(state akapi.CatalogueState) { app.Do(func() { view.catalogueState(state) }) },
-			})
+			options.Jobs = func(state akapi.JobsState) { app.Do(func() { view.jobsState(state) }) }
+			options.Catalogue = func(state akapi.CatalogueState) { app.Do(func() { view.catalogueState(state) }) }
+			connection, err := link.Connect(ctx, options)
 			app.Do(func() {
 				if err != nil {
 					view.unreachable(err)

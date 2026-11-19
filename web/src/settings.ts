@@ -2,7 +2,7 @@
 // Appearance, Registries, Updates, Startup (the GUI's), Storage, Trust,
 // About.
 
-import type { Publisher, Registry, Settings } from "./akapi.ts";
+import type { FleetStatus, Publisher, Registry, Settings } from "./akapi.ts";
 import { button, h } from "./dom.ts";
 import { call, state, toast } from "./store.ts";
 import { shortDate } from "./words.ts";
@@ -10,6 +10,7 @@ import { shortDate } from "./words.ts";
 const dialog = document.getElementById("settings") as HTMLDialogElement;
 let settings: Settings | undefined;
 let trust: Publisher[] = [];
+let fleet: FleetStatus | undefined;
 let startup: { available: boolean; on: boolean } = { available: false, on: false };
 
 export async function openSettings(): Promise<void> {
@@ -20,7 +21,8 @@ export async function openSettings(): Promise<void> {
 }
 
 async function load(): Promise<void> {
-	const [got, registries, publishers] = await Promise.all([call((k) => k.Settings()), call((k) => k.Registries()), call((k) => k.Trust())]);
+	const [got, registries, publishers, organisation] = await Promise.all([call((k) => k.Settings()), call((k) => k.Registries()), call((k) => k.Trust()), call((k) => k.Fleet())]);
+	fleet = organisation;
 	if (got) settings = got;
 	if (registries) state.registries = registries;
 	if (publishers) trust = publishers;
@@ -110,6 +112,7 @@ function draw(): void {
 			startupPart,
 			part("Storage", h("p", {}, h("label", {}, "Cache cap ", cache, " MB")), h("p", { class: "muted" }, "The totals and Clear cache are in the footer; each app's sizes in its details.")),
 			part("Trust", ...trustPart()),
+			fleet?.managed ? part("Organisation", ...organisationPart(fleet)) : null,
 			part("About", h("p", {}, "appkatalog: apps from signed registries."), h("p", { class: "muted" }, "Powered by appkatalog")),
 		));
 	if (focused) document.getElementById(focused)?.focus();
@@ -173,4 +176,12 @@ function trustPart(): HTMLElement[] {
 		publisher.changed ? h("div", { class: "failure" }, `Key change waiting: ${publisher.changed.id} `, button("Accept new key", async () => {
 			if (await call((k) => k.AcceptKey({ publisher: publisher.id, key: publisher.changed!.id }))) refreshSettings();
 		})) : null));
+}
+
+function organisationPart(status: FleetStatus): HTMLElement[] {
+	const lines = [h("p", { id: "organisation" }, `Managed by ${status.fleet} (policy ${status.serial ?? 0})`)];
+	if (status.enrolled) lines.push(h("p", { class: "muted" }, `Enrolled as ${status.machine} in ${(status.groups ?? []).join(", ")} at ${status.url}${status.contact ? ", last contact " + status.contact : ""}`));
+	if (status.expired) lines.push(h("p", { class: "failure" }, "The policy has expired: its rules stay, required installs wait for a new one."));
+	if (status.problem) lines.push(h("p", { class: "failure" }, status.problem));
+	return lines;
 }

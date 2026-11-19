@@ -51,6 +51,8 @@ type settingsView struct {
 	policy    *widgets.SelectField
 	cache     *widgets.Input
 	trust     *ui.Flex
+	orgHead   *widgets.Label
+	org       *ui.Flex
 	setting   bool
 }
 
@@ -156,6 +158,12 @@ func (thisRef *settingsView) show() {
 	// Trust: the publishers pinned, the key changes waiting
 	thisRef.trust = ui.Column()
 
+	// Organisation: only while a fleet's rules apply here (spec 6.5)
+	thisRef.orgHead = heading("Organisation")
+	thisRef.org = ui.Column()
+	thisRef.orgHead.SetHidden(true)
+	thisRef.org.SetHidden(true)
+
 	about := widgets.NewLabel("appkatalog-tui " + Version + ", the terminal UI of appkatalog: apps from signed registries, " +
 		"versions side by side. Powered by appkatalog.")
 	about.SetWrap(true)
@@ -166,6 +174,7 @@ func (thisRef *settingsView) show() {
 		heading("Updates"), checkRow, policyRow,
 		heading("Storage"), cacheRow,
 		heading("Trust"), thisRef.trust,
+		thisRef.orgHead, thisRef.org,
 		heading("About"), about,
 	)
 	page.SetGap(1)
@@ -201,12 +210,17 @@ func (thisRef *settingsView) reload() {
 		if err != nil {
 			return err
 		}
+		fleet, err := katalog.Fleet(ctx)
+		if err != nil {
+			return err
+		}
 		view.app.Do(func() {
 			if view.settings == thisRef {
 				thisRef.showSettings(settings)
 				view.setRegistries(registries)
 				thisRef.showRegistries(registries)
 				thisRef.showTrust(trust)
+				thisRef.showFleet(fleet)
 			}
 		})
 		return nil
@@ -501,5 +515,36 @@ func (thisRef *settingsView) showTrust(publishers []akapi.Publisher) {
 			ui.NodeOf(warning).SetWidth(ui.Fill(1))
 			thisRef.trust.Add(row)
 		}
+	}
+}
+
+// showFleet shows the Organisation part while a fleet's rules apply here,
+// the page's words.
+func (thisRef *settingsView) showFleet(status akapi.FleetStatus) {
+	thisRef.org.Clear()
+	thisRef.orgHead.SetHidden(!status.Managed)
+	thisRef.org.SetHidden(!status.Managed)
+	if !status.Managed {
+		return
+	}
+	line := func(text string, tone widgets.LabelTone) {
+		label := widgets.NewLabel(text)
+		label.SetWrap(true)
+		label.SetTone(tone)
+		thisRef.org.Add(label)
+	}
+	line("Managed by "+status.Fleet+" (policy "+strconv.FormatInt(status.Serial, 10)+")", widgets.ToneNormal)
+	if status.Enrolled {
+		text := "Enrolled as " + status.Machine + " in " + strings.Join(status.Groups, ", ") + " at " + status.URL
+		if status.Contact != "" {
+			text += ", last contact " + status.Contact
+		}
+		line(text, widgets.ToneMuted)
+	}
+	if status.Expired {
+		line("The policy has expired: its rules stay, required installs wait for a new one.", widgets.ToneDanger)
+	}
+	if status.Problem != "" {
+		line(status.Problem, widgets.ToneDanger)
 	}
 }

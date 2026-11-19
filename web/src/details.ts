@@ -143,7 +143,7 @@ function drawProgress(): void {
 		if (!installed && details.latest) parts.push(button(`Install ${details.latest}${details.size ? " (" + sizeText(details.size) + ")" : ""}`, () => install(details.id), { class: "primary", id: "details-install" }));
 		if (installed && details.update) parts.push(button(`Update to ${details.latest}`, () => update(details.id), { class: "update", id: "details-update" }));
 		if (installed && details.menu) parts.push(button("Open", () => openApp(details), { id: "details-open" }));
-		if (installed) parts.push(button("Remove…", () => openRemove(details.id), { id: "details-remove", class: "danger", title: "Remove (Delete)" }));
+		if (installed && !(details.marks ?? []).includes("required")) parts.push(button("Remove…", () => openRemove(details.id), { id: "details-remove", class: "danger", title: "Remove (Delete)" }));
 		if (job && job.phase === "failed") parts.push(h("span", { class: "failure", role: "alert" }, failureText(job)));
 		if (job && job.phase === "done" && job.notes?.length) parts.push(h("span", { class: "muted" }, job.notes.join("; ")));
 	}

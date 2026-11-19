@@ -376,7 +376,7 @@ document.addEventListener("keydown", (event) => {
 	} else if (key === "Delete" && !inText(event.target)) {
 		event.preventDefault();
 		const row = current();
-		if (row && isInstalled(row)) openRemove(row.id);
+		if (row && isInstalled(row) && !(row.marks ?? []).includes("required")) openRemove(row.id);
 	} else if (!inText(event.target) || event.target === search && (key === "ArrowUp" || key === "ArrowDown" || key === "PageUp" || key === "PageDown")) {
 		const moves: Record<string, number | "home" | "end"> = { ArrowUp: -1, ArrowDown: 1, PageUp: -pageSize(), PageDown: pageSize(), Home: "home", End: "end" };
 		if (key in moves && !ctrl && !event.altKey) {

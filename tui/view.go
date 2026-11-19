@@ -750,7 +750,7 @@ func (thisRef *view) cancelSelected() {
 
 // removeSelected asks to remove the selected app (Delete).
 func (thisRef *view) removeSelected() {
-	if row, ok := thisRef.current(); ok && len(row.Installed) > 0 {
+	if row, ok := thisRef.current(); ok && len(row.Installed) > 0 && !required(row) {
 		thisRef.openRemove(row.ID)
 	}
 }

@@ -169,6 +169,6 @@ def smoke_store(s, work, keys, icon_png, run, offline):
         s.check("approved (badge)" in page.eval("document.body.innerText"), "the log names the curator's badge")
         page.shot("log")
 
-    if server:
-        server.shutdown()
+    # the publisher's files stay served: the fleet's steps install from the store
+    return public.get("store-root", "")
 

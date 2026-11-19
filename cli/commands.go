@@ -143,12 +143,39 @@ var commands = map[string]command{
 	"daemon stop":      {flags: &noFlags{}},
 	"daemon install":   {flags: &noFlags{}},
 	"daemon uninstall": {flags: &noFlags{}},
-	"remote":           {flags: &noFlags{}},
-	"fleet":            {flags: &noFlags{}},
+	"remote status":    {flags: &noFlags{}},
+	"remote enable":    {flags: &remoteEnableFlags{}},
+	"remote disable":   {flags: &noFlags{}},
+	"remote token":     {flags: &remoteTokenFlags{}, operands: []string{"name"}},
+	"remote revoke":    {flags: &remoteRevokeFlags{}, operands: []string{"name"}},
+	"fleet status":     {flags: &noFlags{}},
+	"fleet join":       {flags: &fleetJoinFlags{}, operands: []string{"url"}},
+	"fleet leave":      {flags: &noFlags{}},
+}
+
+type remoteEnableFlags struct {
+	Listen string `flagName:"listen" flagRequired:"true" flagDescription:"host:port, 0.0.0.0:7443"`
+	Cert   string `flagName:"cert" flagDescription:"a certificate file (PEM; default one the daemon makes)"`
+	Key    string `flagName:"key" flagDescription:"its key file"`
+}
+
+type remoteTokenFlags struct {
+	Name string `flagName:"name" flagDescription:"the remote client's name (or the operand NAME)"`
+	Role string `flagName:"role" flagDefault:"view" flagDescription:"view (reads) or manage (also installs, updates, removes)"`
+}
+
+type remoteRevokeFlags struct {
+	Name string `flagName:"name" flagDescription:"the remote client's name (or the operand NAME)"`
+}
+
+type fleetJoinFlags struct {
+	URL  string `flagName:"url" flagDescription:"the fleet's address, https:// (or the operand URL)"`
+	Code string `flagName:"code" flagRequired:"true" flagDescription:"the one-time code (appkatalog-fleet enrol new)"`
+	Key  string `flagName:"key" flagRequired:"true" flagDescription:"the fleet's policy key, <id>:ed25519:<key>"`
 }
 
 // parents are the commands that only hold others.
-var parents = map[string]bool{"registry": true, "trust": true, "cache": true, "daemon": true}
+var parents = map[string]bool{"registry": true, "trust": true, "cache": true, "daemon": true, "remote": true, "fleet": true}
 
 func leaf(name, description string, handler func(*cliflags.Invocation) error, examples ...string) *cliflags.Command {
 	return &cliflags.Command{Name: name, Description: description, Flags: commands[name].flags, Handler: handler, Examples: examples}
@@ -203,6 +230,24 @@ func newCLI() (*cliflags.Command, error) {
 	); err != nil {
 		return nil, err
 	}
+	remote := &cliflags.Command{Name: "remote", Description: "Remote access to this daemon (off by default: TLS, a token per client)"}
+	if err := remote.AddCommand(
+		sub("remote", "status", "Whether it is on, its address, the certificate's fingerprint, the tokens", remoteStatus),
+		sub("remote", "enable", "Turn it on: --listen host:port [--cert F --key F]", remoteEnable),
+		sub("remote", "disable", "Turn it off", remoteDisable),
+		sub("remote", "token", "A remote client's token, shown once: <name> --role view|manage", remoteToken),
+		sub("remote", "revoke", "Forget a remote client's token: <name>", remoteRevoke),
+	); err != nil {
+		return nil, err
+	}
+	fleet := &cliflags.Command{Name: "fleet", Description: "The machine's fleet (the system daemon: --system)"}
+	if err := fleet.AddCommand(
+		sub("fleet", "status", "The fleet: enrolled, its rules, the last contact", fleetStatus),
+		sub("fleet", "join", "Enrol the machine: <url> --code CODE --key KEY (an administrator, with --system)", fleetJoin),
+		sub("fleet", "leave", "Leave the fleet (what is installed stays)", fleetLeave),
+	); err != nil {
+		return nil, err
+	}
 	if err := root.AddGroup("Apps",
 		leaf("search", "Search the catalogue: <words>", search),
 		leaf("list", "The catalogue as a table", list),
@@ -233,16 +278,11 @@ func newCLI() (*cliflags.Command, error) {
 		leaf("doctor", "Check PATH, the daemon, the registries", doctor),
 		leaf("setup", "First-run setup: ~/.appkatalog, the shim, PATH, the service, appk", setup),
 		daemon,
-		leaf("remote", "Remote access (a later milestone)", later("remote access")),
-		leaf("fleet", "Fleet client mode (a later milestone)", later("fleet client mode")),
+		remote, fleet,
 	); err != nil {
 		return nil, err
 	}
 	return root, nil
-}
-
-func later(what string) func(*cliflags.Invocation) error {
-	return func(*cliflags.Invocation) error { return usage("%s comes in a later milestone", what) }
 }
 
 func table(w io.Writer, header []string, rows [][]string) {
@@ -775,3 +815,144 @@ func showStorage(storage akapi.Storage) error {
 
 // size is a size in powers of 1000, as every UI writes it (the owner, M2).
 func size(bytes int64) string { return sizes.Text(bytes) }
+
+func remoteStatus(*cliflags.Invocation) error {
+	api, err := katalog()
+	if err != nil {
+		return err
+	}
+	status, err := api.Remote(current.ctx)
+	if err != nil {
+		return err
+	}
+	return printRemote(status)
+}
+
+func printRemote(status akapi.RemoteStatus) error {
+	return out(status, func(w io.Writer) {
+		if status.On {
+			fmt.Fprintf(w, "on at %s, the certificate %s\n", status.Listen, status.Fingerprint)
+		} else {
+			fmt.Fprintln(w, "off")
+		}
+		for _, token := range status.Tokens {
+			fmt.Fprintf(w, "  %s (%s), since %s\n", token.Name, token.Role, token.Created)
+		}
+	})
+}
+
+func remoteEnable(inv *cliflags.Invocation) error {
+	flags := inv.Flags.(*remoteEnableFlags)
+	api, err := katalog()
+	if err != nil {
+		return err
+	}
+	status, err := api.RemoteEnable(current.ctx, akapi.RemoteEnableRequest{Listen: flags.Listen, Cert: flags.Cert, Key: flags.Key})
+	if err != nil {
+		return err
+	}
+	return printRemote(status)
+}
+
+func remoteDisable(*cliflags.Invocation) error {
+	api, err := katalog()
+	if err != nil {
+		return err
+	}
+	status, err := api.RemoteDisable(current.ctx)
+	if err != nil {
+		return err
+	}
+	return printRemote(status)
+}
+
+func remoteToken(inv *cliflags.Invocation) error {
+	flags := inv.Flags.(*remoteTokenFlags)
+	api, err := katalog()
+	if err != nil {
+		return err
+	}
+	made, err := api.RemoteToken(current.ctx, akapi.RemoteTokenRequest{Name: flags.Name, Role: flags.Role})
+	if err != nil {
+		return err
+	}
+	return out(made, func(w io.Writer) {
+		fmt.Fprintf(w, "%s's token (%s), shown once: keep it in a file only its user reads (--token-file):\n%s\n", made.Name, made.Role, made.Token)
+	})
+}
+
+func remoteRevoke(inv *cliflags.Invocation) error {
+	flags := inv.Flags.(*remoteRevokeFlags)
+	api, err := katalog()
+	if err != nil {
+		return err
+	}
+	status, err := api.RemoteRevoke(current.ctx, flags.Name)
+	if err != nil {
+		return err
+	}
+	return printRemote(status)
+}
+
+func printFleet(status akapi.FleetStatus) error {
+	return out(status, func(w io.Writer) {
+		switch {
+		case status.Enrolled:
+			fmt.Fprintf(w, "enrolled in %s at %s as %s (groups %s); policy %d", status.Fleet, status.URL, status.Machine, strings.Join(status.Groups, ", "), status.Serial)
+			if status.Contact != "" {
+				fmt.Fprintf(w, ", last contact %s", status.Contact)
+			}
+			fmt.Fprintln(w)
+		case status.Managed:
+			fmt.Fprintf(w, "managed by the machine's fleet %s (policy %d)\n", status.Fleet, status.Serial)
+		default:
+			fmt.Fprintln(w, "in no fleet")
+		}
+		if status.Expired {
+			fmt.Fprintln(w, "the policy has expired: its rules stay, required installs wait for a new one")
+		}
+		if status.Problem != "" {
+			fmt.Fprintln(w, "the connection: "+status.Problem)
+		}
+	})
+}
+
+func fleetStatus(*cliflags.Invocation) error {
+	api, err := katalog()
+	if err != nil {
+		return err
+	}
+	status, err := api.Fleet(current.ctx)
+	if err != nil {
+		return err
+	}
+	return printFleet(status)
+}
+
+func fleetJoin(inv *cliflags.Invocation) error {
+	flags := inv.Flags.(*fleetJoinFlags)
+	if !current.globals.System {
+		return usage("only the system daemon enrols the machine: appkatalog --system fleet join ... (an administrator)")
+	}
+	api, err := katalog()
+	if err != nil {
+		return err
+	}
+	status, err := api.FleetJoin(current.ctx, akapi.FleetJoinRequest{URL: flags.URL, Code: flags.Code, Key: flags.Key})
+	if err != nil {
+		return err
+	}
+	return printFleet(status)
+}
+
+func fleetLeave(*cliflags.Invocation) error {
+	api, err := katalog()
+	if err != nil {
+		return err
+	}
+	status, err := api.FleetLeave(current.ctx)
+	if err != nil {
+		return err
+	}
+	return printFleet(status)
+}

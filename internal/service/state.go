@@ -139,7 +139,11 @@ func writeState(path string, value any) error {
 
 // writeFile writes data to path whole, atomically, with mode.
 func writeFile(path string, data []byte, mode fs.FileMode) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	folders := fs.FileMode(0o700)
+	if mode&0o044 != 0 { // a file others may read: folders they may enter
+		folders = 0o755
+	}
+	if err := os.MkdirAll(filepath.Dir(path), folders); err != nil {
 		return err
 	}
 	return disk.WriteFile(path, data, vfs.Mode(mode))

@@ -136,6 +136,13 @@ func (thisRef *Service) Remove(_ context.Context, request akapi.RemoveRequest) (
 			return akapi.Job{}, fmt.Errorf("%s %s is not installed", request.ID, request.Version)
 		}
 	}
+	if rules := thisRef.machineRules(); rules != nil {
+		denied := rules.Denied(request.ID, request.Version, false) != ""
+		if !denied && (rules.IsRequired(request.ID) && (request.Version == "" || request.Version == app.Active) ||
+			request.Version != "" && rules.PinnedVersion(request.ID) == request.Version || request.Version == "" && rules.PinnedVersion(request.ID) != "") {
+			return akapi.Job{}, refused("%s is required by your organisation's policy: it stays", request.ID)
+		}
+	}
 	return thisRef.jobs.start("remove", request.ID, request.Version, func(ctx context.Context, current *job) error {
 		thisRef.jobs.phase(current, akapi.PhaseLink)
 		return thisRef.remove(current, request)

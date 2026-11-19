@@ -93,6 +93,10 @@ func (thisRef *jobs) start(kind, app, version string, run func(ctx context.Conte
 		}, true)
 		if err != nil && !errors.Is(err, errNothing) && ctx.Err() == nil {
 			thisRef.service.options.Log("warning", fmt.Sprintf("job %s (%s %s): %v", current.ID, kind, app, err))
+			thisRef.lock.Lock()
+			ended := current.Job
+			thisRef.lock.Unlock()
+			thisRef.service.failed(ended)
 		}
 	}()
 	return snapshot

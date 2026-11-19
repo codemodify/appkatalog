@@ -99,6 +99,26 @@ export interface Filter {
 	registry?: string;
 }
 
+export interface FleetJoinRequest {
+	url: string;
+	code: string;
+	key: string;
+}
+
+export interface FleetStatus {
+	enrolled: boolean;
+	managed: boolean;
+	fleet?: string;
+	url?: string;
+	machine?: string;
+	groups?: string[] | null;
+	serial?: number;
+	expired?: boolean;
+	contact?: string;
+	problem?: string;
+	system?: boolean;
+}
+
 export interface InstallRequest {
 	id: string;
 	version?: string;
@@ -195,6 +215,37 @@ export interface Registry {
 	expires?: string;
 	problem?: string;
 	apps: number;
+}
+
+export interface RemoteClient {
+	name: string;
+	role: string;
+	created: string;
+}
+
+export interface RemoteEnableRequest {
+	listen: string;
+	cert?: string;
+	key?: string;
+}
+
+export interface RemoteStatus {
+	on: boolean;
+	listen?: string;
+	fingerprint?: string;
+	tokens: RemoteClient[] | null;
+}
+
+export interface RemoteToken {
+	name: string;
+	role: string;
+	created: string;
+	token: string;
+}
+
+export interface RemoteTokenRequest {
+	name: string;
+	role: string;
 }
 
 export interface RemoveRequest {
@@ -306,6 +357,9 @@ export interface Katalog {
 	Doctor(options?: CallOptions): Promise<Doctor>;
 	EnableRegistry(input: EnableRequest, options?: CallOptions): Promise<Registry[] | null>;
 	Find(input: string, options?: CallOptions): Promise<string[] | null>;
+	Fleet(options?: CallOptions): Promise<FleetStatus>;
+	FleetJoin(input: FleetJoinRequest, options?: CallOptions): Promise<FleetStatus>;
+	FleetLeave(options?: CallOptions): Promise<FleetStatus>;
 	ForgetPublisher(input: string, options?: CallOptions): Promise<Publisher[] | null>;
 	Install(input: InstallRequest, options?: CallOptions): Promise<Job>;
 	Jobs(options?: CallOptions): Promise<Job[] | null>;
@@ -315,6 +369,11 @@ export interface Katalog {
 	Pins(options?: CallOptions): Promise<Pin[] | null>;
 	Refresh(input: string, options?: CallOptions): Promise<Registry[] | null>;
 	Registries(options?: CallOptions): Promise<Registry[] | null>;
+	Remote(options?: CallOptions): Promise<RemoteStatus>;
+	RemoteDisable(options?: CallOptions): Promise<RemoteStatus>;
+	RemoteEnable(input: RemoteEnableRequest, options?: CallOptions): Promise<RemoteStatus>;
+	RemoteRevoke(input: string, options?: CallOptions): Promise<RemoteStatus>;
+	RemoteToken(input: RemoteTokenRequest, options?: CallOptions): Promise<RemoteToken>;
 	Remove(input: RemoveRequest, options?: CallOptions): Promise<Job>;
 	RemoveRegistry(input: string, options?: CallOptions): Promise<Registry[] | null>;
 	SetActive(input: SetActiveRequest, options?: CallOptions): Promise<SetActiveResult>;
@@ -342,6 +401,9 @@ export function newKatalog(caller: Caller): Katalog {
 		Doctor: (options?: CallOptions) => caller.call(KatalogAPI + ".Doctor", {}, "value", options) as Promise<Doctor>,
 		EnableRegistry: (input: EnableRequest, options?: CallOptions) => caller.call(KatalogAPI + ".EnableRegistry", { value: input }, "value", options) as Promise<Registry[] | null>,
 		Find: (input: string, options?: CallOptions) => caller.call(KatalogAPI + ".Find", { value: input }, "value", options) as Promise<string[] | null>,
+		Fleet: (options?: CallOptions) => caller.call(KatalogAPI + ".Fleet", {}, "value", options) as Promise<FleetStatus>,
+		FleetJoin: (input: FleetJoinRequest, options?: CallOptions) => caller.call(KatalogAPI + ".FleetJoin", { value: input }, "value", options) as Promise<FleetStatus>,
+		FleetLeave: (options?: CallOptions) => caller.call(KatalogAPI + ".FleetLeave", {}, "value", options) as Promise<FleetStatus>,
 		ForgetPublisher: (input: string, options?: CallOptions) => caller.call(KatalogAPI + ".ForgetPublisher", { value: input }, "value", options) as Promise<Publisher[] | null>,
 		Install: (input: InstallRequest, options?: CallOptions) => caller.call(KatalogAPI + ".Install", { value: input }, "value", options) as Promise<Job>,
 		Jobs: (options?: CallOptions) => caller.call(KatalogAPI + ".Jobs", {}, "value", options) as Promise<Job[] | null>,
@@ -351,6 +413,11 @@ export function newKatalog(caller: Caller): Katalog {
 		Pins: (options?: CallOptions) => caller.call(KatalogAPI + ".Pins", {}, "value", options) as Promise<Pin[] | null>,
 		Refresh: (input: string, options?: CallOptions) => caller.call(KatalogAPI + ".Refresh", { value: input }, "value", options) as Promise<Registry[] | null>,
 		Registries: (options?: CallOptions) => caller.call(KatalogAPI + ".Registries", {}, "value", options) as Promise<Registry[] | null>,
+		Remote: (options?: CallOptions) => caller.call(KatalogAPI + ".Remote", {}, "value", options) as Promise<RemoteStatus>,
+		RemoteDisable: (options?: CallOptions) => caller.call(KatalogAPI + ".RemoteDisable", {}, "value", options) as Promise<RemoteStatus>,
+		RemoteEnable: (input: RemoteEnableRequest, options?: CallOptions) => caller.call(KatalogAPI + ".RemoteEnable", { value: input }, "value", options) as Promise<RemoteStatus>,
+		RemoteRevoke: (input: string, options?: CallOptions) => caller.call(KatalogAPI + ".RemoteRevoke", { value: input }, "value", options) as Promise<RemoteStatus>,
+		RemoteToken: (input: RemoteTokenRequest, options?: CallOptions) => caller.call(KatalogAPI + ".RemoteToken", { value: input }, "value", options) as Promise<RemoteToken>,
 		Remove: (input: RemoveRequest, options?: CallOptions) => caller.call(KatalogAPI + ".Remove", { value: input }, "value", options) as Promise<Job>,
 		RemoveRegistry: (input: string, options?: CallOptions) => caller.call(KatalogAPI + ".RemoveRegistry", { value: input }, "value", options) as Promise<Registry[] | null>,
 		SetActive: (input: SetActiveRequest, options?: CallOptions) => caller.call(KatalogAPI + ".SetActive", { value: input }, "value", options) as Promise<SetActiveResult>,
@@ -394,6 +461,9 @@ export interface KatalogImplementation {
 	Doctor(context: HandlerContext): Promise<Doctor> | Doctor;
 	EnableRegistry(input: EnableRequest, context: HandlerContext): Promise<Registry[] | null> | Registry[] | null;
 	Find(input: string, context: HandlerContext): Promise<string[] | null> | string[] | null;
+	Fleet(context: HandlerContext): Promise<FleetStatus> | FleetStatus;
+	FleetJoin(input: FleetJoinRequest, context: HandlerContext): Promise<FleetStatus> | FleetStatus;
+	FleetLeave(context: HandlerContext): Promise<FleetStatus> | FleetStatus;
 	ForgetPublisher(input: string, context: HandlerContext): Promise<Publisher[] | null> | Publisher[] | null;
 	Install(input: InstallRequest, context: HandlerContext): Promise<Job> | Job;
 	Jobs(context: HandlerContext): Promise<Job[] | null> | Job[] | null;
@@ -403,6 +473,11 @@ export interface KatalogImplementation {
 	Pins(context: HandlerContext): Promise<Pin[] | null> | Pin[] | null;
 	Refresh(input: string, context: HandlerContext): Promise<Registry[] | null> | Registry[] | null;
 	Registries(context: HandlerContext): Promise<Registry[] | null> | Registry[] | null;
+	Remote(context: HandlerContext): Promise<RemoteStatus> | RemoteStatus;
+	RemoteDisable(context: HandlerContext): Promise<RemoteStatus> | RemoteStatus;
+	RemoteEnable(input: RemoteEnableRequest, context: HandlerContext): Promise<RemoteStatus> | RemoteStatus;
+	RemoteRevoke(input: string, context: HandlerContext): Promise<RemoteStatus> | RemoteStatus;
+	RemoteToken(input: RemoteTokenRequest, context: HandlerContext): Promise<RemoteToken> | RemoteToken;
 	Remove(input: RemoveRequest, context: HandlerContext): Promise<Job> | Job;
 	RemoveRegistry(input: string, context: HandlerContext): Promise<Registry[] | null> | Registry[] | null;
 	SetActive(input: SetActiveRequest, context: HandlerContext): Promise<SetActiveResult> | SetActiveResult;
@@ -432,6 +507,9 @@ export function implementKatalog(implementation: KatalogImplementation): Impleme
 			Doctor: { input: false, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.Doctor(context) },
 			EnableRegistry: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.EnableRegistry(input as EnableRequest, context) },
 			Find: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.Find(input as string, context) },
+			Fleet: { input: false, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.Fleet(context) },
+			FleetJoin: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.FleetJoin(input as FleetJoinRequest, context) },
+			FleetLeave: { input: false, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.FleetLeave(context) },
 			ForgetPublisher: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.ForgetPublisher(input as string, context) },
 			Install: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.Install(input as InstallRequest, context) },
 			Jobs: { input: false, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.Jobs(context) },
@@ -441,6 +519,11 @@ export function implementKatalog(implementation: KatalogImplementation): Impleme
 			Pins: { input: false, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.Pins(context) },
 			Refresh: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.Refresh(input as string, context) },
 			Registries: { input: false, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.Registries(context) },
+			Remote: { input: false, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.Remote(context) },
+			RemoteDisable: { input: false, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.RemoteDisable(context) },
+			RemoteEnable: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.RemoteEnable(input as RemoteEnableRequest, context) },
+			RemoteRevoke: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.RemoteRevoke(input as string, context) },
+			RemoteToken: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.RemoteToken(input as RemoteTokenRequest, context) },
 			Remove: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.Remove(input as RemoveRequest, context) },
 			RemoveRegistry: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.RemoveRegistry(input as string, context) },
 			SetActive: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.SetActive(input as SetActiveRequest, context) },

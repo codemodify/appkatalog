@@ -98,6 +98,90 @@ type Katalog interface {
 	// Media is a picture (an icon, a screenshot) as a PNG the daemon
 	// made, by its source's SHA-256 (Row.Icon, Picture.Media).
 	Media(ctx context.Context, id string) ([]byte, error)
+	// Fleet is the machine's fleet: enrolled (the system daemon), or
+	// managed by the machine's policy (a user's daemon), or neither.
+	Fleet(ctx context.Context) (FleetStatus, error)
+	// FleetJoin enrols the machine in a fleet (spec 10.1): the system
+	// daemon only.
+	FleetJoin(ctx context.Context, request FleetJoinRequest) (FleetStatus, error)
+	// FleetLeave leaves the fleet (the policy's rules end).
+	FleetLeave(ctx context.Context) (FleetStatus, error)
+	// Remote is remote access's state (spec 4.4).
+	Remote(ctx context.Context) (RemoteStatus, error)
+	// RemoteEnable turns remote access on: a wss:// listener, TLS from the
+	// certificate files given or one the daemon makes.
+	RemoteEnable(ctx context.Context, request RemoteEnableRequest) (RemoteStatus, error)
+	// RemoteDisable turns it off.
+	RemoteDisable(ctx context.Context) (RemoteStatus, error)
+	// RemoteToken makes a remote client's token, shown once.
+	RemoteToken(ctx context.Context, request RemoteTokenRequest) (RemoteToken, error)
+	// RemoteRevoke forgets a remote client's token.
+	RemoteRevoke(ctx context.Context, name string) (RemoteStatus, error)
+}
+
+// FleetStatus is the machine's fleet.
+type FleetStatus struct {
+	// Enrolled: this daemon is in a fleet; Managed: a fleet's rules apply
+	// here (a user's daemon on an enrolled machine too).
+	Enrolled bool     `json:"enrolled"`
+	Managed  bool     `json:"managed"`
+	Fleet    string   `json:"fleet,omitempty"`
+	URL      string   `json:"url,omitempty"`
+	Machine  string   `json:"machine,omitempty"`
+	Groups   []string `json:"groups,omitempty"`
+	Serial   int64    `json:"serial,omitempty"`
+	Expired  bool     `json:"expired,omitempty"`
+	Contact  string   `json:"contact,omitempty"`
+	Problem  string   `json:"problem,omitempty"`
+	// System says this daemon is the machine's system daemon.
+	System bool `json:"system,omitempty"`
+}
+
+// FleetJoinRequest enrols the machine.
+type FleetJoinRequest struct {
+	URL  string `json:"url"`
+	Code string `json:"code"`
+	// Key is the fleet's policy key, <id>:ed25519:<key>.
+	Key string `json:"key"`
+}
+
+// RemoteStatus is remote access's state.
+type RemoteStatus struct {
+	On     bool   `json:"on"`
+	Listen string `json:"listen,omitempty"`
+	// Fingerprint is the certificate's SHA-256, sha256:<hex>, for the
+	// other side's --fingerprint.
+	Fingerprint string         `json:"fingerprint,omitempty"`
+	Tokens      []RemoteClient `json:"tokens"`
+}
+
+// RemoteClient is a remote client's token, without its secret.
+type RemoteClient struct {
+	Name    string `json:"name"`
+	Role    string `json:"role"`
+	Created string `json:"created"`
+}
+
+// RemoteEnableRequest turns remote access on.
+type RemoteEnableRequest struct {
+	// Listen is host:port, "0.0.0.0:7443".
+	Listen string `json:"listen"`
+	// Cert and Key are PEM files; empty: a certificate the daemon makes.
+	Cert string `json:"cert,omitempty"`
+	Key  string `json:"key,omitempty"`
+}
+
+// RemoteTokenRequest asks for a remote client's token.
+type RemoteTokenRequest struct {
+	Name string `json:"name"`
+	// Role: "view" reads; "manage" also installs, updates, removes.
+	Role string `json:"role"`
+}
+
+// RemoteToken is a new token, shown once.
+type RemoteToken struct {
+	RemoteClient
+	Token string `json:"token"`
 }
 
 // JobsEvent is the jobs' state (app-spec's states): every client is given
@@ -172,7 +256,8 @@ type Row struct {
 	// Size is the latest version's download size for this platform.
 	Size int64 `json:"size,omitempty"`
 	// Marks: "revoked", "yanked", "key-changed", "source-unavailable",
-	// "registry-expired".
+	// "registry-expired", "required" (by the machine's fleet policy),
+	// "org-pinned" (held by it at Hold).
 	Marks []string `json:"marks,omitempty"`
 	// Job is the app's current job's ID.
 	Job string `json:"job,omitempty"`

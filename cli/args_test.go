@@ -41,8 +41,18 @@ func TestUsageAndNames(t *testing.T) {
 	if code := run([]string{"appkatalog", "nonsense"}, &out, &errs); code != 2 {
 		t.Fatalf("an unknown command: %d", code)
 	}
-	if code := run([]string{"appkatalog", "--system", "list"}, &out, &errs); code != 2 || !strings.Contains(errs.String(), "later milestone") {
-		t.Fatalf("--system: %d %s", code, errs.String())
+	t.Setenv("APPKATALOG_SYSTEM_SOCKET", "/nonexistent/system.sock")
+	errs.Reset()
+	if code := run([]string{"appkatalog", "--system", "list"}, &out, &errs); code != 5 || !strings.Contains(errs.String(), "/nonexistent/system.sock") {
+		t.Fatalf("--system: the system daemon's socket: %d %s", code, errs.String())
+	}
+	errs.Reset()
+	if code := run([]string{"appkatalog", "fleet", "join", "https://fleet.example", "--code", "X", "--key", "k"}, &out, &errs); code != 2 || !strings.Contains(errs.String(), "--system") {
+		t.Fatalf("fleet join without --system: %d %s", code, errs.String())
+	}
+	errs.Reset()
+	if code := run([]string{"appkatalog", "--daemon", "wss://host:7443/clients", "list"}, &out, &errs); code != 2 || !strings.Contains(errs.String(), "--token-file") {
+		t.Fatalf("a remote daemon without a token: %d %s", code, errs.String())
 	}
 	errs.Reset()
 	if code := run([]string{"appkatalog", "--daemon", "unix:///nonexistent/appkatalogd.sock", "list"}, &out, &errs); code != 5 {

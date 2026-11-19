@@ -4,15 +4,23 @@ package link
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"time"
 
 	"github.com/codemodify/appkatalog/akapi"
 	client "goframework.io/app-plugin/client"
 	"goframework.io/app-plugin/client/ensure"
 	"goframework.io/app-plugin/client/ensure/userservice"
+	tlsnet "goframework.io/app-spec/protocol/transport/tls"
+	_ "goframework.io/app-spec/protocol/transport/websocket" // wss:// remote daemons
 	disk "goframework.io/vfs-source-disk"
 )
 
@@ -45,6 +53,67 @@ type Options struct {
 	// Reconnect dials again whenever the connection ends (the daemon
 	// restarted), until Close.
 	Reconnect bool
+	// Token is a remote daemon's token (spec 4.4); Fingerprint its
+	// certificate's SHA-256, sha256:<hex>, pinned in place of the system's
+	// authorities (a certificate the daemon made itself).
+	Token, Fingerprint string
+}
+
+// SystemAddress is the system daemon's socket (spec 4.7, 10.1):
+// /run/appkatalog/appkatalogd.sock on Linux and the BSDs,
+// /var/run/appkatalog/appkatalogd.sock on macOS,
+// %ProgramData%\appkatalog\appkatalogd.sock on Windows;
+// APPKATALOG_SYSTEM_SOCKET overrides it (tests, unusual installs).
+func SystemAddress() string {
+	if path := os.Getenv("APPKATALOG_SYSTEM_SOCKET"); path != "" {
+		return "unix://" + filepath.ToSlash(path)
+	}
+	switch runtime.GOOS {
+	case "windows":
+		return "unix://" + filepath.ToSlash(filepath.Join(os.Getenv("ProgramData"), "appkatalog", akapi.SocketName))
+	case "darwin":
+		return "unix:///var/run/appkatalog/" + akapi.SocketName
+	}
+	return "unix:///run/appkatalog/" + akapi.SocketName
+}
+
+// SystemRoot is the system daemon's folder: /opt/appkatalog (Linux, the
+// BSDs), /Library/appkatalog (macOS), %ProgramFiles%\appkatalog
+// (Windows); APPKATALOG_SYSTEM_ROOT overrides it.
+func SystemRoot() string {
+	if root := os.Getenv("APPKATALOG_SYSTEM_ROOT"); root != "" {
+		return root
+	}
+	switch runtime.GOOS {
+	case "windows":
+		return filepath.Join(os.Getenv("ProgramFiles"), "appkatalog")
+	case "darwin":
+		return "/Library/appkatalog"
+	}
+	return "/opt/appkatalog"
+}
+
+// PinnedTLS is a TLS configuration trusting exactly the certificate whose
+// SHA-256 is fingerprint ("sha256:<hex>").
+func PinnedTLS(fingerprint string) (*tls.Config, error) {
+	want, ok := strings.CutPrefix(strings.ToLower(fingerprint), "sha256:")
+	if !ok || len(want) != 64 {
+		return nil, fmt.Errorf("the fingerprint %q: sha256:<64 hex digits>", fingerprint)
+	}
+	return &tls.Config{
+		MinVersion:         tls.VersionTLS12,
+		InsecureSkipVerify: true, // the pin below is the check
+		VerifyConnection: func(state tls.ConnectionState) error {
+			if len(state.PeerCertificates) == 0 {
+				return errors.New("no certificate")
+			}
+			sum := sha256.Sum256(state.PeerCertificates[0].Raw)
+			if hex.EncodeToString(sum[:]) != want {
+				return fmt.Errorf("the certificate is not the one pinned (%s)", fingerprint)
+			}
+			return nil
+		},
+	}, nil
 }
 
 // Link is a connection to the daemon.
@@ -80,9 +149,17 @@ func Connect(ctx context.Context, options Options) (*Link, error) {
 	if options.Catalogue != nil {
 		parts = append(parts, client.OnState(akapi.CatalogueEvent, func(_ context.Context, state akapi.CatalogueState) { options.Catalogue(state) }))
 	}
+	clientOptions := client.Options{Address: address, Name: options.Name, Version: options.Version, Reconnect: options.Reconnect, Token: options.Token}
+	if options.Fingerprint != "" {
+		config, err := PinnedTLS(options.Fingerprint)
+		if err != nil {
+			return nil, err
+		}
+		clientOptions.Transport = append(clientOptions.Transport, tlsnet.Config(config))
+	}
 	dialCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	connection, err := client.Connect(dialCtx, client.Options{Address: address, Name: options.Name, Version: options.Version, Reconnect: options.Reconnect}, parts...)
+	connection, err := client.Connect(dialCtx, clientOptions, parts...)
 	if err != nil {
 		return nil, fmt.Errorf("%w at %s: %v", ErrUnreachable, address, err)
 	}

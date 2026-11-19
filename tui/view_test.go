@@ -9,6 +9,7 @@ import (
 
 	"github.com/codemodify/appkatalog/akapi"
 	ui "goframework.io/terminal-ui"
+	widgets "goframework.io/terminal-ui-widgets"
 	"goframework.io/terminal-ui-widgets/owntheme"
 	"goframework.io/terminal-ui/uitest"
 	"goframework.io/terminal/input"
@@ -517,5 +518,85 @@ func TestFirstInstallAsks(t *testing.T) {
 		fake.lock.Lock()
 		defer fake.lock.Unlock()
 		t.Fatalf("the answers sent: %v", fake.calls)
+	}
+}
+
+// TestOrganisation: an app the fleet's policy requires says so and offers
+// no Remove…, nor Delete; one it pins says where; Settings shows the
+// Organisation part only while a fleet's rules apply.
+func TestOrganisation(t *testing.T) {
+	driver, thisRef, fake := start(t)
+	driver.Press("ctrl+,")
+	driver.Wait(func() bool { return thisRef.settings != nil && thisRef.settings.loaded })
+	if !thisRef.settings.org.Hidden() || !thisRef.settings.orgHead.Hidden() {
+		t.Fatal("Organisation shown with no fleet")
+	}
+	driver.Press("escape")
+	driver.Wait(func() bool { return thisRef.settings == nil })
+
+	fake.setRow("example.com/hello", func(row *akapi.Row) { row.Marks = []string{"required"} })
+	fake.setRow("codemodify.net/commander", func(row *akapi.Row) {
+		row.Marks, row.Policy, row.Hold = []string{"org-pinned"}, akapi.PolicyHold, "2026.11.01"
+	})
+	fake.lock.Lock()
+	fake.fleet = akapi.FleetStatus{Enrolled: true, Managed: true, Fleet: "ACME", URL: "https://fleet.acme.example", Machine: "desk-7",
+		Groups: []string{"design", "office"}, Serial: 12, Expired: true, Contact: "2026-11-18 10:00", Problem: "the fleet does not answer"}
+	fake.lock.Unlock()
+	driver.App.Do(func() { thisRef.catalogueState(akapi.CatalogueState{Revision: 2, Updates: 1}) })
+	driver.Wait(func() bool { return strings.Contains(driver.Screen(), "Required by your organisation") })
+	row, _ := thisRef.rowOf("codemodify.net/commander")
+	var words []string
+	for _, each := range badges(row) {
+		words = append(words, each.text)
+	}
+	if !slices.Contains(words, "Pinned by your organisation at 2026.11.01") || slices.Contains(words, "Held at 2026.11.01") {
+		t.Fatalf("the pinned row's badges: %v", words)
+	}
+	if commander, _ := line(driver, "codemodify.net/commander"); !strings.Contains(commander, "Pinned by your organ") {
+		t.Fatalf("the pinned row: %q", commander)
+	}
+
+	// Delete asks nothing for the required app, and its details offer no Remove…
+	driver.Press("ctrl+f", "down", "down")
+	driver.Wait(func() bool { return thisRef.selected == "example.com/hello" })
+	driver.Press("delete")
+	driver.Settle()
+	if strings.Contains(driver.Screen(), "Which versions") {
+		t.Fatal("Delete offered to remove a required app")
+	}
+	driver.Press("enter")
+	driver.Wait(func() bool { return thisRef.details != nil && thisRef.details.loaded })
+	if !thisRef.details.removeApp.Hidden() {
+		t.Fatal("Remove… offered for a required app")
+	}
+	driver.Press("delete")
+	driver.Settle()
+	if strings.Contains(driver.Screen(), "Which versions") {
+		t.Fatal("Delete in the details offered to remove a required app")
+	}
+	driver.Press("escape")
+	driver.Wait(func() bool { return thisRef.details == nil })
+
+	driver.Press("ctrl+,")
+	// the part is at the scroll's end: read its lines
+	shown := func() string {
+		if thisRef.settings == nil || thisRef.settings.org.Hidden() {
+			return ""
+		}
+		var texts []string
+		for _, child := range thisRef.settings.org.Children() {
+			texts = append(texts, child.(*widgets.Label).Text())
+		}
+		return strings.Join(texts, "\n")
+	}
+	driver.Wait(func() bool { return strings.Contains(shown(), "Managed by ACME (policy 12)") })
+	for _, want := range []string{"Enrolled as desk-7 in design, office at https://fleet.acme.example, last contact 2026-11-18 10:00",
+		"The policy has expired: its rules stay, required installs wait for a new one.", "the fleet does not answer"} {
+		if !strings.Contains(shown(), want) {
+			t.Errorf("%q not in Organisation:\n%s", want, shown())
+		}
+	}
+	if thisRef.settings.orgHead.Hidden() {
+		t.Error("the Organisation heading is hidden")
 	}
 }

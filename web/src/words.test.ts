@@ -34,6 +34,8 @@ test("the row's main action and its badges", () => {
 	assert.equal(mainAction(row({ latest: "1.0" }), job({ phase: "download" })), "cancel");
 	assert.deepEqual(badges(row({ approved: true, marks: ["revoked", "key-changed"], policy: "hold", hold: "1.0" })).map((b) => b.text),
 		["Approved", "Dangerous", "Key changed", "Held at 1.0"]);
+	assert.deepEqual(badges(row({ marks: ["required", "org-pinned"], hold: "2.0", policy: "hold" })).map((b) => b.text),
+		["Required by your organisation", "Pinned by your organisation at 2.0"]);
 	assert.equal(installTip(row({ title: "Search CLI", latest: "1.4.0", size: 3_100_000, unpacked: 9_400_000 })), "Install Search CLI 1.4.0, download 3.1 MB, 9.4 MB on disk");
 });
 
