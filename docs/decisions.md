@@ -70,7 +70,7 @@
 - Developer auth: the signature is the login. No developer accounts: an upload is accepted when signed by the key at the publisher's proof location; a new publisher's first publish waits for a curator's OK. Tokens only for the store's curators.
 - Review: a web page served by the registry: the queue, a diff of manifest changes, the checks run, approve/reject with a reason; curators log in with their token/key.
 - Takedown: yank (hidden from new installs; existing installs kept, shown as withdrawn), revoke with warning (a version or publisher key marked dangerous; clients warn and offer removal), remove publisher (dropped from the index with all their apps).
-- Hosting on appkatalog.net: publisher-hosted files only at first (metadata only); hosting later.
+- Files: the store never hosts them, not later either (the owner, 2026-11-19, supersedes "hosting later"): publishers give URLs already hosted elsewhere (S3, GitHub releases, a web server), downloadable over https; the store's own output is its signed registry files.
 
 ## Companies and brands (2026-11-18)
 - Central server mode is a separate program, **appkatalog-fleet** (the program list grows to: appkatalogd, appkatalog, appkatalog-gui, -tui, -wui, -packager, -registry, -fleet, -shim). A company's fleet server tells machines (their daemons in client mode): allowed apps/publishers, required apps (installed and kept updated), pinned versions; machines report back what's installed and failures.
@@ -88,7 +88,7 @@
 8. ~/.appkatalog for every edition, brands included (one machine, one set of apps); brand names only in the UI.
 9. Folder pins: '.appkatalog-pins', one '<app> <version>' per line; a pinned version not installed makes the shim fail with the install command (never downloads by itself).
 10. Brands keep the appkatalog* program names; the brand changes only what people see.
-11. GUI <-> daemon: a loopback server now (the WUI's code), desktop-web's bridge (R309) later.
+11. GUI <-> daemon: a loopback server now (the WUI's code), desktop-web's bridge (R309) later. (Built 2026-11-19: the relay; the page's files from desktop-web's embedded fs.FS when it lands, so no loopback port.)
 12. GUI chrome (2026-11-18): desktop-web's model, like the original appkit-desktop-web: the page draws its own title bar (frameless). Fat (CEF) does it today; thin frameless is framework row R315. Linux thin uses WebKitGTK in its own window. Renderer choice for appkatalog-gui still to pick (thin or fat).
 13. Storage: keep agoratool's footer (apps and cache size, Clear cache) — an owner-approved exception to the suite's no-status-bar rule.
 14. TUI screenshots: terminal pictures where the terminal can show them (half blocks elsewhere).
@@ -113,3 +113,46 @@
 - Sizes: powers of 1000 (KB, MB, GB) everywhere, CLI included.
 - WUI sign-in on by default.
 - GUI notifications as built (new updates, update installed, failed job, key change, version marked dangerous; not installs the user started).
+
+## M3, M4, M5 and the OS packages (owner, 2026-11-19)
+Store (M3):
+1. Curators sign in with tokens only, for now.
+2. Files' URLs: https only; every mirror is checked at every upload (as built).
+3. `proofs` (proof files the operator gives for air-gapped publishers) kept.
+4. `review_listen` (a loopback address without TLS for curators through a tunnel) kept.
+5. A removed publisher's next upload waits for a curator (as built).
+6. A curator may accept a publisher's new key after a lost key (no signed rotation): the curator checks the proof location; the action is logged; users see the key change as usual.
+7. Rate limits per address and per publisher.
+8. The store never hosts files, now or later (see "Registry service").
+
+Fleet (M4):
+1. The groups' `registries` are enforced: machines in a group see only that group's registries; `sources[]` say where those registries are.
+2. Enrolment pins the fleet's certificate on trust of the one-time code (as built).
+3. Users see system-wide apps in their list, read-only ("installed for everyone"); only administrators change them.
+4. The policy's `updates.window` is enforced for automatic updates; manual updates work at any time.
+5. Denied apps: system copies removed; a user's copy blocked, not removed (as built).
+6. Remote clients cannot enrol, leave or change remote access (as built).
+7. System-wide installs get desktop entries (system-desktop-entries, System scope).
+
+Brands and self-update (M5):
+1. The brand's policy is a floor; approval keys only as whole keys (as built).
+2. A brand's `config_url` may be file:// (as built).
+3. `brand build` builds the GUI by default; `--no-gui` skips it.
+4. The VM gate runs a branded edition.
+5. Self-update automatic unless held (by the person or the fleet).
+6. Only an edition's own app may take the names appk and appkatalog* (never appkatalog-shim).
+7. A branded edition updates itself only when its brand.json names `self_app`.
+8. The system's copy and the users' copies are separate (each hands off to its own).
+
+OS packages:
+- Maintainer `appkatalog <packages@appkatalog.com>` (the owner sets up the mailbox).
+- Prerelease versions allowed, mapped to each format's ordering (deb and rpm `~`, FreeBSD's own) so upgrades sort right.
+- Library dependencies declared per distribution family: WebKitGTK for the thin GUI, CEF's system libraries for the fat one.
+- chrome-sandbox stays 0755: user namespaces.
+- A disabled system unit for `appkatalogd --system` ships; the user unit stays opt-in.
+- A brand's packages have their own package name, folders and menu title: editions install side by side.
+- The GUI's runtime is named explicitly (`--runtime`); unknown files in the programs folder are an error.
+- The packager's size is acceptable.
+
+Framework (for appkatalog): the module names system-desktop-entries and codecs-image-icns kept; desktop-web serves an embedded fs.FS at the app's own origin, so the GUI needs no loopback port (appkatalog adopts it when it lands).
+

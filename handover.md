@@ -182,70 +182,10 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   the daemon through desktop-web's relay to appkatalogd.sock (pagesrv
   without /clients for it, GET /link tells the page). Spec 5.5, 6.1.
 
-## M5 decisions where the spec was silent (for the owner to confirm)
-1. The brand's policy is a floor: SetSettings never makes a setting
-   looser than it; the brand's approval_keys must be whole keys
-   (<id>:ed25519:<key>); key IDs alone are ignored.
-2. A brand's config_url may be file:// (tests, a company share).
-3. brand build copies the source, bakes the brand and runs `go build`
-   for the daemon, CLI, shim, TUI, WUI, packager (and the fat GUI with
-   --gui); it writes OUT/icons from the logo.
-4. The gate drives no branded build in the VM (the host's TestBrand
-   builds the daemon with the brand and checks it is baked in).
-5. Self-update: automatic unless held (by the person or the fleet),
-   whatever the app's update policy; versions compared as n.n.n (a build
-   whose version is not, "dev", never updates itself or hands off).
-6. The self app's release names its commands after appkatalog's programs
-   (only an edition's own app may; appkatalog-shim never); its shims in
-   ~/.appkatalog/bin run the newest copy, and every program hands off to
-   it at start (the OS package's /usr/bin ones too).
-7. A branded edition updates itself only when brand.json names its
-   `self_app`; the branded build includes appkatalog-packager so the
-   company can build that app's releases.
-8. A system daemon updates the machine's copy in its own root; its users'
-   programs hand off to their own copies only.
-9. OS packages (the agent's questions): prerelease versions refused;
-   the maintainer `appkatalog <packages@appkatalog.com>` is made up;
-   no dependencies declared (WebKitGTK/CEF libraries); chrome-sandbox
-   ships 0755 (CEF wants 4755 or user namespaces); only the user unit, not
-   enabled globally; no system unit for `appkatalogd --system`; a brand's
-   package still installs the same paths (no Conflicts); everything in
-   --programs that is not a known program is packed as GUI runtime.
-
-## M4 decisions where the spec was silent (for the owner to confirm)
-1. The fleet's policy gets `sources[]` (registries it adds with their
-   root keys); the groups' `registries` (IDs) are kept but not enforced.
-2. The fleet's certificate is pinned at enrolment on trust of the
-   one-time code (the code is the secret; no CA check).
-3. The system daemon's socket is the administrator's only (0600): users
-   do not see system-wide apps in their lists yet; they run them through
-   `<root>/bin` (put on PATH by the administrator).
-4. The policy's `updates.window` is read but not enforced (auto updates
-   run at each refresh).
-5. Denied versions are removed by the system daemon at once (spec "filled
-   in"); a user's denied app is refused but not removed.
-6. Remote access: remote clients cannot enrol, leave, or change remote
-   access; a wrong fingerprint or token ends with exit 5 (unreachable).
-7. Desktop entries for system-wide installs are not written (R304).
-
-## M3 decisions where the spec was silent (for the owner to confirm)
-1. Curators sign in with tokens only; the challenge signed with a
-   curator's key (spec 9.3 "filled in") is not built.
-2. A store's files must be at https:// URLs; every URL of every file is
-   fetched and checked at each upload.
-3. `proofs` in the store's config: proof files the operator gives for
-   publishers whose proof location the store cannot read (air-gapped).
-4. `review_listen`: a second, loopback-only address without TLS for the
-   review page (curators through ssh -L); the main one needs TLS off the
-   loopback interface.
-5. A removed publisher's next upload waits for a curator again.
-6. A key the store pinned that changes without a signed rotation is
-   refused (403); there is no curator action to accept it yet.
-7. Rate limits are one bucket for the whole API (20/s, burst 60), not
-   per publisher and per address.
-8. The archive scan unpacks every platform's archive with a 16 GB cap.
-9. The store serves no files (hosting later, 9.6) and writes to a disk
-   folder only (no vfs-source-remote-s3 target yet).
+## M3, M4, M5 and the packages: the owner answered (2026-11-19)
+Every question is answered in docs/decisions.md "M3, M4, M5 and the OS
+packages". Built or changed since: see "Where it stands"; what remains,
+"Next steps". No question waits on the owner.
 
 ## M2 decisions (the owner answered, 2026-11-18; docs/decisions.md "M2")
 Built after the answers (d509834, 86f0bb6; gate PASS 20:17): vouched keys
@@ -258,7 +198,7 @@ CLI included); WUI sign-in on; GUI notifications as built. Still open
 from M2's own choices: the theme per UI (page per browser, TUI its own
 file), Settings without Remote access and Organisation until M4.
 
-## Decisions made in M1 where the spec was silent (for the owner to confirm)
+## Decisions made in M1 where the spec was silent (settled: accepted with the M1 report)
 1. **Offline/air-gapped publisher trust**: decided by the owner after M1
    and built (see "Where it stands"): the index's `publishers[]` carry
    the public keys and the signed rotations (the registry vouches);

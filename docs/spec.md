@@ -2617,7 +2617,7 @@ only what people see: its name, logo, colours and About text in the UI.
   program; appkatalog's own edition bakes `{}`. `appkatalog-packager brand
   init DIR --id --name --key` (brand.json, config.json), `brand
   sign-config DIR --key` (config.signed.json, purpose brand-config),
-  `brand build DIR --source SRC --out OUT [--gui]` (the source copied,
+  `brand build DIR --source SRC --out OUT [--no-gui]` (the GUI, fat, built by default; the owner 2026-11-19) (the source copied,
   the brand baked in, the logo rasterised from SVG or taken as PNG, every
   program built with the Go toolchain).
 - The daemon: the baked config, or a newer one (higher serial, the brand
@@ -2664,8 +2664,8 @@ POST /api/v1/uploads                            1. HTTP message signature (RFC 9
                                                      index build (minutes)
                                                    - a new publisher's first publish: waits for a curator's OK
                                                      (decision)
-<- 202 {upload id, state: live|waiting, checks}  5. the store downloads each file once from the urls (hosting is
-GET /api/v1/uploads/<id>  (signed the same way)     later: decision) and checks size and SHA-256
+<- 202 {upload id, state: live|waiting, checks}  5. the store downloads each file once from every one of its
+GET /api/v1/uploads/<id>  (signed the same way)     https urls and checks size and SHA-256 (it never hosts them)
 ```
 
 - Yanks by the publisher (filled in): `POST /api/v1/yank` signed the same
@@ -2757,10 +2757,11 @@ static serving, ETags), behind ACME TLS (networking-acme).
   `review_listen` adds a loopback address without TLS for curators
   through a tunnel. The index is re-signed before half its expiry.
 
-### 9.6 Hosting (decision: deferred)
-At first appkatalog.net stores metadata only; files stay at the
-publishers' URLs. Hosting later adds an upload of the files and the
-store's own URL first in `urls`.
+### 9.6 Files (decision, the owner 2026-11-19: never hosted)
+The store never hosts files, now or later. Publishers give URLs already
+hosted elsewhere (S3, GitHub releases, a web server), each downloadable
+over https; the store checks every one at every upload. Its own output is
+its signed registry files (index, listing, manifests).
 
 ---
 

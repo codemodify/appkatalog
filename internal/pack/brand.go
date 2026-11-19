@@ -123,8 +123,9 @@ type BrandProgram struct {
 	Name, Package, Tags string
 }
 
-// BrandPrograms are a branded edition's programs (the fat GUI only on
-// request: it needs CEF's runtime beside it).
+// BrandPrograms are a branded edition's programs but the GUI, which the
+// packager adds unless --no-gui (desktop-web fat: CEF's runtime goes
+// beside it).
 var BrandPrograms = []BrandProgram{{"appkatalogd", "./daemon", ""}, {"appkatalog", "./cli", ""}, {"appkatalog-shim", "./shim", ""},
 	{"appkatalog-tui", "./tui", ""}, {"appkatalog-wui", "./wui", ""}, {"appkatalog-packager", "./packager", ""}}
 

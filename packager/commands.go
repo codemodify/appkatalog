@@ -131,7 +131,7 @@ type brandBuildFlags struct {
 	Dir    string `flagName:"dir" flagDescription:"the brand folder (or the operand DIR)"`
 	Source string `flagName:"source" flagRequired:"true" flagDescription:"appkatalog's source (a released version's)"`
 	Out    string `flagName:"out" flagRequired:"true" flagDescription:"where the edition's programs go"`
-	GUI    bool   `flagName:"gui" flagDescription:"also build appkatalog-gui (desktop-web fat: CEF's runtime goes beside it)"`
+	NoGUI  bool   `flagName:"no-gui" flagDescription:"skip appkatalog-gui (built by default: desktop-web fat, CEF's runtime goes beside it)"`
 }
 
 type registryTakedownFlags struct {
@@ -848,7 +848,7 @@ func brandBuild(ctx context.Context, out io.Writer, flags brandBuildFlags) error
 		return err
 	}
 	programs := append([]pack.BrandProgram(nil), pack.BrandPrograms...)
-	if flags.GUI {
+	if !flags.NoGUI {
 		programs = append(programs, pack.BrandProgram{Name: "appkatalog-gui", Package: "./gui", Tags: "fat"})
 	}
 	if err := pack.BrandBuild(ctx, pack.BrandBuildOptions{Brand: flags.Dir, Source: flags.Source, Out: flags.Out, Programs: programs}); err != nil {
