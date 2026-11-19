@@ -31,12 +31,15 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/codemodify/appkatalog/akapi"
 	"github.com/codemodify/appkatalog/internal/brand"
+	"github.com/codemodify/appkatalog/internal/format"
 	"github.com/codemodify/appkatalog/internal/launch"
 	"github.com/codemodify/appkatalog/internal/link"
+	"github.com/codemodify/appkatalog/internal/selfupdate"
 	"github.com/codemodify/appkatalog/internal/service"
 	app "goframework.io/app-as-service-w-plugins"
 	"goframework.io/app-plugin/client/ensure"
@@ -98,18 +101,30 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
-	options := service.Options{Version: Version, Brand: brand.Baked(), BrandLogo: brand.Logo() != nil}
-	listen := SocketAddress(places.Runtime)
+	selfApp := selfupdate.App(brand.Baked())
+	format.AllowOwnApp(selfApp) // its commands may be appkatalog's names
+	layout, err := launch.UserLayout()
 	if system {
 		if root == "" {
 			root = link.SystemRoot()
 		}
+		layout, err = launch.Layout{Root: root}, nil
+	}
+	if err != nil {
+		fail(err)
+	}
+	// a newer copy of the edition installed (spec 1.1): it runs instead
+	selfupdate.Handoff(layout, selfApp, "appkatalogd", Version)
+	options := service.Options{Version: Version, Brand: brand.Baked(), BrandLogo: brand.Logo() != nil, SelfApp: selfApp}
+	listen := SocketAddress(places.Runtime)
+	var release func()
+	if system {
 		if socket != "" {
 			listen = "unix://" + filepath.ToSlash(socket)
 		} else {
 			listen = link.SystemAddress()
 		}
-		options.System, options.Layout, options.PolicyFile = true, launch.Layout{Root: root}, filepath.Join(root, "policy.json")
+		options.System, options.Layout, options.PolicyFile = true, layout, filepath.Join(root, "policy.json")
 		if err := os.MkdirAll(root, 0o755); err != nil {
 			fail(err)
 		}
@@ -125,6 +140,7 @@ func main() {
 			fail(err)
 		}
 		defer held.Unlock()
+		release = func() { held.Unlock() }
 	} else {
 		// a user's daemon applies the machine's fleet rules (spec 4.7)
 		options.MachineRules = service.MachineRules(filepath.Join(link.SystemRoot(), "policy.json"))
@@ -136,6 +152,7 @@ func main() {
 			fail(err)
 		}
 		defer lock.Unlock()
+		release = func() { lock.Unlock() }
 	}
 
 	var clients *app.Clients
@@ -186,6 +203,27 @@ func main() {
 				}
 			}
 			options.RemoteChanged = func() { go remote.apply(loops) }
+			var restarting sync.Once
+			options.Restart = func() {
+				restarting.Do(func() {
+					// stopped as Stop does, then this process becomes the
+					// newer copy's appkatalogd; were it gone, the service
+					// manager restarts (exit 75)
+					a.Log.Infof("appkatalog updated itself: restarting as the new version")
+					cancel()
+					stopping, done := context.WithTimeout(context.Background(), 20*time.Second)
+					defer done()
+					if pages != nil {
+						pages.Shutdown(stopping)
+					}
+					remote.stop(stopping)
+					clients.Stop(stopping)
+					katalog.Close() // no job runs (restartIfNewer waited)
+					release()
+					selfupdate.Handoff(layout, selfApp, "appkatalogd", Version)
+					os.Exit(ExitRestart)
+				})
+			}
 			katalog, err = service.New(options)
 			if err != nil {
 				return err
@@ -248,6 +286,10 @@ func pageListener(runtime string) (net.Listener, error) {
 func SocketAddress(runtime string) string {
 	return "unix://" + filepath.ToSlash(filepath.Join(runtime, akapi.SocketName))
 }
+
+// ExitRestart is the daemon's exit code when it updated itself but could
+// not become the new copy: the service manager starts it again.
+const ExitRestart = 75
 
 func fail(err error) {
 	fmt.Fprintln(os.Stderr, "appkatalogd:", err)

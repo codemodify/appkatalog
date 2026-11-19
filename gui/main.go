@@ -31,6 +31,7 @@ import (
 	"github.com/codemodify/appkatalog/internal/open"
 	"github.com/codemodify/appkatalog/internal/page"
 	"github.com/codemodify/appkatalog/internal/pagesrv"
+	"github.com/codemodify/appkatalog/internal/selfupdate"
 	desktopweb "goframework.io/desktop-web"
 	httpserver "goframework.io/networking-http-server"
 	disk "goframework.io/vfs-source-disk"
@@ -45,6 +46,7 @@ var Version = "0.1.0"
 const AppID = "net.appkatalog.gui"
 
 func main() {
+	selfupdate.HandoffUser("appkatalog-gui", Version)
 	os.Exit(desktopweb.RunApp(os.Args, nil, run))
 }
 

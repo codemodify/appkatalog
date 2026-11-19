@@ -33,6 +33,7 @@ import (
 	"github.com/codemodify/appkatalog/internal/open"
 	"github.com/codemodify/appkatalog/internal/page"
 	"github.com/codemodify/appkatalog/internal/pagesrv"
+	"github.com/codemodify/appkatalog/internal/selfupdate"
 	app "goframework.io/app-as-service"
 	"goframework.io/app-spec/protocol/transport"
 	config "goframework.io/config-json"
@@ -66,6 +67,7 @@ func (thisRef Config) signIn() bool { return thisRef.SignIn == nil || *thisRef.S
 
 func main() {
 	app.AnswerVersion("appkatalog-wui", Version)
+	selfupdate.HandoffUser("appkatalog-wui", Version)
 	places, err := disk.UserPlaces("appkatalog")
 	if err != nil {
 		fail(err)

@@ -127,6 +127,11 @@ func TestBrand(t *testing.T) {
 	if err != nil || !bytes.Contains(built, []byte("ACME Apps")) || !bytes.Contains(built, []byte(key.ID)) {
 		t.Fatalf("the brand baked into the edition's daemon: %v", err)
 	}
+	for _, icon := range []string{"icons/appkatalog.ico", "icons/appkatalog.icns", "icons/hicolor/256x256/apps/appkatalog.png", "icons/hicolor/16x16/apps/appkatalog.png"} {
+		if info, err := os.Stat(filepath.Join(out, icon)); err != nil || info.Size() < 50 {
+			t.Fatalf("the edition's icon %s: %v", icon, err)
+		}
+	}
 	if baked, _ := os.ReadFile("../internal/brand/edition/brand.json"); strings.TrimSpace(string(baked)) != "{}" {
 		t.Fatal("the build changed the source's own edition")
 	}

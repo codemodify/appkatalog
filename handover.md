@@ -151,8 +151,18 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   the policy as a floor, newer configs from config_url), the packager's
   brand init, sign-config, build; the page and the TUI show the brand.
   e2e TestBrand (in process, and the edition's daemon built with the
-  brand baked in). The rest of M5 (OS packages, Windows/macOS desktop
-  entries through goframework R304, self-update, icons) is not built.
+  brand baked in) (3aa24ad).
+- **2026-11-19: cliflags for appkatalog-fleet and -registry** (9b06156;
+  named flags only: machine --id, policy sign/push --policy,
+  curator-token --name).
+- **2026-11-19: M5's rest** (spec 1.2): OS packages (`appkatalog-packager
+  os-package`, internal/ospkg: deb, rpm, FreeBSD pkg; checked with dpkg,
+  rpm, pkg in the debian13 and fbsd VMs; R330 for the writers), self-update
+  (internal/selfupdate, service/self.go, the hand-off in every program;
+  e2e TestSelfUpdate), the edition's icons (internal/icons, brand build's
+  OUT/icons; R331 for .ico/.icns codecs). Not built: MSI, macOS .pkg
+  (R330), Windows/macOS desktop integration (R304: a framework agent
+  builds it; adopt it when it lands, and R309 too).
 
 ## M5 decisions where the spec was silent (for the owner to confirm)
 1. The brand's policy is a floor: SetSettings never makes a setting
@@ -160,10 +170,29 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
    (<id>:ed25519:<key>); key IDs alone are ignored.
 2. A brand's config_url may be file:// (tests, a company share).
 3. brand build copies the source, bakes the brand and runs `go build`
-   for the daemon, CLI, shim, TUI, WUI (and the fat GUI with --gui);
-   the branded GUI's .ico/.icns are not made yet.
+   for the daemon, CLI, shim, TUI, WUI, packager (and the fat GUI with
+   --gui); it writes OUT/icons from the logo.
 4. The gate drives no branded build in the VM (the host's TestBrand
    builds the daemon with the brand and checks it is baked in).
+5. Self-update: automatic unless held (by the person or the fleet),
+   whatever the app's update policy; versions compared as n.n.n (a build
+   whose version is not, "dev", never updates itself or hands off).
+6. The self app's release names its commands after appkatalog's programs
+   (only an edition's own app may; appkatalog-shim never); its shims in
+   ~/.appkatalog/bin run the newest copy, and every program hands off to
+   it at start (the OS package's /usr/bin ones too).
+7. A branded edition updates itself only when brand.json names its
+   `self_app`; the branded build includes appkatalog-packager so the
+   company can build that app's releases.
+8. A system daemon updates the machine's copy in its own root; its users'
+   programs hand off to their own copies only.
+9. OS packages (the agent's questions): prerelease versions refused;
+   the maintainer `appkatalog <packages@appkatalog.com>` is made up;
+   no dependencies declared (WebKitGTK/CEF libraries); chrome-sandbox
+   ships 0755 (CEF wants 4755 or user namespaces); only the user unit, not
+   enabled globally; no system unit for `appkatalogd --system`; a brand's
+   package still installs the same paths (no Conflicts); everything in
+   --programs that is not a known program is packed as GUI runtime.
 
 ## M4 decisions where the spec was silent (for the owner to confirm)
 1. The fleet's policy gets `sources[]` (registries it adds with their
@@ -273,5 +302,7 @@ the daemon's own numeric parts today).
 1. The owner tries M1/M2 (CLI, TUI, WUI) and answers the decisions above.
 2. tools/footprint-apps.json: add appkatalog's four programs (the
    framework's tool; its baseline file had someone else's edits).
-3. M5's rest: OS packages, Windows/macOS desktop integration (R304),
-   self-update, code signing (open question 18).
+3. Adopt R304 (desktop integration on Windows/macOS: menu entries,
+   file types, the .ico/.icns) and R309 (bridge streaming) when the
+   framework lands them; then MSI and the macOS .pkg once R330 has them;
+   code signing (open question 18).

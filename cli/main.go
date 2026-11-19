@@ -21,6 +21,7 @@ import (
 
 	"github.com/codemodify/appkatalog/akapi"
 	"github.com/codemodify/appkatalog/internal/link"
+	"github.com/codemodify/appkatalog/internal/selfupdate"
 	"goframework.io/cliflags"
 )
 
@@ -56,6 +57,7 @@ func exit(code int, format string, args ...any) error {
 func usage(format string, args ...any) error { return exit(2, format, args...) }
 
 func main() {
+	selfupdate.HandoffUser("appkatalog", Version)
 	os.Exit(run(os.Args, os.Stdout, os.Stderr))
 }
 

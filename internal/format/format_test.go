@@ -403,3 +403,26 @@ func TestBrandConfig(t *testing.T) {
 		t.Fatalf("16GiB: %d %v", megabytes, err)
 	}
 }
+
+// TestOwnAppCommands: appk and appkatalog* only for appkatalog's own app
+// (and an edition's self_app once allowed), never appkatalog-shim.
+func TestOwnAppCommands(t *testing.T) {
+	if checkAppCommand("example.com/tool", "appkatalog") == nil || checkAppCommand("evil.example/appkatalog", "appk") == nil {
+		t.Fatal("another app took appkatalog's names")
+	}
+	for _, name := range []string{"appkatalog", "appkatalogd", "appkatalog-gui", "appk"} {
+		if err := checkAppCommand("appkatalog.net/appkatalog", name); err != nil {
+			t.Fatalf("appkatalog's own %s: %v", name, err)
+		}
+	}
+	if checkAppCommand("appkatalog.net/appkatalog", "appkatalog-shim") == nil || checkAppCommand("appkatalog.net/appkatalog", "Appkatalog") == nil {
+		t.Fatal("the shim's name, or a bad name")
+	}
+	if checkAppCommand("acme.example/apps", "appkatalogd") == nil {
+		t.Fatal("a brand's self_app before AllowOwnApp")
+	}
+	AllowOwnApp("acme.example/apps")
+	if checkAppCommand("acme.example/apps", "appkatalogd") != nil {
+		t.Fatal("a brand's self_app after AllowOwnApp")
+	}
+}

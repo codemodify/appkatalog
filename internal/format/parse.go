@@ -578,7 +578,7 @@ func checkCommands(release Release) error {
 	seen := map[string]bool{}
 	for i, command := range release.Commands {
 		field := fmt.Sprintf("release.commands[%d]", i)
-		if err := CheckCommandName(command.Name); err != nil {
+		if err := checkAppCommand(release.App, command.Name); err != nil {
 			return fmt.Errorf("%s: %w", field, err)
 		}
 		if seen[command.Name] {

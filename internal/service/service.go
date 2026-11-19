@@ -73,6 +73,11 @@ type Options struct {
 	// appkatalog's own; BrandLogo says it has a logo.
 	Brand     *format.Brand
 	BrandLogo bool
+	// SelfApp is the edition's own app ID (selfupdate.App), "" for no
+	// self-update; Restart is called once a newer copy of the edition is
+	// installed: the daemon stops and becomes that copy's (spec 1.1).
+	SelfApp string
+	Restart func()
 }
 
 // Service is appkatalogd's state and its work.
@@ -238,6 +243,7 @@ func (thisRef *Service) RefreshLoop(ctx context.Context) {
 		thisRef.fetchBrandConfig(ctx)
 		thisRef.refreshAll(ctx)
 		thisRef.autoUpdate(ctx)
+		thisRef.selfUpdate(ctx)
 		thisRef.lock.Lock()
 		every := time.Duration(thisRef.settings.CheckHours) * time.Hour
 		thisRef.lock.Unlock()

@@ -18,6 +18,9 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/codemodify/appkatalog/internal/brand"
+	"github.com/codemodify/appkatalog/internal/format"
+	"github.com/codemodify/appkatalog/internal/selfupdate"
 	"goframework.io/cliflags"
 )
 
@@ -28,6 +31,8 @@ var version = "dev"
 const name = "appkatalog-packager"
 
 func main() {
+	// a branded edition's packager builds its self_app's releases (spec 1.1)
+	format.AllowOwnApp(selfupdate.App(brand.Baked()))
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 

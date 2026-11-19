@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -171,6 +172,44 @@ func CheckVersion(version string) error {
 		return invalid("version", "%q is not a safe folder name (^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$, no .., no trailing ., no Windows reserved name)", version)
 	}
 	return nil
+}
+
+// ownApps are the apps that are editions of appkatalog itself (spec 1.1:
+// appkatalog.net/appkatalog, and a branded edition's self_app, which its
+// programs allow with AllowOwnApp): only they may name commands appk and
+// appkatalog*.
+var (
+	ownLock sync.Mutex
+	ownApps = map[string]bool{"appkatalog.net/appkatalog": true}
+)
+
+// AllowOwnApp makes an app an edition of appkatalog itself (a branded
+// edition's self_app, at start).
+func AllowOwnApp(id string) {
+	if id != "" {
+		ownLock.Lock()
+		ownApps[id] = true
+		ownLock.Unlock()
+	}
+}
+
+// OwnApp is whether the app is an edition of appkatalog itself.
+func OwnApp(id string) bool {
+	ownLock.Lock()
+	defer ownLock.Unlock()
+	return ownApps[id]
+}
+
+// checkAppCommand checks a release's command name: appkatalog's own
+// names for appkatalog's own app only.
+func checkAppCommand(app, name string) error {
+	if OwnApp(app) && (name == "appk" || strings.HasPrefix(name, "appkatalog")) {
+		if name == "appkatalog-shim" {
+			return invalid("command", "%q is the shims' own program", name)
+		}
+		return CheckCommandName("x" + name)
+	}
+	return CheckCommandName(name)
 }
 
 // CheckCommandName checks a command's (a shim's) name.

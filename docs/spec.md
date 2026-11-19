@@ -110,6 +110,43 @@ Rules every program keeps:
   (section 4.1), asks about autostart of the tray (asked, off until
   answered).
 
+### 1.2 As built (M5, 2026-11-19)
+- **OS packages**: `appkatalog-packager os-package --format
+  deb|rpm|freebsd --programs DIR --version V --arch amd64|arm64 --out DIR
+  [--icons DIR] [--name] [--maintainer]` (internal/ospkg, standard library
+  only; goframework R330 asks for the writers). Linux: the programs in
+  /usr/bin (appk a hard link), a fat GUI with its runtime in
+  /usr/lib/appkatalog (/usr/bin/appkatalog-gui a link), the user unit
+  /usr/lib/systemd/user/appkatalogd.service (system-service-systemd's
+  rendering of daemon/install.go's service, not enabled: each user's
+  `appkatalog setup` enables it), /etc/profile.d/appkatalog.sh (PATH),
+  the menu entry and hicolor icons with a GUI; FreeBSD the same under
+  /usr/local, no service unit (no user services). No package scripts.
+  Reproducible (SOURCE_DATE_EPOCH, else 2026-01-01). Checked with dpkg,
+  rpm 4.20 and pkg 15.1 in the VMs. MSI and the macOS .pkg are not built
+  (R330): Windows and macOS install from the signed archive and
+  `appkatalog setup`.
+- **Self-update** (internal/selfupdate, internal/service/self.go): the
+  edition's own app is `appkatalog.net/appkatalog`, a brand's `self_app`
+  (brand.json; none: the edition does not update itself, never to
+  appkatalog's own edition). Its release's commands are appkatalog's
+  programs (appkatalog the main one, appkatalogd, appkatalog-tui,
+  appkatalog-wui, appkatalog-gui); only an edition's own app may take the
+  names appk and appkatalog* (format.AllowOwnApp; appkatalog-shim never).
+  At each refresh the daemon installs or updates it when its latest
+  version is newer than the daemon's (n.n.n), automatically unless held
+  (by the person, or the machine's fleet); once no job runs it stops and
+  becomes the copy's appkatalogd (the same process on Unix; exit 75 for
+  the service manager when it can't). Every program starts with the same
+  hand-off: when the installed copy is newer than itself it becomes the
+  copy's program of its name (the OS package's /usr/bin programs run the
+  newest copy). e2e TestSelfUpdate: a 0.1.0 daemon updates to a real
+  0.2.0 daemon in place, and the 0.1.0 CLI hands off.
+- **Icons**: `brand build` writes OUT/icons: appkatalog.ico (16 to 256),
+  appkatalog.icns (16 to 1024) and hicolor/<n>x<n>/apps/appkatalog.png
+  from the brand's logo (internal/icons, PNG entries; R331 asks for the
+  codecs); the branded GUI's tray and window icon is the logo.
+
 ---
 
 ## 2. Registry layout (static files)
@@ -2587,10 +2624,11 @@ only what people see: its name, logo, colours and About text in the UI.
   window's title, its logo (`/brand-logo.png`), its accent colours, its
   About and the credit unless `powered_by: false`, Locked registries, no
   Add registry when users may add none.
-- Not built yet (M5's rest): OS packages (deb, rpm, pkg, MSI, macOS .pkg),
-  Windows and macOS desktop integration (goframework R304), self-update
-  through appkatalog.net/appkatalog, the branded GUI's icons (.ico,
-  .icns); the code signing of appkatalog's own downloads waits on the
+- Built since (1.2): OS packages (deb, rpm, FreeBSD pkg), self-update,
+  the edition's icons; `self_app` in brand.json; the branded build adds
+  appkatalog-packager (it allows the self_app's names). Not built yet:
+  MSI and the macOS .pkg (R330), Windows and macOS desktop integration
+  (goframework R304); the code signing of appkatalog's own downloads waits on the
   owner's open question 18.
 
 ---
@@ -2957,7 +2995,7 @@ a named smoke step.
 | **M2: the UIs** | the page (list, details, settings), appkatalog-wui, appkatalog-gui (desktop-web, tray, notifications), appkatalog-tui | the page's own tests (node), terminal-ui tests headless, e2e | VM: GUI at its first size within 1366x768, a row's Install shows live progress and becomes the version pair without a reload, the Update button and Update all, details tabs, screenshot strip, Settings registries; TUI in a real terminal the same tasks; WUI in Chromium by its launch link. The GUI's controls get accessible names (the gate drives by them) |
 | **M3: the store service** (built 2026-11-19, 9.5a) | appkatalog-registry: signed uploads, checks, queue, review page, takedowns, static output, ACME | e2e: packager `publish` to a local registry service, a first publisher waiting, a curator approving in the page, yank/revoke reaching a daemon | VM: the service with a test CA, publish, approve in Chromium, the daemon sees the badge, then a yank |
 | **M4: fleet** (built 2026-11-19, 10.4) | appkatalog-fleet, the daemon's client mode, system-wide installs | e2e: enrol (the system daemon; a user's daemon refuses `fleet join`), required install, pinned version, deny, `user_installs` applied to a user's daemon, reports, failures reported | VM: the system daemon enrolled; a required system-wide install (as root in the VM) seen by a user |
-| **M5: brands, other OSes, packages** (brands built 2026-11-19, 8.6; the rest not yet) | packager `brand`; Windows and macOS desktop integration; OS packages; self-update | e2e: a branded build with a locked registry refusing a swapped config; self-update from a local registry | VM: the branded GUI shows the brand's name and colours; w11 VM: Start menu entry and file type (vm-tests.py) |
+| **M5: brands, other OSes, packages** (brands, OS packages deb/rpm/pkg, self-update and icons built 2026-11-19, 8.6 and 1.2; MSI, macOS .pkg and R304 not yet) | packager `brand`; Windows and macOS desktop integration; OS packages; self-update | e2e: a branded build with a locked registry refusing a swapped config; self-update from a local registry | VM: the branded GUI shows the brand's name and colours; w11 VM: Start menu entry and file type (vm-tests.py) |
 
 Before M1 starts: the owner's approval of this spec (section 13's
 answers are folded in), and the ledger rows R304 to R310 dispatched (M1

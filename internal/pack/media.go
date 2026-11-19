@@ -92,7 +92,10 @@ func isSVG(data []byte) bool {
 
 // rasterise draws an SVG into a 256x256 PNG, its proportions kept and
 // centred.
-func rasterise(data []byte) ([]byte, error) {
+func rasterise(data []byte) ([]byte, error) { return rasteriseAt(data, IconSize) }
+
+// rasteriseAt draws an SVG drawing into a square PNG of size pixels.
+func rasteriseAt(data []byte, size int) ([]byte, error) {
 	drawing, err := svg.Parse(data)
 	if err != nil {
 		return nil, err
@@ -101,10 +104,10 @@ func rasterise(data []byte) ([]byte, error) {
 	if w <= 0 || h <= 0 {
 		return nil, fmt.Errorf("the drawing has no size")
 	}
-	scale := float32(IconSize) / max(w, h)
+	scale := float32(size) / max(w, h)
 	dw, dh := w*scale, h*scale
-	canvas := paint2d.NewImage(IconSize, IconSize)
-	drawing.Draw(paint2d.NewContext(canvas), paint2d.XYWH(0, 0, w, h), paint2d.XYWH((IconSize-dw)/2, (IconSize-dh)/2, dw, dh))
+	canvas := paint2d.NewImage(size, size)
+	drawing.Draw(paint2d.NewContext(canvas), paint2d.XYWH(0, 0, w, h), paint2d.XYWH((float32(size)-dw)/2, (float32(size)-dh)/2, dw, dh))
 	canvas.Touch()
 	var out bytes.Buffer
 	encoder := png.Encoder{CompressionLevel: png.BestCompression}

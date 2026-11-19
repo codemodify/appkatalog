@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/codemodify/appkatalog/internal/format"
+	"github.com/codemodify/appkatalog/internal/icons"
 	"github.com/codemodify/appkatalog/internal/sign"
 )
 
@@ -121,7 +122,7 @@ type BrandProgram struct {
 // BrandPrograms are a branded edition's programs (the fat GUI only on
 // request: it needs CEF's runtime beside it).
 var BrandPrograms = []BrandProgram{{"appkatalogd", "./daemon", ""}, {"appkatalog", "./cli", ""}, {"appkatalog-shim", "./shim", ""},
-	{"appkatalog-tui", "./tui", ""}, {"appkatalog-wui", "./wui", ""}}
+	{"appkatalog-tui", "./tui", ""}, {"appkatalog-wui", "./wui", ""}, {"appkatalog-packager", "./packager", ""}}
 
 // BrandBuildOptions are BrandBuild's.
 type BrandBuildOptions struct {
@@ -138,7 +139,8 @@ type BrandBuildOptions struct {
 // BrandBuild builds a branded edition (spec 8.5): appkatalog's source
 // copied, the brand baked in (internal/brand/edition: brand.json with its
 // signed config, logo.png made from the brand's logo), every program
-// built with the Go toolchain. Program names stay appkatalog's (the
+// built with the Go toolchain, and the logo's icon files in Out/icons
+// (writeIcons). Program names stay appkatalog's (the
 // owner's answer 10).
 func BrandBuild(ctx context.Context, options BrandBuildOptions) error {
 	brand, err := readBrand(options.Brand)
@@ -157,7 +159,7 @@ func BrandBuild(ctx context.Context, options BrandBuildOptions) error {
 		return err
 	}
 	brand.Config = &doc
-	var logo []byte
+	var logo, large []byte
 	if brand.Logo != "" {
 		data, err := os.ReadFile(filepath.Join(options.Brand, filepath.FromSlash(brand.Logo)))
 		if err != nil {
@@ -167,8 +169,11 @@ func BrandBuild(ctx context.Context, options BrandBuildOptions) error {
 			if logo, err = rasterise(data); err != nil {
 				return fmt.Errorf("the logo: %w", err)
 			}
+			if large, err = rasteriseAt(data, 1024); err != nil {
+				return fmt.Errorf("the logo: %w", err)
+			}
 		} else if _, err := png.Decode(bytes.NewReader(data)); err == nil {
-			logo = data
+			logo, large = data, data
 		} else {
 			return fmt.Errorf("the logo %s: SVG or PNG", brand.Logo)
 		}
@@ -205,6 +210,11 @@ func BrandBuild(ctx context.Context, options BrandBuildOptions) error {
 	}
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return err
+	}
+	if large != nil {
+		if err := writeIcons(large, filepath.Join(out, "icons")); err != nil {
+			return fmt.Errorf("the icons: %w", err)
+		}
 	}
 	programs := options.Programs
 	if programs == nil {
@@ -251,4 +261,41 @@ func copyTree(from, to string) error {
 		}
 		return nil
 	})
+}
+
+// writeIcons writes the edition's icon files from its logo (a PNG, 1024
+// pixels for an SVG logo) into folder: appkatalog.ico (Windows),
+// appkatalog.icns (macOS) and hicolor/<n>x<n>/apps/appkatalog.png (the
+// freedesktop theme's sizes, for the OS packages' menu entry).
+func writeIcons(logo []byte, folder string) error {
+	picture, err := png.Decode(bytes.NewReader(logo))
+	if err != nil {
+		return err
+	}
+	pngs, err := icons.Render(picture, icons.Sizes)
+	if err != nil {
+		return err
+	}
+	ico, err := icons.ICO(pngs)
+	if err != nil {
+		return err
+	}
+	icns, err := icons.ICNS(pngs)
+	if err != nil {
+		return err
+	}
+	files := map[string][]byte{"appkatalog.ico": ico, "appkatalog.icns": icns}
+	for _, size := range icons.Freedesktop {
+		files[filepath.Join("hicolor", fmt.Sprintf("%dx%d", size, size), "apps", "appkatalog.png")] = pngs[size]
+	}
+	for name, data := range files {
+		path := filepath.Join(folder, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
 }

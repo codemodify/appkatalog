@@ -7,12 +7,22 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+
+	"github.com/codemodify/appkatalog/internal/brand"
+	"github.com/codemodify/appkatalog/internal/icons"
 )
 
-// trayIcon writes appkatalog's mark (a blue box with a white down arrow)
+// trayIcon writes a branded edition's logo, or appkatalog's mark (a blue box with a white down arrow)
 // as a 64-pixel PNG into folder and returns its path: the tray's and the
 // window's icon.
 func trayIcon(folder string) (string, error) {
+	if logo := brand.Logo(); logo != nil { // a branded edition's logo
+		if picture, err := png.Decode(bytes.NewReader(logo)); err == nil {
+			if pngs, err := icons.Render(picture, []int{64}); err == nil {
+				return writeIcon(folder, pngs[64])
+			}
+		}
+	}
 	const size = 64
 	picture := image.NewNRGBA(image.Rect(0, 0, size, size))
 	blue, dark, white := color.NRGBA{47, 111, 208, 255}, color.NRGBA{31, 79, 154, 255}, color.NRGBA{255, 255, 255, 255}
@@ -42,9 +52,13 @@ func trayIcon(folder string) (string, error) {
 	if err := png.Encode(&encoded, picture); err != nil {
 		return "", err
 	}
+	return writeIcon(folder, encoded.Bytes())
+}
+
+func writeIcon(folder string, data []byte) (string, error) {
 	if err := os.MkdirAll(folder, 0o700); err != nil {
 		return "", err
 	}
 	path := filepath.Join(folder, "appkatalog-gui.png")
-	return path, os.WriteFile(path, encoded.Bytes(), 0o600)
+	return path, os.WriteFile(path, data, 0o600)
 }

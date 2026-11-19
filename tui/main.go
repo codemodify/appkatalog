@@ -42,6 +42,7 @@ import (
 
 	"github.com/codemodify/appkatalog/akapi"
 	"github.com/codemodify/appkatalog/internal/link"
+	"github.com/codemodify/appkatalog/internal/selfupdate"
 	"goframework.io/cliflags"
 	"goframework.io/terminal"
 	ui "goframework.io/terminal-ui"
@@ -63,6 +64,7 @@ type flags struct {
 }
 
 func main() {
+	selfupdate.HandoffUser("appkatalog-tui", Version)
 	width := 0
 	if size, err := terminal.SizeOf(os.Stdout); err == nil {
 		width = size.Columns

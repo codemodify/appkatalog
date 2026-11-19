@@ -311,6 +311,9 @@ func newCLI(out io.Writer) (*cliflags.Command, error) {
 	if err := root.AddGroup("Keys and registries", key, reg, storeGroup, brandGroup); err != nil {
 		return nil, err
 	}
+	if err := root.AddGroup("appkatalog itself", osPackageCommand(out)); err != nil {
+		return nil, err
+	}
 	return root, nil
 }
 

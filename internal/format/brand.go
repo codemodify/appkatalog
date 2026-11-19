@@ -20,17 +20,20 @@ const (
 // About, the credit), the brand key, where its signed config is fetched,
 // and a first signed config.
 type Brand struct {
-	Kind      string     `json:"kind"`
-	Schema    int        `json:"schema"`
-	ID        string     `json:"id"`
-	Name      Text       `json:"name"`
-	Logo      string     `json:"logo,omitempty"`
-	Colours   *Colours   `json:"colours,omitempty"`
-	About     Text       `json:"about,omitempty"`
-	PoweredBy *bool      `json:"powered_by,omitempty"`
-	BrandKey  KeyRef     `json:"brand_key"`
-	ConfigURL string     `json:"config_url,omitempty"`
-	Config    *SignedDoc `json:"config,omitempty"`
+	Kind      string   `json:"kind"`
+	Schema    int      `json:"schema"`
+	ID        string   `json:"id"`
+	Name      Text     `json:"name"`
+	Logo      string   `json:"logo,omitempty"`
+	Colours   *Colours `json:"colours,omitempty"`
+	About     Text     `json:"about,omitempty"`
+	PoweredBy *bool    `json:"powered_by,omitempty"`
+	BrandKey  KeyRef   `json:"brand_key"`
+	ConfigURL string   `json:"config_url,omitempty"`
+	// SelfApp is the edition's own app ID in its brand's registry: what
+	// it updates itself from (spec 1.1); "" for no self-update.
+	SelfApp string     `json:"self_app,omitempty"`
+	Config  *SignedDoc `json:"config,omitempty"`
 }
 
 // Colours are a brand's accent, light and dark.
@@ -100,6 +103,11 @@ func CheckBrand(brand Brand) error {
 	}
 	if brand.ConfigURL != "" && !strings.HasPrefix(brand.ConfigURL, "https://") && !strings.HasPrefix(brand.ConfigURL, "file://") {
 		return invalid("brand.config_url", "%q: https:// (file:// for tests)", brand.ConfigURL)
+	}
+	if brand.SelfApp != "" {
+		if err := CheckAppID(brand.SelfApp); err != nil {
+			return invalid("brand.self_app", "%v", err)
+		}
 	}
 	return nil
 }
