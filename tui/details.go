@@ -479,6 +479,8 @@ func (thisRef *details) showVersions() {
 	data := thisRef.data
 	thisRef.setting = true
 	defer func() { thisRef.setting = false }()
+	// an app installed for everyone: its policy is the administrator's
+	thisRef.policyBox.SetHidden(slices.Contains(data.Marks, "system"))
 	channels := slices.Clone(data.Channels)
 	if !slices.Equal(channels, thisRef.channels) {
 		thisRef.channels = channels

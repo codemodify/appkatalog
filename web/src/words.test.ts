@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Job, Row } from "./akapi.ts";
-import { allowedChannels, badges, failureText, installTip, mainAction, ofText, permissionsText, phaseText, progressOf, sizeText, sortRows, storageText } from "./words.ts";
+import { allowedChannels, badges, failureText, installTip, mainAction, managed, ofText, permissionsText, phaseText, progressOf, sizeText, sortRows, storageText } from "./words.ts";
 
 const row = (fields: Partial<Row>): Row => ({ id: "example.com/x", title: "X", summary: "", publisher: "example.com", ...fields });
 const job = (fields: Partial<Job>): Job => ({ id: "1", app: "example.com/x", kind: "install", phase: "queued", ...fields });
@@ -50,4 +50,11 @@ test("permissions in words; a channel takes the more stable ones", () => {
 	assert.equal(permissionsText([]), "Asks for nothing");
 	assert.deepEqual(allowedChannels(["stable", "beta", "nightly"], "beta"), ["stable", "beta"]);
 	assert.deepEqual(allowedChannels(["stable", "beta"], ""), ["stable"]);
+});
+
+test("an app installed for everyone: its badge, not removable", () => {
+	assert.deepEqual(badges(row({ marks: ["system"], installed: ["1.0"], active: "1.0" })).map((b) => b.text).includes("Installed for everyone"), true);
+	assert.equal(managed(row({ marks: ["system"] })), true);
+	assert.equal(managed(row({ marks: ["required"] })), true);
+	assert.equal(managed(row({ marks: [] })), false);
 });

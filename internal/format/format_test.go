@@ -426,3 +426,35 @@ func TestOwnAppCommands(t *testing.T) {
 		t.Fatal("a brand's self_app after AllowOwnApp")
 	}
 }
+
+// TestFleetWindow: the update window (UTC unless local_time; across
+// midnight), the wait until it opens; the groups' registries.
+func TestFleetWindow(t *testing.T) {
+	at := func(clock string) time.Time {
+		parsed, _ := time.Parse("2006-01-02 15:04", "2026-11-19 "+clock)
+		return parsed
+	}
+	rules := FleetRules{Updates: &FleetUpdates{Mode: "auto", Window: "02:00-05:00"}}
+	for clock, want := range map[string]time.Duration{"02:00": 0, "04:59": 0, "05:00": 21 * time.Hour, "01:30": 30 * time.Minute, "23:00": 3 * time.Hour} {
+		if got := rules.UpdateWait(at(clock)); got != want {
+			t.Errorf("02:00-05:00 at %s: %v, want %v", clock, got, want)
+		}
+	}
+	night := FleetRules{Updates: &FleetUpdates{Mode: "auto", Window: "22:00-02:00"}}
+	for clock, want := range map[string]time.Duration{"23:00": 0, "01:00": 0, "02:00": 20 * time.Hour, "21:00": time.Hour} {
+		if got := night.UpdateWait(at(clock)); got != want {
+			t.Errorf("22:00-02:00 at %s: %v, want %v", clock, got, want)
+		}
+	}
+	if (FleetRules{}).UpdateWait(at("12:00")) != 0 {
+		t.Error("no window waited")
+	}
+	for _, bad := range []string{"2-5", "02:00", "02:00-02:00", "25:00-03:00"} {
+		if _, _, err := parseWindow(bad); err == nil {
+			t.Errorf("window %q accepted", bad)
+		}
+	}
+	if !(FleetRules{}).RegistryAllowed("any.example") || (FleetRules{Registries: []string{"a.example"}}).RegistryAllowed("b.example") {
+		t.Error("RegistryAllowed")
+	}
+}

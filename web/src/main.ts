@@ -12,7 +12,7 @@ import { openDetails, refreshDetails, detailsOpen } from "./details.ts";
 import { openRemove } from "./remove.ts";
 import { openSettings, refreshSettings } from "./settings.ts";
 import { cancel, call, install, jobFor, onCatalogue, onJobs, openApp, registryName, retry, running, state, tellCatalogue, tellJobs, update, updateAll } from "./store.ts";
-import { badges, failureText, installTip, isInstalled, mainAction, over, phaseText, progressOf, sizeText, sortRows, storageText, titleOf } from "./words.ts";
+import { badges, failureText, installTip, isInstalled, mainAction, managed, over, phaseText, progressOf, sizeText, sortRows, storageText, titleOf } from "./words.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const list = $("list");
@@ -379,7 +379,7 @@ document.addEventListener("keydown", (event) => {
 	} else if (key === "Delete" && !inText(event.target)) {
 		event.preventDefault();
 		const row = current();
-		if (row && isInstalled(row) && !(row.marks ?? []).includes("required")) openRemove(row.id);
+		if (row && isInstalled(row) && !managed(row)) openRemove(row.id);
 	} else if (!inText(event.target) || event.target === search && (key === "ArrowUp" || key === "ArrowDown" || key === "PageUp" || key === "PageDown")) {
 		const moves: Record<string, number | "home" | "end"> = { ArrowUp: -1, ArrowDown: 1, PageUp: -pageSize(), PageDown: pageSize(), Home: "home", End: "end" };
 		if (key in moves && !ctrl && !event.altKey) {

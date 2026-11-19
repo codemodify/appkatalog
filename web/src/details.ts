@@ -7,7 +7,7 @@ import { append, button, h, picture } from "./dom.ts";
 import { openRemove } from "./remove.ts";
 import { call, cancel, copy, install, jobFor, onJobs, openApp, registryName, running, toast, update } from "./store.ts";
 import {
-	allowedChannels, failureText, installCommand, keyText, over, permissionsText, phaseText, policies, policyWords,
+	allowedChannels, failureText, managed, installCommand, keyText, over, permissionsText, phaseText, policies, policyWords,
 	progressOf, shortDate, sizeText, titleOf, versionState,
 } from "./words.ts";
 
@@ -143,7 +143,7 @@ function drawProgress(): void {
 		if (!installed && details.latest) parts.push(button(`Install ${details.latest}${details.size ? " (" + sizeText(details.size) + ")" : ""}`, () => install(details.id), { class: "primary", id: "details-install" }));
 		if (installed && details.update) parts.push(button(`Update to ${details.latest}`, () => update(details.id), { class: "update", id: "details-update" }));
 		if (installed && details.menu) parts.push(button("Open", () => openApp(details), { id: "details-open" }));
-		if (installed && !(details.marks ?? []).includes("required")) parts.push(button("Remove…", () => openRemove(details.id), { id: "details-remove", class: "danger", title: "Remove (Delete)" }));
+		if (installed && !managed(details)) parts.push(button("Remove…", () => openRemove(details.id), { id: "details-remove", class: "danger", title: "Remove (Delete)" }));
 		if (job && job.phase === "failed") parts.push(h("span", { class: "failure", role: "alert" }, failureText(job)));
 		if (job && job.phase === "done" && job.notes?.length) parts.push(h("span", { class: "muted" }, job.notes.join("; ")));
 	}
@@ -276,7 +276,7 @@ function versions(body: HTMLElement, details: Details): void {
 	top.append(h("label", {}, all, " Show all channels"));
 	body.append(top);
 
-	if ((details.installed ?? []).length) {
+	if ((details.installed ?? []).length && !(details.marks ?? []).includes("system")) {
 		const policy = h("div", { class: "policy", role: "radiogroup", "aria-label": "Updates" }, h("span", {}, "Updates:"));
 		const words = policyWords(details.policy === "hold" ? details.hold || details.active : details.active);
 		policies.forEach((name, index) => {

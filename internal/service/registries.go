@@ -179,6 +179,9 @@ func (thisRef *Service) AddRegistry(ctx context.Context, request akapi.AddRegist
 		return akapi.Registry{}, err
 	}
 	state.ID = loaded.verified.Body.Registry.ID
+	if rules := thisRef.machineRules(); rules != nil && !rules.RegistryAllowed(state.ID) {
+		return akapi.Registry{}, refused("your organisation's fleet lets this machine use only the registries %s, not %s", strings.Join(rules.Registries, ", "), state.ID)
+	}
 	state.Root = loaded.verified.Root.String()
 	state.FirstUse = loaded.verified.FirstUse
 	state.Serial = loaded.verified.Body.Serial
@@ -207,6 +210,9 @@ func (thisRef *Service) AddRegistry(ctx context.Context, request akapi.AddRegist
 func (thisRef *Service) registryRow(state *registryState) akapi.Registry {
 	row := akapi.Registry{ID: state.ID, URL: state.URL, Enabled: state.Enabled, Root: state.Root, FirstUse: state.FirstUse,
 		Serial: state.Serial, Refreshed: state.Refreshed, Problem: state.Problem}
+	if rules := thisRef.machineRules(); rules != nil && !rules.RegistryAllowed(state.ID) {
+		row.Problem = "not for this machine: your organisation's fleet does not let its group use it"
+	}
 	if loaded, ok := thisRef.loaded[state.ID]; ok {
 		row.Name = loaded.verified.Body.Registry.Name.In(thisRef.settings.Language)
 		row.Expires = loaded.verified.Body.Expires
@@ -319,7 +325,7 @@ func (thisRef *Service) refreshAll(ctx context.Context) {
 	thisRef.lock.Lock()
 	var ids []string
 	for _, state := range thisRef.registries.Registries {
-		if state.Enabled {
+		if thisRef.registryVisible(state) {
 			ids = append(ids, state.ID)
 		}
 	}
@@ -381,4 +387,15 @@ func (thisRef *Service) fresh(ctx context.Context, id string) {
 	if stale {
 		thisRef.refresh(ctx, id)
 	}
+}
+
+// registryVisible is whether a registry's apps are seen and refreshed: on,
+// and allowed by the machine's fleet (the owner, 2026-11-19: a group sees
+// only its registries); under the lock or not.
+func (thisRef *Service) registryVisible(state *registryState) bool {
+	if !state.Enabled {
+		return false
+	}
+	rules := thisRef.machineRules()
+	return rules == nil || rules.RegistryAllowed(state.ID)
 }

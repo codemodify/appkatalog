@@ -210,3 +210,9 @@ func readIcon(path string) image.Image {
 func ForHome(home string) Integration {
 	return &Entries{Desktop: entries.Desktop{Home: home, NoRefresh: true}}
 }
+
+// ForSystemRoot is every user's integration written under root, the
+// system's tools not run (tests, an image being built).
+func ForSystemRoot(root string) Integration {
+	return &Entries{Desktop: entries.Desktop{Scope: entries.System, Root: root, NoRefresh: true}}
+}

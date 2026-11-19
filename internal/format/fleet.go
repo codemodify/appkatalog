@@ -215,8 +215,75 @@ func CheckFleetPolicy(body FleetPolicyBody) error {
 		if group.Updates != nil && group.Updates.Mode != "notify" && group.Updates.Mode != "auto" {
 			return invalid(field+".updates.mode", "%q: notify or auto", group.Updates.Mode)
 		}
+		if group.Updates != nil && group.Updates.Window != "" {
+			if _, _, err := parseWindow(group.Updates.Window); err != nil {
+				return invalid(field+".updates.window", "%v", err)
+			}
+		}
+		for _, id := range group.Registries {
+			if err := CheckRegistryID(field+".registries", id); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
+}
+
+// parseWindow reads "HH:MM-HH:MM" as minutes of the day; the end may be
+// before the start (a window across midnight).
+func parseWindow(text string) (int, int, error) {
+	from, to, ok := strings.Cut(text, "-")
+	if !ok {
+		return 0, 0, fmt.Errorf("%q: HH:MM-HH:MM", text)
+	}
+	minutes := func(clock string) (int, error) {
+		parsed, err := time.Parse("15:04", strings.TrimSpace(clock))
+		if err != nil {
+			return 0, fmt.Errorf("%q: HH:MM-HH:MM", text)
+		}
+		return parsed.Hour()*60 + parsed.Minute(), nil
+	}
+	start, err := minutes(from)
+	if err != nil {
+		return 0, 0, err
+	}
+	end, err := minutes(to)
+	if err != nil {
+		return 0, 0, err
+	}
+	if start == end {
+		return 0, 0, fmt.Errorf("%q: an empty window", text)
+	}
+	return start, end, nil
+}
+
+// UpdateWait is how long automatic updates wait at now: 0 inside the
+// window (or with none), else until it opens (spec 10.2: the window is
+// UTC unless local_time).
+func (thisRef FleetRules) UpdateWait(now time.Time) time.Duration {
+	if thisRef.Updates == nil || thisRef.Updates.Window == "" {
+		return 0
+	}
+	start, end, err := parseWindow(thisRef.Updates.Window)
+	if err != nil {
+		return 0
+	}
+	if !thisRef.Updates.LocalTime {
+		now = now.UTC()
+	}
+	minute := now.Hour()*60 + now.Minute()
+	inside := start < end && minute >= start && minute < end || start > end && (minute >= start || minute < end)
+	if inside {
+		return 0
+	}
+	wait := (start - minute + 24*60) % (24 * 60)
+	return time.Duration(wait)*time.Minute - time.Duration(now.Second())*time.Second
+}
+
+// RegistryAllowed is whether the machine's group lets it use a registry:
+// any, when the rules name none.
+func (thisRef FleetRules) RegistryAllowed(id string) bool {
+	return thisRef.Registries == nil || slices.Contains(thisRef.Registries, id)
 }
 
 // FleetRules are a machine's rules: the "*" group's, each member a

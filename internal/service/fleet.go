@@ -334,7 +334,7 @@ func (thisRef *Service) reconcile(ctx context.Context) {
 	}
 	thisRef.lock.Unlock()
 	for _, source := range rules.Sources {
-		if !have[source.ID] {
+		if !have[source.ID] && rules.RegistryAllowed(source.ID) {
 			if _, err := thisRef.AddRegistry(ctx, akapi.AddRegistryRequest{URL: source.URL, Key: source.Root}); err != nil {
 				thisRef.options.Log("warning", fmt.Sprintf("the fleet's registry %s: %v", source.ID, err))
 			}
@@ -604,4 +604,26 @@ func pinnedConfig(fingerprint string) (*tls.Config, error) {
 		}
 		return nil
 	}}, nil
+}
+
+// fleetSources adds, in a user's daemon, the fleet's registries its
+// machine's group may use (the system daemon adds them in reconcile).
+func (thisRef *Service) fleetSources(ctx context.Context) {
+	rules := thisRef.machineRules()
+	if rules == nil || thisRef.options.System {
+		return
+	}
+	thisRef.lock.Lock()
+	have := map[string]bool{}
+	for _, state := range thisRef.registries.Registries {
+		have[state.ID] = true
+	}
+	thisRef.lock.Unlock()
+	for _, source := range rules.Sources {
+		if !have[source.ID] && rules.RegistryAllowed(source.ID) {
+			if _, err := thisRef.AddRegistry(ctx, akapi.AddRegistryRequest{URL: source.URL, Key: source.Root}); err != nil {
+				thisRef.options.Log("warning", fmt.Sprintf("the fleet's registry %s: %v", source.ID, err))
+			}
+		}
+	}
 }

@@ -36,6 +36,7 @@ import (
 
 	"github.com/codemodify/appkatalog/akapi"
 	"github.com/codemodify/appkatalog/internal/brand"
+	"github.com/codemodify/appkatalog/internal/desktop"
 	"github.com/codemodify/appkatalog/internal/format"
 	"github.com/codemodify/appkatalog/internal/launch"
 	"github.com/codemodify/appkatalog/internal/link"
@@ -97,9 +98,14 @@ func main() {
 	if len(rest) > 0 {
 		fail(fmt.Errorf("unknown arguments %q: appkatalogd [--system [--root DIR] [--socket PATH]] | install | uninstall", rest))
 	}
-	places, err := disk.UserPlaces(Name)
-	if err != nil {
-		fail(err)
+	// a user's folders; the system daemon has none (a service manager
+	// starts it without a HOME)
+	var places disk.Places
+	if !system {
+		var err error
+		if places, err = disk.UserPlaces(Name); err != nil {
+			fail(err)
+		}
 	}
 	selfApp := selfupdate.App(brand.Baked())
 	format.AllowOwnApp(selfApp) // its commands may be appkatalog's names
@@ -116,7 +122,10 @@ func main() {
 	// a newer copy of the edition installed (spec 1.1): it runs instead
 	selfupdate.Handoff(layout, selfApp, "appkatalogd", Version)
 	options := service.Options{Version: Version, Brand: brand.Baked(), BrandLogo: brand.Logo() != nil, SelfApp: selfApp}
-	listen := SocketAddress(places.Runtime)
+	var listen string
+	if !system {
+		listen = SocketAddress(places.Runtime)
+	}
 	var release func()
 	if system {
 		if socket != "" {
@@ -125,6 +134,10 @@ func main() {
 			listen = link.SystemAddress()
 		}
 		options.System, options.Layout, options.PolicyFile = true, layout, filepath.Join(root, "policy.json")
+		if desktopRoot := os.Getenv("APPKATALOG_SYSTEM_DESKTOP_ROOT"); desktopRoot != "" {
+			// every user's desktop entries under another root (tests, an image)
+			options.Desktop = desktop.ForSystemRoot(desktopRoot)
+		}
 		if err := os.MkdirAll(root, 0o755); err != nil {
 			fail(err)
 		}
@@ -144,6 +157,8 @@ func main() {
 	} else {
 		// a user's daemon applies the machine's fleet rules (spec 4.7)
 		options.MachineRules = service.MachineRules(filepath.Join(link.SystemRoot(), "policy.json"))
+		// and lists, read-only, the apps installed for everyone
+		options.SystemApps = service.SystemApps(filepath.Join(link.SystemRoot(), "state", service.EveryoneFile))
 		lock, err := disk.Single(context.Background(), Name)
 		if errors.Is(err, vfs.ErrLocked) {
 			fmt.Fprintln(os.Stderr, "appkatalogd: another appkatalogd runs for this user")
@@ -166,8 +181,10 @@ func main() {
 		Config:  Config{Listen: []string{listen}},
 		Logging: logconfig.Config{Level: logconfig.Info},
 		Start: func(ctx context.Context, a *app.Context[Config]) error {
-			if err := disk.MkdirAll(places.Runtime, 0o700); err != nil {
-				return err
+			if !system {
+				if err := disk.MkdirAll(places.Runtime, 0o700); err != nil {
+					return err
+				}
 			}
 			if system {
 				if path := strings.TrimPrefix(listen, "unix://"); path != listen {

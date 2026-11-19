@@ -99,6 +99,9 @@ func badges(row akapi.Row) []badge {
 	if has("key-changed") {
 		made = append(made, badge{text: "Key changed", warn: true})
 	}
+	if has("system") {
+		made = append(made, badge{text: "Installed for everyone"})
+	}
 	if has("required") {
 		made = append(made, badge{text: "Required by your organisation"})
 	}
@@ -122,11 +125,12 @@ type badge struct {
 	warn bool
 }
 
-// required says the machine's fleet policy requires the app: Remove… is
-// not offered (the daemon refuses it anyway).
+// required says the machine's fleet policy requires the app, or it is
+// installed for everyone (an administrator's): Remove… is not offered (the
+// daemon refuses it anyway).
 func required(row akapi.Row) bool {
 	for _, mark := range row.Marks {
-		if mark == "required" {
+		if mark == "required" || mark == "system" {
 			return true
 		}
 	}

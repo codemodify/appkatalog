@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/codemodify/appkatalog/akapi"
 	"github.com/codemodify/appkatalog/internal/format"
@@ -31,7 +32,7 @@ func (thisRef *Service) Update(_ context.Context, request akapi.UpdateRequest) (
 		app, ok := thisRef.installed.Apps[id]
 		if !ok {
 			thisRef.lock.Unlock()
-			return nil, fmt.Errorf("%s is not installed", id)
+			return nil, thisRef.notInstalled(id)
 		}
 		if app.Policy == akapi.PolicyHold && !request.All {
 			thisRef.lock.Unlock()
@@ -51,8 +52,13 @@ func (thisRef *Service) Update(_ context.Context, request akapi.UpdateRequest) (
 	return jobs, nil
 }
 
-// autoUpdate starts updates for the apps whose policy is auto.
-func (thisRef *Service) autoUpdate(ctx context.Context) {
+// autoUpdate starts updates for the apps whose policy is auto, inside the
+// fleet's update window (the owner, 2026-11-19: manual updates at any
+// time); it gives how long until the window opens, 0 inside it.
+func (thisRef *Service) autoUpdate(ctx context.Context) time.Duration {
+	if wait := thisRef.updateWait(); wait > 0 {
+		return wait
+	}
 	thisRef.lock.Lock()
 	var ids []string
 	for id, app := range thisRef.installed.Apps {
@@ -66,6 +72,15 @@ func (thisRef *Service) autoUpdate(ctx context.Context) {
 	if len(ids) > 0 && ctx.Err() == nil {
 		thisRef.Update(ctx, akapi.UpdateRequest{IDs: ids})
 	}
+	return 0
+}
+
+// updateWait is how long automatic updates wait for the fleet's window.
+func (thisRef *Service) updateWait() time.Duration {
+	if rules := thisRef.machineRules(); rules != nil {
+		return rules.UpdateWait(thisRef.now())
+	}
+	return 0
 }
 
 // SetActive switches the active version at once (no download). Making an
@@ -89,7 +104,7 @@ func (thisRef *Service) switchTo(id, version string, hold bool) (bool, error) {
 	defer thisRef.lock.Unlock()
 	app, ok := thisRef.installed.Apps[id]
 	if !ok {
-		return false, fmt.Errorf("%s is not installed", id)
+		return false, thisRef.notInstalled(id)
 	}
 	target, ok := app.Versions[version]
 	if !ok {
@@ -129,7 +144,7 @@ func (thisRef *Service) Remove(_ context.Context, request akapi.RemoveRequest) (
 	app, ok := thisRef.installed.Apps[request.ID]
 	thisRef.lock.Unlock()
 	if !ok {
-		return akapi.Job{}, fmt.Errorf("%s is not installed", request.ID)
+		return akapi.Job{}, thisRef.notInstalled(request.ID)
 	}
 	if request.Version != "" {
 		if _, ok := app.Versions[request.Version]; !ok {
@@ -154,7 +169,7 @@ func (thisRef *Service) remove(current *job, request akapi.RemoveRequest) error 
 	defer thisRef.lock.Unlock()
 	app, ok := thisRef.installed.Apps[request.ID]
 	if !ok {
-		return fmt.Errorf("%s is not installed", request.ID)
+		return thisRef.notInstalled(request.ID)
 	}
 	for _, pin := range thisRef.pins.Pins {
 		if pin.App == request.ID && (request.Version == "" || pin.Version == request.Version) {
@@ -248,6 +263,9 @@ func removeEmptyParents(folder, stop string) {
 // dataFolders are the app's declared data folders on this OS, as paths.
 func (thisRef *Service) dataFolders(app *installedApp) []string {
 	home := thisRef.options.Home
+	if home == "" {
+		return nil // no home (the system daemon): no data folders
+	}
 	seen := map[string]bool{}
 	var folders []string
 	for _, version := range app.Versions {
@@ -272,7 +290,7 @@ func (thisRef *Service) SetPolicy(_ context.Context, request akapi.PolicyRequest
 	defer thisRef.lock.Unlock()
 	app, ok := thisRef.installed.Apps[request.ID]
 	if !ok {
-		return akapi.Row{}, fmt.Errorf("%s is not installed", request.ID)
+		return akapi.Row{}, thisRef.notInstalled(request.ID)
 	}
 	switch request.Policy {
 	case akapi.PolicyNotify, akapi.PolicyAuto:
@@ -302,7 +320,7 @@ func (thisRef *Service) SetChannel(_ context.Context, request akapi.ChannelReque
 	defer thisRef.lock.Unlock()
 	app, ok := thisRef.installed.Apps[request.ID]
 	if !ok {
-		return akapi.Row{}, fmt.Errorf("%s is not installed", request.ID)
+		return akapi.Row{}, thisRef.notInstalled(request.ID)
 	}
 	if source, ok := thisRef.source(request.ID); ok && !slices.Contains(source.parsed.App.Channels, request.Channel) {
 		return akapi.Row{}, fmt.Errorf("%s has no channel %q (its channels: %s)", request.ID, request.Channel, strings.Join(source.parsed.App.Channels, ", "))
@@ -321,7 +339,7 @@ func (thisRef *Service) SetSource(_ context.Context, request akapi.SourceRequest
 	defer thisRef.lock.Unlock()
 	app, ok := thisRef.installed.Apps[request.ID]
 	if !ok {
-		return akapi.Row{}, fmt.Errorf("%s is not installed", request.ID)
+		return akapi.Row{}, thisRef.notInstalled(request.ID)
 	}
 	if _, err := thisRef.findRegistry(request.Registry); err != nil {
 		return akapi.Row{}, err
@@ -508,4 +526,13 @@ func editPins(dir, app, version string) error {
 		return nil
 	}
 	return writeFile(path, []byte(strings.Join(out, "\n")+"\n"), 0o644)
+}
+
+// notInstalled is the error for an app the person has not installed: one
+// installed for everyone says only an administrator changes it.
+func (thisRef *Service) notInstalled(id string) error {
+	if why := thisRef.forEveryoneOnly(id); why != "" {
+		return refused("%s", why)
+	}
+	return fmt.Errorf("%s is not installed", id)
 }

@@ -25,7 +25,7 @@ func (thisRef *Service) listings(id string) []listed {
 	var found []listed
 	for _, state := range thisRef.registries.Registries {
 		loaded, ok := thisRef.loaded[state.ID]
-		if !ok || !state.Enabled {
+		if !ok || !thisRef.registryVisible(state) {
 			continue
 		}
 		if parsed, ok := loaded.manifests[id]; ok {
@@ -148,7 +148,8 @@ func (thisRef *Service) row(id string) (akapi.Row, bool) {
 	row := akapi.Row{ID: id}
 	all := thisRef.listings(id)
 	app, installed := thisRef.installed.Apps[id]
-	if len(all) == 0 && !installed {
+	everyone, forEveryone := thisRef.systemApps()[id]
+	if len(all) == 0 && !installed && !forEveryone {
 		return row, false
 	}
 	for _, each := range all {
@@ -157,8 +158,10 @@ func (thisRef *Service) row(id string) (akapi.Row, bool) {
 	var record format.AppRecord
 	if len(all) > 0 {
 		record = all[0].parsed.App
-	} else if app.App != nil {
+	} else if installed && app.App != nil {
 		record, _ = format.ParseAppRecord(format.Raw(app.App))
+	} else if forEveryone && everyone.App != nil {
+		record, _ = format.ParseAppRecord(format.Raw(everyone.App))
 	}
 	row.Title, row.Summary, row.Publisher, row.Tags = record.Title.In(lang), record.Summary.In(lang), record.Publisher.ID, record.Tags
 	row.PublisherName = record.Publisher.Name.In(lang)
@@ -230,6 +233,9 @@ func (thisRef *Service) row(id string) (akapi.Row, bool) {
 	}
 	if thisRef.keyState(row.Publisher) == "changed" {
 		row.Marks = append(row.Marks, "key-changed")
+	}
+	if forEveryone && !installed {
+		everyoneRow(&row, everyone)
 	}
 	row.Job = thisRef.jobs.current(id)
 	return row, true
@@ -311,13 +317,16 @@ func installedVersions(app *installedApp) []string {
 func (thisRef *Service) knownIDs() []string {
 	seen := map[string]bool{}
 	for _, state := range thisRef.registries.Registries {
-		if loaded, ok := thisRef.loaded[state.ID]; ok && state.Enabled {
+		if loaded, ok := thisRef.loaded[state.ID]; ok && thisRef.registryVisible(state) {
 			for id := range loaded.manifests {
 				seen[id] = true
 			}
 		}
 	}
 	for id := range thisRef.installed.Apps {
+		seen[id] = true
+	}
+	for id := range thisRef.systemApps() {
 		seen[id] = true
 	}
 	ids := make([]string, 0, len(seen))

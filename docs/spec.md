@@ -112,20 +112,37 @@ Rules every program keeps:
 
 ### 1.2 As built (M5, 2026-11-19)
 - **OS packages**: `appkatalog-packager os-package --format
-  deb|rpm|freebsd --programs DIR --version V --arch amd64|arm64 --out DIR
-  [--icons DIR] [--name] [--maintainer]` (internal/ospkg, standard library
-  only; goframework R330 asks for the writers). Linux: the programs in
-  /usr/bin (appk a hard link), a fat GUI with its runtime in
-  /usr/lib/appkatalog (/usr/bin/appkatalog-gui a link), the user unit
-  /usr/lib/systemd/user/appkatalogd.service (system-service-systemd's
-  rendering of daemon/install.go's service, not enabled: each user's
-  `appkatalog setup` enables it), /etc/profile.d/appkatalog.sh (PATH),
-  the menu entry and hicolor icons with a GUI; FreeBSD the same under
-  /usr/local, no service unit (no user services). No package scripts.
-  Reproducible (SOURCE_DATE_EPOCH, else 2026-01-01). Checked with dpkg,
-  rpm 4.20 and pkg 15.1 in the VMs. MSI and the macOS .pkg are not built
-  (R330): Windows and macOS install from the signed archive and
-  `appkatalog setup`.
+  deb|rpm|freebsd --programs DIR [--runtime DIR] --version V --arch
+  amd64|arm64 --out DIR [--brand DIR] [--icons DIR] [--name]
+  [--maintainer]` (internal/ospkg, standard library only; goframework R330
+  asks for the writers). --programs holds appkatalogd, appkatalog,
+  appkatalog-shim, appkatalog-tui, appkatalog-wui, optionally
+  appkatalog-gui (and brand build's appk and icons/), nothing else (an
+  unknown file is an error); the fat GUI's runtime comes with --runtime
+  (Linux only). Linux: the programs in /usr/bin (appk a hard link), a fat
+  GUI with its runtime in /usr/lib/appkatalog (/usr/bin/appkatalog-gui a
+  link); the user unit /usr/lib/systemd/user/appkatalogd.service (not
+  enabled: each user's `appkatalog setup` enables it) and the system unit
+  appkatalogd-system.service for `appkatalogd --system` (not enabled:
+  `systemctl enable --now appkatalogd-system`); /etc/profile.d/appkatalog.sh
+  (PATH); the menu entry and hicolor icons with a GUI. FreeBSD: the same
+  under /usr/local, with no user unit and the rc.d script appkatalogd
+  (`sysrc appkatalogd_enable=YES`). No package scripts. Dependencies only
+  with a GUI: thin WebKitGTK 4.1 (deb libwebkit2gtk-4.1-0, rpm
+  libwebkit2gtk-4.1.so.0()(64bit), pkg webkit2-gtk_41); fat the libraries
+  its ELF files need (rpm sonames, deb packages from internal/ospkg's
+  table, the t64 names as alternatives); the fat GUI is Linux only. A
+  prerelease sorts before its release: 1.0-rc1 is 1.0~rc1 in a deb and an
+  rpm, 1.0.rc1 in a pkg. A brand's edition (--brand: its ID the package's
+  name, its name the menu's title) installs beside appkatalog's: its
+  programs in /usr/lib/<name>/ under appkatalog's names, /usr/bin/<name>
+  its CLI, <name>.desktop, <name>.png icons, <name>.sh, the system unit
+  <name>-system (rc.d <name>), no user unit. Maintainer `appkatalog
+  <packages@appkatalog.com>`. Reproducible (SOURCE_DATE_EPOCH, else
+  2026-01-01). Checked with dpkg, rpm 4.20 and pkg 15.1 in the VMs (the rpm
+  dependencies' names not resolved on Fedora or RHEL: no VM). MSI and the
+  macOS .pkg are not built (R330): Windows and macOS install from the
+  signed archive and `appkatalog setup`.
 - **Self-update** (internal/selfupdate, internal/service/self.go): the
   edition's own app is `appkatalog.net/appkatalog`, a brand's `self_app`
   (brand.json; none: the edition does not update itself, never to
@@ -2909,6 +2926,30 @@ in).
 - The policy (`format.FleetPolicy`) adds `sources[]` `{id, url, root}`:
   registries the fleet adds to its machines. A machine's rules: the `"*"`
   group, each member its groups give replacing it.
+- (the owner, 2026-11-19) A group's `registries` are enforced: its
+  machines see, refresh and install from only those (the system daemon's
+  and its users' daemons alike); others stay listed with the problem "not
+  for this machine", and adding one is refused; the sources the group may
+  use are added by the system daemon and by each user's daemon.
+- `updates.window` ("HH:MM-HH:MM", UTC unless `local_time`; across
+  midnight allowed) holds automatic updates, appkatalog's own included,
+  until it opens (the refresh wakes when it does); manual updates work at
+  any time.
+- System-wide installs get desktop entries for every user
+  (system-desktop-entries' System scope: /usr/local/share and /etc/xdg on
+  Linux and the BSDs, HKLM and %ProgramData% on Windows, /Applications on
+  macOS); `APPKATALOG_SYSTEM_DESKTOP_ROOT` puts them under another root
+  (tests, an image).
+- Users see the apps installed for everyone in their lists, read-only:
+  the system daemon keeps `<root>/state/everyone.json` (0644: id, active,
+  versions, main command, the app record); a user's daemon merges it
+  (rows marked `system`, no update offered); removing, switching or
+  changing the policy of such an app is refused ("only an administrator
+  changes it"); the UIs show "Installed for everyone", no Remove and no
+  policy; the CLI's list says "(for everyone)"; the GUI's Open runs it
+  through the system's shims. A user may still install their own copy.
+- The system daemon needs no HOME (a service manager starts it without
+  one): it has no data folders.
 - The system daemon: `appkatalogd --system [--root DIR] [--socket PATH]`
   (by default /opt/appkatalog and /run/appkatalog/appkatalogd.sock,
   /Library/appkatalog and /var/run/appkatalog on macOS, %ProgramFiles% and
@@ -2923,7 +2964,7 @@ in).
   none while it is expired), denied versions removed; reports at each
   connection, after each change and every report_every; failures as they
   happen. The machine's rules are written to `<root>/policy.json` (0644).
-- A user's daemon reads `<root>/policy.json`: deny, allow,
+- A user's daemon reads `<root>/policy.json`: registries, deny, allow,
   `user_installs`, pinned versions and `vouched: off` apply to its
   installs; required and pinned apps cannot be removed; rows carry
   `required` and `org-pinned`; the UIs show "Required by your

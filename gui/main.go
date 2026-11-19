@@ -30,6 +30,7 @@ import (
 
 	"github.com/codemodify/appkatalog/akapi"
 	"github.com/codemodify/appkatalog/internal/launch"
+	"github.com/codemodify/appkatalog/internal/link"
 	"github.com/codemodify/appkatalog/internal/open"
 	"github.com/codemodify/appkatalog/internal/page"
 	"github.com/codemodify/appkatalog/internal/pagesrv"
@@ -172,7 +173,13 @@ func openCommand(command string) error {
 	if err != nil {
 		return err
 	}
-	return open.Command(layout, command)
+	err = open.Command(layout, command)
+	if err != nil { // an app installed for everyone: the system's shims
+		if system := open.Command(launch.Layout{Root: link.SystemRoot()}, command); system == nil {
+			return nil
+		}
+	}
+	return err
 }
 
 // loading is the window's first page, while it goes to the page's server.

@@ -241,7 +241,7 @@ func (thisRef *Service) dataSize(folders []string) int64 {
 // expandData is a data folder's path on this machine, "" when it cannot
 // be placed.
 func (thisRef *Service) expandData(folder string) string {
-	if format.CheckDataFolder("data", folder) != nil {
+	if format.CheckDataFolder("data", folder) != nil || thisRef.options.Home == "" {
 		return ""
 	}
 	return filepath.Join(thisRef.options.Home, filepath.FromSlash(strings.TrimPrefix(folder, "{home}/")))

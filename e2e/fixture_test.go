@@ -44,7 +44,13 @@ func newWorld(t testing.TB) *world {
 // newWorldAs is a world whose publisher is publisher.
 func newWorldAs(t testing.TB, publisher string) *world {
 	t.Helper()
-	w := &world{t: t, dir: t.TempDir(), publisherID: publisher, registryID: "test.example", now: time.Now().UTC().Truncate(time.Second)}
+	return newWorldWith(t, publisher, "test.example")
+}
+
+// newWorldWith is a world whose publisher and registry are given.
+func newWorldWith(t testing.TB, publisher, registryID string) *world {
+	t.Helper()
+	w := &world{t: t, dir: t.TempDir(), publisherID: publisher, registryID: registryID, now: time.Now().UTC().Truncate(time.Second)}
 	w.reg = filepath.Join(w.dir, "registry")
 	var err error
 	if w.url, err = registry.FileURL(w.reg); err != nil {

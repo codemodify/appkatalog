@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -328,6 +329,9 @@ func showRows(filter akapi.Filter) error {
 				installed = row.Active
 				if row.Update {
 					installed += " (update)"
+				}
+				if slices.Contains(row.Marks, "system") {
+					installed += " (for everyone)"
 				}
 			}
 			lines = append(lines, []string{row.ID, orDash(row.Latest), installed, strings.Join(append(row.Registries, row.Marks...), " "), row.Title})

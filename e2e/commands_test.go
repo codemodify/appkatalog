@@ -60,3 +60,26 @@ func TestServerCommands(t *testing.T) {
 	run(2, "appkatalog-registry", "curator-token")
 	run(2, "appkatalog-registry", "--nonsense")
 }
+
+// TestSystemDaemonWithoutHome: a service manager starts appkatalogd
+// --system with no HOME (systemd's system units): it serves.
+func TestSystemDaemonWithoutHome(t *testing.T) {
+	bins := programs(t)
+	socket := filepath.Join(shortTemp(t), "s.sock")
+	command := exec.Command(filepath.Join(bins, "appkatalogd"), "--system", "--root", filepath.Join(t.TempDir(), "root"), "--socket", socket)
+	command.Env = []string{"PATH=/usr/bin:/bin"}
+	var output strings.Builder
+	command.Stdout, command.Stderr = &output, &output
+	must(t, command.Start())
+	t.Cleanup(func() { command.Process.Kill(); command.Wait() })
+	waitFor(t, "the system daemon's socket", func() bool { _, err := os.Stat(socket); return err == nil })
+}
+
+// shortTemp is a folder with a short path (a socket's path has at most
+// 107 bytes), removed after.
+func shortTemp(t *testing.T) string {
+	folder, err := os.MkdirTemp("", "akst")
+	must(t, err)
+	t.Cleanup(func() { os.RemoveAll(folder) })
+	return folder
+}

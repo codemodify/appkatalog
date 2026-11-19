@@ -78,6 +78,9 @@ type Options struct {
 	// installed: the daemon stops and becomes that copy's (spec 1.1).
 	SelfApp string
 	Restart func()
+	// SystemApps reads the machine's apps installed for everyone (a
+	// user's daemon: SystemApps of the system root's state/everyone.json).
+	SystemApps func() map[string]EveryoneApp
 }
 
 // Service is appkatalogd's state and its work.
@@ -126,7 +129,7 @@ func New(options Options) (*Service, error) {
 	if options.Now == nil {
 		options.Now = time.Now
 	}
-	if options.Home == "" {
+	if options.Home == "" && !options.System { // the system daemon has no home: no data folders
 		home, err := os.UserHomeDir()
 		if err != nil {
 			return nil, err
@@ -241,12 +244,16 @@ func (thisRef *Service) RefreshLoop(ctx context.Context) {
 	thisRef.applyBrand(ctx)
 	for {
 		thisRef.fetchBrandConfig(ctx)
+		thisRef.fleetSources(ctx)
 		thisRef.refreshAll(ctx)
-		thisRef.autoUpdate(ctx)
+		wait := thisRef.autoUpdate(ctx)
 		thisRef.selfUpdate(ctx)
 		thisRef.lock.Lock()
 		every := time.Duration(thisRef.settings.CheckHours) * time.Hour
 		thisRef.lock.Unlock()
+		if wait > 0 && wait+time.Minute < every {
+			every = wait + time.Minute // the fleet's update window opens
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -320,6 +327,7 @@ func (thisRef *Service) save(name string) error {
 	switch name {
 	case "installed.json":
 		value = thisRef.installed
+		defer thisRef.writeEveryone()
 	case "registries.json":
 		value = thisRef.registries
 	case "trust.json":

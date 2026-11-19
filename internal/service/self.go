@@ -36,7 +36,7 @@ func (thisRef *Service) selfUpdate(ctx context.Context) {
 	if selfupdate.Newer(row.Active, have) {
 		have = row.Active
 	}
-	held := row.Policy == akapi.PolicyHold || slices.Contains(row.Marks, "org-pinned")
+	held := row.Policy == akapi.PolicyHold || slices.Contains(row.Marks, "org-pinned") || thisRef.updateWait() > 0
 	if !held && row.Latest != "" && selfupdate.Newer(row.Latest, have) {
 		thisRef.logf("info", "updating appkatalog itself: %s to %s", have, row.Latest)
 		var jobs []akapi.Job

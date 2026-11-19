@@ -94,6 +94,7 @@ export function badges(row: Row): Badge[] {
 	if (has(row, "yanked")) made.push({ text: "Withdrawn" });
 	if (has(row, "revoked")) made.push({ text: "Dangerous", warn: true });
 	if (has(row, "key-changed")) made.push({ text: "Key changed", warn: true });
+	if (has(row, "system")) made.push({ text: "Installed for everyone" });
 	if (has(row, "required")) made.push({ text: "Required by your organisation" });
 	if (has(row, "org-pinned")) made.push({ text: "Pinned by your organisation at " + (row.hold ?? "") });
 	else if (row.policy === "hold" && row.hold) made.push({ text: "Held at " + row.hold });
@@ -147,6 +148,12 @@ export function mainAction(row: Row, job: Job | undefined): "install" | "update"
 	if (row.update) return "update";
 	if (row.menu) return "open";
 	return "";
+}
+
+// managed is whether the person may not remove or change the app: required
+// by the machine's fleet, or installed for everyone (an administrator's).
+export function managed(row: { marks?: string[] | null }): boolean {
+	return (row.marks ?? []).some((mark) => mark === "required" || mark === "system");
 }
 
 // installTip is "Install Search CLI 1.4.0, download 3.1 MB, 9.4 MB on disk".
