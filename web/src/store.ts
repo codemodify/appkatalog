@@ -173,10 +173,23 @@ export function retry(job: Job): void {
 	else if (job.kind === "install") install(job.app, job.version);
 }
 
-// openApp starts an installed app's main command: the page's own server
-// starts it (the UI's process, never the daemon's).
+// guiCall is a call bound by appkatalog-gui (desktop-web's bridge: open,
+// startup, setStartup), undefined outside the GUI.
+export function guiCall<T>(name: string, ...args: unknown[]): Promise<T> | undefined {
+	const bridge = (window as unknown as { desktopWeb?: { invoke?: (name: string, ...args: unknown[]) => Promise<T> } }).desktopWeb;
+	return bridge?.invoke?.(name, ...args);
+}
+
+// openApp starts an installed app's main command, in the UI's process
+// (never the daemon's): the GUI's bound call, the WUI's server.
 export async function openApp(row: Row): Promise<void> {
 	try {
+		const bound = guiCall<void>("open", row.id);
+		if (bound) {
+			await bound;
+			toast(`Starting ${row.title}`);
+			return;
+		}
 		const answer = await fetch("/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: row.id }) });
 		if (!answer.ok) {
 			const body = await answer.json().catch(() => ({ error: answer.statusText }));

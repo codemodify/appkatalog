@@ -22,10 +22,8 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/codemodify/appkatalog/akapi"
@@ -36,7 +34,6 @@ import (
 	"github.com/codemodify/appkatalog/internal/pagesrv"
 	"github.com/codemodify/appkatalog/internal/selfupdate"
 	desktopweb "goframework.io/desktop-web"
-	httpserver "goframework.io/networking-http-server"
 	disk "goframework.io/vfs-source-disk"
 )
 
@@ -99,35 +96,7 @@ func gui(startToTray bool) error {
 	// the page reaches the daemon through the window's relay (goframework
 	// R309): its socket, no port and no WebSocket for it
 	daemonSocket := filepath.Join(places.Runtime, akapi.SocketName)
-	// this window's own server: a port of its own, gone with the window
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return err
-	}
-	address := listener.Addr().String()
-	_, port, _ := net.SplitHostPort(address)
 	startup := &startupSetting{places: places}
-	handler, err := pagesrv.New(pagesrv.Config{Page: page.Files, Listen: address, SignIn: true, Cookie: "appkatalog-gui-" + port,
-		Katalog: backend.Katalog, Open: openCommand, Unreachable: backend.Unreachable, Log: backend.Log,
-		Extra: func(mux *httpserver.Mux, origins httpserver.Middleware) {
-			mux.HandleFunc("GET /gui/startup", startup.get)
-			mux.Handle("POST /gui/startup", origins(http.HandlerFunc(startup.set)))
-		}})
-	if err != nil {
-		return err
-	}
-	server := &httpserver.Server{HTTP: &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}}
-	go server.Serve(listener)
-	defer func() {
-		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		server.Shutdown(shutdown)
-	}()
-	origin := strings.TrimSuffix(pagesrv.PageAddress(address), "/")
-	link, err := handler.Link(origin + "/")
-	if err != nil {
-		return err
-	}
 	icon, err := trayIcon(places.Runtime)
 	if err != nil {
 		return err
@@ -139,15 +108,35 @@ func gui(startToTray bool) error {
 		Frameless: &frameless, PageTitleBar: true,
 		Tray: true, StartToTray: startToTray, CloseToTray: &closeToTray, TrayIcon: icon,
 		SingleInstance: true,
+		// the page's own origin, served by the engine from Files (goframework
+		// R338: no loopback server, no port another local user could reach)
+		URL: Origin + "/",
 		Permissions: desktopweb.Permissions{
-			Origins:     []string{origin},
-			External:    desktopweb.ExternalBrowser, // a description's link opens in the browser
-			CallOrigins: []string{origin},
+			Origins:  []string{Origin},
+			External: desktopweb.ExternalBrowser, // a description's link opens in the browser
+			// the page's strict policy, as the WUI's server sends it (a meta
+			// element: frame-ancestors has no say there)
+			CSP: "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'",
 		},
 	}
 	return desktopweb.RunEmbedded(cfg, desktopweb.EmbeddedContent{
-		HTML: loading,
+		Files: newGUIFiles(page.Files, backend.Katalog),
 		Setup: func(session desktopweb.EmbeddedSession) error {
+			// Open and the start at login: bound calls from the page
+			if err := session.Bind("open", func(ctx context.Context, id string) error { return openApp(ctx, backend.Katalog, id) }); err != nil {
+				return err
+			}
+			if err := session.Bind("startup", func() startupState { return startup.state() }); err != nil {
+				return err
+			}
+			if err := session.Bind("setStartup", func(on bool) (startupState, error) {
+				if err := startup.change(on); err != nil {
+					return startupState{}, err
+				}
+				return startup.state(), nil
+			}); err != nil {
+				return err
+			}
 			if err := session.Relay("daemon", func(ctx context.Context) (io.ReadWriteCloser, error) {
 				var dialer net.Dialer
 				connection, err := dialer.DialContext(ctx, "unix", daemonSocket)
@@ -159,11 +148,33 @@ func gui(startToTray bool) error {
 				return err
 			}
 			tell.start(session)
-			session.Window().Navigate(link)
 			return nil
 		},
 		OnSecondInstance: func([]string) {},
 	})
+}
+
+// Origin is the GUI page's origin: desktop-web serves the page's files at
+// it (WebView2, CEF; desktop-web://appkatalog.invalid on WebKit).
+const Origin = "https://appkatalog.invalid"
+
+// openApp starts an installed app's main command (the page's Open), from
+// this process, never the daemon's.
+func openApp(ctx context.Context, katalog func() akapi.Katalog, id string) error {
+	daemon := katalog()
+	if daemon == nil {
+		return fmt.Errorf("appkatalogd cannot be reached")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	details, err := daemon.App(ctx, id)
+	if err != nil {
+		return err
+	}
+	if details.Active == "" || details.Command == "" {
+		return fmt.Errorf("%s is not installed", id)
+	}
+	return openCommand(details.Command)
 }
 
 // openCommand starts an installed app's main command (Open), from this
@@ -181,8 +192,3 @@ func openCommand(command string) error {
 	}
 	return err
 }
-
-// loading is the window's first page, while it goes to the page's server.
-const loading = `<!doctype html><meta charset="utf-8"><title>appkatalog</title>` +
-	`<style>html,body{margin:0;height:100%;background:#eff0f1;color:#232629;font:14px sans-serif;display:grid;place-items:center}</style>` +
-	`<p>Opening appkatalog…</p>`

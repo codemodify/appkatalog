@@ -119,10 +119,12 @@ func New(config Config) (server *Server, err error) {
 	faces := webfonts.Default()
 	mux.Handle("GET /fonts/", http.StripPrefix("/fonts/", webfonts.Handler(faces)))
 	mux.Handle("GET /fonts/fonts.css", webfonts.Stylesheet("/fonts/", faces))
-	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "image/svg+xml")
-		w.Write([]byte(Favicon))
-	})
+	for _, path := range []string{"GET /favicon.ico", "GET /favicon.svg"} {
+		mux.HandleFunc(path, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "image/svg+xml")
+			w.Write([]byte(Favicon))
+		})
+	}
 	mux.HandleFunc("GET /brand-logo.png", func(w http.ResponseWriter, r *http.Request) {
 		logo := brand.Logo()
 		if logo == nil {

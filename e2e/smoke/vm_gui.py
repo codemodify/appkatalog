@@ -20,11 +20,20 @@ opens Settings, Escape closes, and the window closes to the tray.
 
 import os
 import struct
+import subprocess
 import zlib
 from pathlib import Path
 
 APP = "example.com/hello"
 FAT = Path("/var/tmp/gfdwfat/run")
+
+
+def _group(pid):
+    """A process's group, None when gone."""
+    try:
+        return os.getpgid(int(pid))
+    except (OSError, ValueError):
+        return None
 
 
 def grab(s, gui, name):
@@ -104,6 +113,15 @@ def smoke_gui(s, home, work, publish, release, run, offline):
         settle(s, gui, "first-start", timeout=40)
         w = gui.window()
         s.check(w["frame"][3] - w["client"][3] <= 2, "no title bar of the system's (the page draws its own)", f"frame {w['frame']} client {w['client']}")
+
+    with s.step("GUI: no port: the page, its pictures and Open come from desktop-web itself (no other user reaches them)"):
+        # every process of the GUI's group (CEF's helpers too): no TCP or
+        # UDP socket listening, so no local user can ask it to Open
+        group = os.getpgid(gui.program.proc.pid)
+        pids = {p.name for p in Path("/proc").iterdir() if p.name.isdigit() and _group(p.name) == group}
+        listening = subprocess.run(["ss", "-H", "-ltunp"], capture_output=True, text=True).stdout
+        mine = [line for line in listening.splitlines() if any(f"pid={pid}," in line for pid in pids)]
+        s.check(pids and not mine, "the GUI listens on no port", "\n".join(mine) or f"{len(pids)} processes")
 
     with s.step("GUI: the first start asks about starting at login; Escape says no"):
         gui.key("Escape")

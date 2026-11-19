@@ -162,6 +162,12 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   e2e TestSelfUpdate), the edition's icons (internal/icons, brand build's
   OUT/icons; R331 for .ico/.icns codecs). Not built: MSI, macOS .pkg
   (R330).
+- **2026-11-19: R338 adopted** (desktop-web embedded files): the GUI has
+  no loopback server and no port: gui/files.go gives desktop-web the
+  page, fonts, mark, logo and the daemon's pictures (5 s timeout); Open
+  and the start at login are bound calls; fat-native rebuilt for wrapper
+  API 4 in desk. Checked: the desk gate's GUI and brand steps (a new one:
+  the GUI listens on no port) and w11's thin GUI (e2e/smoke/w11.py PASS).
 - **2026-11-19: the owner's answers built** (docs/decisions.md "M3, M4,
   M5 and the OS packages"), each step gated: bae075f (decisions, the
   store never hosts files, brand build makes the GUI unless --no-gui),

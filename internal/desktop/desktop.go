@@ -138,9 +138,10 @@ func (thisRef *Entries) Install(app App) ([]string, []string, error) {
 			return ids, notes, fmt.Errorf("%s: %w", entry.ID, err)
 		}
 		ids = append(ids, entry.ID)
-		// all at once (each call replaces the entry's defaults); where the
-		// system refuses, one at a time to find what it takes (Windows: URL
-		// schemes, not file types), then those at once
+		// all at once (on Linux and the BSDs a call replaces the entry's
+		// defaults in mimeapps.list; on Windows and macOS it adds to them);
+		// where the system refuses, one at a time to find what it takes
+		// (Windows: URL schemes, not file types), then those at once
 		var left []string
 		if len(defaults) > 0 {
 			err := thisRef.Desktop.SetDefault(entry.ID, defaults...)

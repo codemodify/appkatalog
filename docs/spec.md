@@ -1834,18 +1834,19 @@ question 18).
   `internal/pagesrv`, the page `web/` built into `internal/page`. The server: networking-http-server `Page` (the embedded files),
   `Hosts(LoopbackNames)`, `Origins`, `SecurityHeaders(PagePolicy)`,
   `Launch` (sign-in by the program's one-time link, then a cookie).
-  - In the **GUI** the port is `127.0.0.1:0` (random), lives only while the
-    window is open, and the window gets the launch link; desktop-web's
-    `Permissions.Origins` allows only that origin, `CallOrigins` only it.
-    Decision (the owner's answer 11), built 2026-11-19 with R309: the
-    GUI's page reaches the daemon through desktop-web's relay
-    (`Relay("daemon")` dials appkatalogd.sock; the page's
-    `connect({ link: () => desktopWeb.relay("daemon") })`), no WebSocket
-    and no proxy; the window's loopback server (with `Launch`) still
-    serves the page's files, `/media` and `POST /open` (desktop-web's
-    embedded content is one HTML string). `GET /link` tells the page
-    which way it connects.
-  - In the **WUI** the port is fixed per user (decision, answer 20:
+  - The **GUI** uses none of this server. Decision (the owner's answer 11), built 2026-11-19 with R309 and
+    R338: the GUI has no loopback server and no port. desktop-web serves
+    the page's files itself at the app's origin
+    (`https://appkatalog.invalid`; `desktop-web://appkatalog.invalid` on
+    WebKit) from gui/files.go: the page, the web fonts, the mark, the
+    brand's logo and the daemon's pictures (`media/<sha256>.png`, asked of
+    the daemon with a 5 s timeout); the page reaches the daemon through
+    the relay (`Relay("daemon")` dials appkatalogd.sock; the page's
+    `connect({ link: () => desktopWeb.relay("daemon") })`); Open and the
+    start at login are bound calls (`desktopWeb.invoke("open", id)`,
+    `startup`, `setStartup`). No other local user can reach any of it
+    (the desk smoke checks the GUI listens on no port).
+  - The **WUI** is the server above: its port is fixed per user (decision, answer 20:
     `50140`), sign-in on by default (`appkatalog-wui link` prints the
     link, `open` opens it).
 - The page never holds a token (decision), never builds HTML from data

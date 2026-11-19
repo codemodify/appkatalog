@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -59,28 +58,6 @@ func (thisRef *startupSetting) state() startupState {
 		state.On = err == nil
 	}
 	return state
-}
-
-func (thisRef *startupSetting) get(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	json.NewEncoder(w).Encode(thisRef.state())
-}
-
-func (thisRef *startupSetting) set(w http.ResponseWriter, r *http.Request) {
-	var asked startupState
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&asked); err != nil {
-		http.Error(w, "{on}", http.StatusBadRequest)
-		return
-	}
-	err := thisRef.change(asked.On)
-	w.Header().Set("Content-Type", "application/json")
-	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
-		return
-	}
-	json.NewEncoder(w).Encode(thisRef.state())
 }
 
 // change writes or removes the autostart entry and keeps the answer.

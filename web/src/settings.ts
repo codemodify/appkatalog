@@ -4,7 +4,7 @@
 
 import type { FleetStatus, Publisher, Registry, Settings } from "./akapi.ts";
 import { button, h } from "./dom.ts";
-import { call, state, toast } from "./store.ts";
+import { call, guiCall, state, toast } from "./store.ts";
 import { shortDate } from "./words.ts";
 
 const dialog = document.getElementById("settings") as HTMLDialogElement;
@@ -31,8 +31,8 @@ async function load(): Promise<void> {
 		return;
 	}
 	try {
-		const answer = await fetch("/gui/startup", { cache: "no-store" });
-		startup = answer.ok ? { available: true, on: (await answer.json()).on === true } : { available: false, on: false };
+		const got = await guiCall<{ on: boolean }>("startup");
+		startup = got ? { available: true, on: got.on === true } : { available: false, on: false };
 	} catch {
 		startup = { available: false, on: false };
 	}
@@ -96,8 +96,8 @@ function draw(): void {
 		const box = h("input", { type: "checkbox", id: "start-at-login" }) as HTMLInputElement;
 		box.checked = startup.on;
 		box.addEventListener("change", async () => {
-			const answer = await fetch("/gui/startup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on: box.checked }) }).catch(() => undefined);
-			if (!answer?.ok) toast("Could not change starting at login");
+			const changed = await guiCall<{ on: boolean }>("setStartup", box.checked)?.catch(() => undefined);
+			if (!changed) toast("Could not change starting at login");
 			startup.on = box.checked;
 		});
 		return box;

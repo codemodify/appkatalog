@@ -11,7 +11,7 @@ import { button, h, icon, picture } from "./dom.ts";
 import { openDetails, refreshDetails, detailsOpen } from "./details.ts";
 import { openRemove } from "./remove.ts";
 import { openSettings, refreshSettings } from "./settings.ts";
-import { cancel, call, install, jobFor, onCatalogue, onJobs, openApp, registryName, retry, running, state, tellCatalogue, tellJobs, update, updateAll } from "./store.ts";
+import { cancel, call, guiCall, install, jobFor, onCatalogue, onJobs, openApp, registryName, retry, running, state, tellCatalogue, tellJobs, update, updateAll } from "./store.ts";
 import { badges, failureText, installTip, isInstalled, mainAction, managed, over, phaseText, progressOf, sizeText, sortRows, storageText, titleOf } from "./words.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -78,19 +78,12 @@ export function inGUI(): boolean {
 // (spec 6.7: asked first); the page's server says whether it is the GUI's.
 async function askStartup(): Promise<void> {
 	if (!inGUI()) return;
-	let answer: Response;
-	try {
-		answer = await fetch("/gui/startup", { cache: "no-store" });
-	} catch {
-		return;
-	}
-	if (!answer.ok) return;
-	const startup = await answer.json().catch(() => ({ asked: true }));
-	if (startup.asked) return;
+	const startup = await guiCall<{ asked: boolean }>("startup")?.catch(() => ({ asked: true }));
+	if (!startup || startup.asked) return;
 	const dialog = $<HTMLDialogElement>("ask");
 	const say = async (on: boolean) => {
 		dialog.close();
-		await fetch("/gui/startup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on }) }).catch(() => undefined);
+		await guiCall("setStartup", on)?.catch(() => undefined);
 	};
 	dialog.replaceChildren(
 		h("div", { class: "dialog-head" }, h("h2", { id: "ask-title" }, `Start ${baseTitle} at login?`)),
