@@ -42,6 +42,9 @@ type Options struct {
 	// Catalogue the catalogue's.
 	Jobs      func(akapi.JobsState)
 	Catalogue func(akapi.CatalogueState)
+	// Reconnect dials again whenever the connection ends (the daemon
+	// restarted), until Close.
+	Reconnect bool
 }
 
 // Link is a connection to the daemon.
@@ -79,7 +82,7 @@ func Connect(ctx context.Context, options Options) (*Link, error) {
 	}
 	dialCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	connection, err := client.Connect(dialCtx, client.Options{Address: address, Name: options.Name, Version: options.Version}, parts...)
+	connection, err := client.Connect(dialCtx, client.Options{Address: address, Name: options.Name, Version: options.Version, Reconnect: options.Reconnect}, parts...)
 	if err != nil {
 		return nil, fmt.Errorf("%w at %s: %v", ErrUnreachable, address, err)
 	}

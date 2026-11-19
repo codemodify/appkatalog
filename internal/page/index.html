@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>appkatalog</title>
+  <link rel="stylesheet" href="/fonts/fonts.css">
+  <style>
+    /* Light (the default) and Dark, the suite's two for a page; the
+       colours of Breeze, the suite's desktop theme */
+    :root {
+      color-scheme: light;
+      --bg: #eff0f1; --view: #fcfcfc; --text: #232629; --muted: #6e7175; --line: #d1d5d9;
+      --button: #fcfcfc; --button-border: #b8bdc2; --button-hover: #e3f2fb; --accent: #2980b9; --accent-text: #ffffff;
+      --focus: #3daee9; --danger: #c0392b; --danger-bg: #fbe8e6; --ok: #27ae60; --chip: #e5e8eb; --chip-text: #31363b;
+      --select: #d6ecf8; --bar: #3daee9; --bar-bg: #d5dadf; --shadow: 0 2px 10px rgba(0,0,0,.18);
+      --titlebar: #dee0e2; --window-border: #b8bdc2; --titlebar-text: #232629;
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #2a2e32; --view: #1b1e20; --text: #fcfcfc; --muted: #a1a9b1; --line: #3f454b;
+      --button: #31363b; --button-border: #4d545b; --button-hover: #2f4a5c; --accent: #3daee9; --accent-text: #0b1a22;
+      --focus: #3daee9; --danger: #ff6b5e; --danger-bg: #3d2322; --ok: #2ecc71; --chip: #3a4046; --chip-text: #e6e9ec;
+      --select: #24465a; --bar: #3daee9; --bar-bg: #454b51; --shadow: 0 2px 12px rgba(0,0,0,.5);
+      --titlebar: #202326; --window-border: #4d545b; --titlebar-text: #fcfcfc;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body { margin: 0; height: 100%; }
+    body {
+      background: var(--bg); color: var(--text); display: flex; flex-direction: column; overflow: hidden;
+      font: 14px/1.4 "GoFramework UI", system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+    }
+    button, input, select { font: inherit; color: inherit; }
+    button {
+      border: 1px solid var(--button-border); background: var(--button); border-radius: 4px; padding: 3px 10px; cursor: pointer;
+      white-space: nowrap;
+    }
+    button:hover:not(:disabled) { background: var(--button-hover); }
+    button:disabled { opacity: .5; cursor: default; }
+    button.primary { background: var(--accent); color: var(--accent-text); border-color: transparent; font-weight: 600; }
+    button.danger { color: var(--danger); }
+    button.update { background: var(--danger); color: #fff; border-color: transparent; font-weight: 600; }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+    input[type=search], input[type=text], input[type=number], select {
+      border: 1px solid var(--button-border); background: var(--view); border-radius: 4px; padding: 3px 6px;
+    }
+
+    /* the title bar: the GUI's window title bar (the page draws it: the
+       drag region, its buttons no-drag), the WUI's top bar */
+    #titlebar {
+      display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; min-height: 38px;
+      background: var(--titlebar); color: var(--titlebar-text); border-bottom: 1px solid var(--line); flex: none;
+      --desktop-web-app-region: drag; -webkit-app-region: drag; user-select: none;
+    }
+    #titlebar button, #titlebar select, #titlebar input { --desktop-web-app-region: no-drag; -webkit-app-region: no-drag; }
+    #titlebar .brand { font-weight: 600; display: flex; align-items: center; gap: 8px; }
+    #titlebar .brand img { width: 20px; height: 20px; }
+    .spacer { flex: 1; }
+    .window-buttons { display: flex; gap: 2px; margin-left: 6px; }
+    .window-buttons button { border: none; background: transparent; width: 30px; height: 26px; padding: 0; display: grid; place-items: center; }
+    .window-buttons button:hover { background: var(--button-hover); }
+    .window-buttons button.close:hover { background: var(--danger); color: #fff; }
+    .window-buttons svg { width: 12px; height: 12px; stroke: currentColor; fill: none; stroke-width: 1.4; }
+
+    .filters { display: flex; align-items: center; gap: 14px; padding: 8px 12px; flex: none; flex-wrap: wrap; }
+    .filters #search { flex: 1; min-width: 180px; max-width: 520px; }
+    .filters label { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+
+    #strip { flex: none; }
+    #strip .problem { background: var(--danger-bg); color: var(--danger); padding: 5px 12px; border-top: 1px solid var(--line); }
+    #strip .note { background: var(--select); padding: 5px 12px; border-top: 1px solid var(--line); }
+
+    #list { flex: 1; overflow-y: auto; background: var(--view); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); outline: none; }
+    #empty { padding: 30px; text-align: center; color: var(--muted); }
+    .row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 4px 12px; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+    .row.selected { background: var(--select); }
+    #list:focus-visible .row.selected { outline: 2px solid var(--focus); outline-offset: -2px; }
+    .icon { width: 40px; height: 40px; border-radius: 8px; grid-row: span 3; object-fit: contain; }
+    .tile { display: grid; place-items: center; background: var(--accent); color: var(--accent-text); font-weight: 700; font-size: 18px; }
+    .row .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .row .id, .row .summary { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .row .side { grid-column: 3; grid-row: 1 / span 3; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; justify-content: center; }
+    .pair { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .pair svg { width: 15px; height: 15px; stroke: var(--muted); fill: none; stroke-width: 1.6; vertical-align: -2px; }
+    .pair .old { color: var(--danger); font-weight: 600; }
+    .muted { color: var(--muted); }
+    .chips { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+    .chip { background: var(--chip); color: var(--chip-text); border-radius: 9px; padding: 0 8px; font-size: 12px; white-space: nowrap; }
+    .chip.warn { background: var(--danger-bg); color: var(--danger); font-weight: 600; }
+    .actions { display: flex; gap: 6px; }
+    .progress { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+    .bar { width: 140px; height: 8px; border-radius: 4px; background: var(--bar-bg); overflow: hidden; }
+    .bar > div { height: 100%; background: var(--bar); transition: width .2s; }
+    .failure { grid-column: 2 / span 2; color: var(--danger); display: flex; gap: 10px; align-items: center; }
+    .failure span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    footer { display: flex; align-items: center; gap: 12px; padding: 6px 12px; flex: none; color: var(--muted); }
+
+    dialog { border: 1px solid var(--window-border); border-radius: 8px; padding: 0; background: var(--view); color: var(--text); box-shadow: var(--shadow); }
+    dialog::backdrop { background: rgba(0,0,0,.3); }
+    .dialog-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 14px; border-bottom: 1px solid var(--line); background: var(--titlebar); }
+    .dialog-head h2 { font-size: 15px; margin: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dialog-head img { width: 24px; height: 24px; }
+    .dialog-body { padding: 12px 16px; overflow-y: auto; }
+    .dialog-foot { display: flex; gap: 8px; justify-content: flex-end; padding: 10px 14px; border-top: 1px solid var(--line); }
+    #details { width: min(1100px, calc(100vw - 40px)); height: min(660px, calc(100vh - 40px)); }
+    #details[open], #settings[open] { display: flex; flex-direction: column; }
+    #details .dialog-body, #settings .dialog-body { flex: 1; }
+    #settings { width: min(820px, calc(100vw - 40px)); height: min(640px, calc(100vh - 40px)); }
+    .head-line { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 16px 0; }
+    .head-actions { display: flex; gap: 8px; padding: 8px 16px; flex-wrap: wrap; align-items: center; }
+    [role=tablist] { display: flex; gap: 4px; padding: 0 16px; border-bottom: 1px solid var(--line); }
+    [role=tab] { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 6px 12px; }
+    [role=tab][aria-selected=true] { border-bottom-color: var(--accent); font-weight: 600; }
+    .strip-shots { display: flex; gap: 10px; overflow-x: auto; padding: 6px 0; }
+    .strip-shots button { padding: 0; border-radius: 6px; flex: none; }
+    .strip-shots img { display: block; height: 120px; width: auto; border-radius: 6px; }
+    .description { max-width: 860px; }
+    .description h1 { font-size: 18px; } .description h2 { font-size: 16px; }
+    .facts p { margin: 4px 0; }
+    .warnbox { border: 1px solid var(--danger); background: var(--danger-bg); color: var(--danger); padding: 8px 10px; border-radius: 6px; margin: 8px 0; }
+    .versions-top { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+    .policy { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+    .version { border-top: 1px solid var(--line); padding: 6px 0; }
+    .version .line { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    .version .line .v { font-weight: 600; min-width: 110px; }
+    .version .line .grow { flex: 1; }
+    .version details { margin: 2px 0 0 0; color: var(--muted); }
+    #viewer { max-width: calc(100vw - 40px); max-height: calc(100vh - 40px); }
+    #viewer img { display: block; max-width: min(1000px, calc(100vw - 80px)); max-height: calc(100vh - 200px); margin: auto; }
+    section.settings-part { margin-bottom: 18px; }
+    section.settings-part h3 { font-size: 14px; margin: 0 0 6px; }
+    .registry { border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; margin-bottom: 6px; }
+    .registry .line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .registry .line .grow { flex: 1; }
+    .form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .form input { flex: 1; min-width: 200px; }
+    .toast { position: fixed; bottom: 46px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--view); padding: 6px 14px; border-radius: 6px; box-shadow: var(--shadow); max-width: 80vw; }
+    @media (max-width: 700px) {
+      .row { grid-template-columns: 44px minmax(0, 1fr); }
+      .row .side { grid-column: 2; grid-row: auto; align-items: flex-start; }
+      .bar { width: 90px; }
+    }
+  </style>
+</head>
+<body>
+  <header id="titlebar">
+    <span class="brand"><img src="/favicon.ico" alt=""><span id="brand-name">appkatalog</span></span>
+    <span class="spacer"></span>
+    <button id="update-all" type="button" class="update" hidden title="Update every app with an update (Ctrl+Shift+U)">Update all</button>
+    <button id="refresh" type="button" title="Refresh the registries (F5)">Refresh</button>
+    <button id="settings-button" type="button" title="Settings: appearance, registries, updates, storage, trust (Ctrl+,)">Settings</button>
+    <span class="window-buttons" id="window-buttons" hidden>
+      <button type="button" id="win-min" title="Minimize" aria-label="Minimize"><svg viewBox="0 0 12 12"><path d="M2 6.5h8"/></svg></button>
+      <button type="button" id="win-max" title="Maximize" aria-label="Maximize" data-desktop-web-app-region="maximize"><svg viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8"/></svg></button>
+      <button type="button" id="win-close" class="close" title="Close" aria-label="Close"><svg viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button>
+    </span>
+  </header>
+  <div class="filters">
+    <input id="search" type="search" placeholder="Search apps" aria-label="Search apps (Ctrl+F)" title="Search apps (Ctrl+F)" autocomplete="off">
+    <label title="Show installed apps only (Ctrl+I)"><input id="installed-only" type="checkbox"> <span id="installed-label">Installed only (0)</span></label>
+    <label>Registries: <select id="registry-filter" aria-label="Registries"><option value="">All</option></select></label>
+  </div>
+  <div id="strip"></div>
+  <div id="list" role="listbox" tabindex="0" aria-label="Apps"></div>
+  <div id="empty" hidden></div>
+  <footer>
+    <span id="storage-text">Apps … · Cache …</span>
+    <span class="spacer"></span>
+    <button id="clear-cache" type="button" title="Delete the downloads and pictures kept (the registries' copies stay)">Clear cache</button>
+  </footer>
+
+  <dialog id="details" aria-labelledby="details-title"></dialog>
+  <dialog id="settings" aria-labelledby="settings-title"></dialog>
+  <dialog id="remove" aria-labelledby="remove-title"></dialog>
+  <dialog id="viewer" aria-label="Screenshot"></dialog>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

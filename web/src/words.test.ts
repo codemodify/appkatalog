@@ -1,0 +1,51 @@
+// node --test src/: the page's words, the same as the terminal UI's.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { Job, Row } from "./akapi.ts";
+import { allowedChannels, badges, failureText, installTip, mainAction, ofText, permissionsText, phaseText, progressOf, sizeText, sortRows, storageText } from "./words.ts";
+
+const row = (fields: Partial<Row>): Row => ({ id: "example.com/x", title: "X", summary: "", publisher: "example.com", ...fields });
+const job = (fields: Partial<Job>): Job => ({ id: "1", app: "example.com/x", kind: "install", phase: "queued", ...fields });
+
+test("sizes as the terminal UI writes them", () => {
+	assert.equal(sizeText(3_100_000), "3.1 MB");
+	assert.equal(sizeText(24_000_000), "24 MB");
+	assert.equal(sizeText(1_400_000_000), "1.4 GB");
+	assert.equal(sizeText(512), "512 bytes");
+	assert.equal(ofText(8_100_000, 24_000_000), "8.1 of 24 MB");
+	assert.equal(storageText(1_400_000_000, 310_000_000, 412_000_000), "Apps 1.4 GB (old versions 310 MB) · Cache 412 MB");
+});
+
+test("the phases in words, and a bar that moves", () => {
+	assert.equal(phaseText(job({ phase: "download", done: 8_100_000, total: 24_000_000 })), "Downloading 8.1 of 24 MB");
+	assert.equal(phaseText(job({ phase: "verify" })), "Checking");
+	assert.equal(phaseText(job({ kind: "remove", phase: "link" })), "Removing");
+	assert.equal(phaseText(job({ phase: "queued" })), "Waiting");
+	assert.ok(progressOf(job({ phase: "download", done: 12, total: 24 })) > progressOf(job({ phase: "download", done: 1, total: 24 })));
+	assert.equal(failureText(job({ phase: "failed", kind: "update", error: "every mirror refused" })), "Update failed: every mirror refused");
+	assert.equal(failureText(job({ phase: "failed", refused: true, error: "not signed" })), "Install refused: not signed");
+});
+
+test("the row's main action and its badges", () => {
+	assert.equal(mainAction(row({ latest: "1.0" }), undefined), "install");
+	assert.equal(mainAction(row({ latest: "2.0", installed: ["1.0"], active: "1.0", update: true }), undefined), "update");
+	assert.equal(mainAction(row({ latest: "1.0", installed: ["1.0"], active: "1.0", menu: true }), undefined), "open");
+	assert.equal(mainAction(row({ latest: "1.0", installed: ["1.0"], active: "1.0" }), undefined), "");
+	assert.equal(mainAction(row({ latest: "1.0" }), job({ phase: "download" })), "cancel");
+	assert.deepEqual(badges(row({ approved: true, marks: ["revoked", "key-changed"], policy: "hold", hold: "1.0" })).map((b) => b.text),
+		["Approved", "Dangerous", "Key changed", "Held at 1.0"]);
+	assert.equal(installTip(row({ title: "Search CLI", latest: "1.4.0", size: 3_100_000, unpacked: 9_400_000 })), "Install Search CLI 1.4.0, download 3.1 MB, 9.4 MB on disk");
+});
+
+test("installed with updates first, then installed, then the rest, by title", () => {
+	const rows = [row({ id: "a/z", title: "Zed" }), row({ id: "a/b", title: "Bee", installed: ["1"] }), row({ id: "a/c", title: "Cee", installed: ["1"], update: true }), row({ id: "a/a", title: "Ant" })];
+	assert.deepEqual(sortRows(rows, "").map((r) => r.title), ["Cee", "Bee", "Ant", "Zed"]);
+	assert.deepEqual(sortRows(rows, "ze").map((r) => r.title)[0], "Zed");
+});
+
+test("permissions in words; a channel takes the more stable ones", () => {
+	assert.equal(permissionsText(["network", "files-home"]), "Asks for: network, your home folder's files");
+	assert.equal(permissionsText([]), "Asks for nothing");
+	assert.deepEqual(allowedChannels(["stable", "beta", "nightly"], "beta"), ["stable", "beta"]);
+	assert.deepEqual(allowedChannels(["stable", "beta"], ""), ["stable"]);
+});

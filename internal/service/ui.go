@@ -227,14 +227,12 @@ func (thisRef *Service) oldVersions() int64 {
 	return size
 }
 
-// dataSize is the size of an app's data folders that exist.
+// dataSize is the size of an app's data folders (paths) that exist.
 func (thisRef *Service) dataSize(folders []string) int64 {
 	var size int64
 	for _, folder := range folders {
-		if expanded := thisRef.expandData(folder); expanded != "" {
-			if n, err := folderSize(expanded); err == nil {
-				size += n
-			}
+		if n, err := folderSize(folder); err == nil {
+			size += n
 		}
 	}
 	return size

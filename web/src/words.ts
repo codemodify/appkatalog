@@ -1,0 +1,222 @@
+// The words the page shows, the same as the terminal UI's (tui/words.go,
+// spec 6.2 and 6.4): sizes, a job's phase, the badges, the order of the
+// rows, the version states, the permissions. Pure functions: words.test.ts
+// checks them under Node.
+
+import type { Details, Job, Row, VersionInfo } from "./akapi.ts";
+
+// unitOf is the unit a size is written in, and its size (powers of 1000).
+function unitOf(bytes: number): [number, string] {
+	if (bytes >= 1e9) return [1e9, "GB"];
+	if (bytes >= 1e6) return [1e6, "MB"];
+	if (bytes >= 1e3) return [1e3, "KB"];
+	return [1, "bytes"];
+}
+
+// number is a value with one decimal under 10 ("8.1", "3"), none from 10.
+function number(value: number): string {
+	if (value >= 10) return Math.round(value).toString();
+	const text = (Math.round(value * 10) / 10).toFixed(1);
+	return text.endsWith(".0") ? text.slice(0, -2) : text;
+}
+
+// sizeText is "3 MB", "8.1 MB", "1.4 GB", "310 MB".
+export function sizeText(bytes: number | undefined): string {
+	const value = bytes ?? 0;
+	const [unit, name] = unitOf(value);
+	if (name === "bytes") return `${value} bytes`;
+	return `${number(value / unit)} ${name}`;
+}
+
+// ofText is "8.1 of 24 MB": done in the total's unit.
+export function ofText(done: number, total: number): string {
+	const [unit, name] = unitOf(total);
+	if (name === "bytes") return `${done} of ${total} bytes`;
+	return `${number(done / unit)} of ${number(total / unit)} ${name}`;
+}
+
+export const over = (job: Job): boolean => job.phase === "done" || job.phase === "failed" || job.phase === "cancelled";
+
+// phaseText is a running job's phase in words: "Resolving", "Downloading
+// 8.1 of 24 MB", "Checking", "Unpacking", "Linking".
+export function phaseText(job: Job): string {
+	if (job.kind === "remove" && !over(job)) return "Removing";
+	switch (job.phase) {
+		case "queued":
+			return "Waiting";
+		case "resolve":
+			return "Resolving";
+		case "download":
+			return job.total ? "Downloading " + ofText(job.done ?? 0, job.total) : "Downloading";
+		case "verify":
+			return "Checking";
+		case "unpack":
+			return "Unpacking";
+		case "link":
+			return "Linking";
+		case "done":
+			return "Done";
+		case "cancelled":
+			return "Cancelled";
+		case "failed":
+			return "Failed";
+	}
+	return job.phase;
+}
+
+// progressOf is how far a job is, 0 to 1.
+export function progressOf(job: Job): number {
+	const steps: Record<string, number> = { queued: 0, resolve: 0.02, verify: 0.85, unpack: 0.9, link: 0.97, done: 1 };
+	if (job.phase === "download") {
+		if (!job.total) return 0.05;
+		return 0.05 + (0.8 * (job.done ?? 0)) / job.total;
+	}
+	return steps[job.phase] ?? 0;
+}
+
+// failureText is the red line under a failed row.
+export function failureText(job: Job): string {
+	const what = ({ install: "Install", update: "Update", remove: "Remove" } as Record<string, string>)[job.kind] ?? "The job";
+	return (job.refused ? what + " refused: " : what + " failed: ") + (job.error ?? "");
+}
+
+export interface Badge {
+	text: string;
+	warn?: boolean;
+}
+
+const has = (row: Row, mark: string): boolean => (row.marks ?? []).includes(mark);
+
+// badges are a row's badges in words (text, not colour alone).
+export function badges(row: Row): Badge[] {
+	const made: Badge[] = [];
+	if (row.approved) made.push({ text: "Approved" });
+	if (has(row, "yanked")) made.push({ text: "Withdrawn" });
+	if (has(row, "revoked")) made.push({ text: "Dangerous", warn: true });
+	if (has(row, "key-changed")) made.push({ text: "Key changed", warn: true });
+	if (row.policy === "hold" && row.hold) made.push({ text: "Held at " + row.hold });
+	if (has(row, "source-unavailable")) made.push({ text: "source unavailable" });
+	if (has(row, "registry-expired")) made.push({ text: "registry expired", warn: true });
+	return made;
+}
+
+export const dangerous = (row: Row): boolean => has(row, "revoked");
+export const isInstalled = (row: Row): boolean => (row.installed ?? []).length > 0;
+
+// group is a row's place: installed with an update, installed, the rest.
+function group(row: Row): number {
+	if (isInstalled(row) && row.update) return 0;
+	if (isInstalled(row)) return 1;
+	return 2;
+}
+
+// matchOf is how well a row matches the words searched.
+function matchOf(row: Row, words: string): number {
+	const searched = words.trim().toLowerCase();
+	if (!searched) return 0;
+	const title = row.title.toLowerCase();
+	if (title.startsWith(searched)) return 0;
+	if (title.includes(searched)) return 1;
+	if (row.id.toLowerCase().includes(searched)) return 2;
+	return 3;
+}
+
+// sortRows orders the rows: by match quality while searching, then by
+// group, each by title, then ID.
+export function sortRows(rows: Row[], words: string): Row[] {
+	return rows.slice().sort((a, b) => {
+		const ma = matchOf(a, words), mb = matchOf(b, words);
+		if (ma !== mb) return ma - mb;
+		const ga = group(a), gb = group(b);
+		if (ga !== gb) return ga - gb;
+		const ta = a.title.toLowerCase(), tb = b.title.toLowerCase();
+		if (ta !== tb) return ta < tb ? -1 : 1;
+		return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+	});
+}
+
+export const titleOf = (row: Row): string => row.title || row.id;
+
+// mainAction is the row's main action (Ctrl+Enter): Install, Update, Open
+// (a desktop app), or none.
+export function mainAction(row: Row, job: Job | undefined): "install" | "update" | "open" | "cancel" | "" {
+	if (job && !over(job)) return "cancel";
+	if (!isInstalled(row)) return row.latest ? "install" : "";
+	if (row.update) return "update";
+	if (row.menu) return "open";
+	return "";
+}
+
+// installTip is "Install Search CLI 1.4.0, download 3.1 MB, 9.4 MB on disk".
+export function installTip(row: Row): string {
+	let text = `Install ${titleOf(row)} ${row.latest ?? ""}`.trimEnd();
+	if (row.size) text += `, download ${sizeText(row.size)}`;
+	if (row.unpacked) text += `, ${sizeText(row.unpacked)} on disk`;
+	return text;
+}
+
+// The update policies, as Versions offers them.
+export function policyWords(hold: string | undefined): string[] {
+	return ["Tell me", "Install automatically", hold ? "Hold at " + hold : "Hold at the active version"];
+}
+export const policies = ["notify", "auto", "hold"];
+
+const permissionWords: Record<string, string> = {
+	network: "network",
+	"files-home": "your home folder's files",
+	"files-all": "all your files",
+	camera: "the camera",
+	microphone: "the microphone",
+	location: "your location",
+	screen: "the screen",
+	notifications: "notifications",
+	autostart: "start at login",
+	devices: "devices",
+	system: "the system's settings",
+	admin: "administrator rights",
+};
+
+// permissionsText is "Asks for: network, your home folder's files".
+export function permissionsText(permissions: string[] | null | undefined): string {
+	if (!permissions?.length) return "Asks for nothing";
+	return "Asks for: " + permissions.map((p) => permissionWords[p] ?? p.replaceAll("-", " ")).join(", ");
+}
+
+// versionState is a version's state in words: Active, Installed,
+// Withdrawn, Dangerous, Approved; nothing for one only available.
+export function versionState(version: VersionInfo): string[] {
+	const words: string[] = [];
+	if (version.state === "active") words.push("Active");
+	if (version.state === "installed") words.push("Installed");
+	if (version.yanked) words.push("Withdrawn");
+	if (version.revoked) words.push("Dangerous");
+	if (version.approved) words.push("Approved");
+	if (!version.runs) words.push("not for this machine");
+	return words;
+}
+
+export const installCommand = (id: string): string => "appkatalog install " + id;
+
+export const shortDate = (text: string | undefined): string => (text ?? "").slice(0, 10);
+
+// storageText is the storage footer's text.
+export function storageText(apps: number, old: number, cache: number): string {
+	return `Apps ${sizeText(apps)} (old versions ${sizeText(old)}) · Cache ${sizeText(cache)}`;
+}
+
+// keyText is the publisher key's state in words.
+export function keyText(details: Details): string {
+	const trust = details.trust;
+	if (details.key === "changed" || trust?.changed) return "The publisher's key changed without a signed rotation: updates stop until you accept the new key.";
+	if (!trust?.id) return "Key not pinned yet: pinned at the first install.";
+	if (trust.vouched) return `Key vouched by ${trust.vouched}, pinned ${shortDate(trust.pinned)}`;
+	return `Key verified at ${details.publisher}, pinned ${shortDate(trust.pinned)}`;
+}
+
+// allowedChannels are the channels a subscription takes: it and every
+// more stable one (the app's list is most stable first).
+export function allowedChannels(channels: string[] | null | undefined, channel: string | undefined): string[] {
+	const all = channels ?? [];
+	const index = channel ? all.indexOf(channel) : -1;
+	return index < 0 ? all.slice(0, 1) : all.slice(0, index + 1);
+}

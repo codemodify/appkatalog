@@ -356,7 +356,11 @@ func (thisRef *Service) App(_ context.Context, id string) (akapi.Details, error)
 			seen[release.Version] = true
 			if i == len(source.parsed.Releases)-1 {
 				for _, folders := range [][]string{release.Data["*"], release.Data[thisRef.options.GOOS]} {
-					details.Data = append(details.Data, folders...)
+					for _, folder := range folders {
+						if path := thisRef.expandData(folder); path != "" {
+							details.Data = append(details.Data, path)
+						}
+					}
 				}
 				details.Permissions = release.Permissions
 				for _, shot := range release.Media.Screenshots {

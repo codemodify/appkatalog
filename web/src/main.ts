@@ -1,0 +1,456 @@
+// appkatalog's page (spec 6), the whole UI of appkatalog-wui and of
+// appkatalog-gui: one list of the daemon's merged catalogue, the details
+// window, Settings. It connects to the daemon through the server that
+// serves it (/clients), patches its rows in place as the daemon's states
+// change (no reloads), and shows each job's progress where the app is.
+
+import { connect, type Status } from "app-client-typescript";
+import { katalogStates, newKatalog, type Row } from "./akapi.ts";
+import { button, h, icon, picture } from "./dom.ts";
+import { openDetails, refreshDetails, detailsOpen } from "./details.ts";
+import { openRemove } from "./remove.ts";
+import { openSettings, refreshSettings } from "./settings.ts";
+import { cancel, call, install, jobFor, onCatalogue, onJobs, openApp, registryName, retry, running, state, tellCatalogue, tellJobs, update, updateAll } from "./store.ts";
+import { badges, failureText, installTip, isInstalled, mainAction, over, phaseText, progressOf, sizeText, sortRows, storageText, titleOf } from "./words.ts";
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const list = $("list");
+const search = $<HTMLInputElement>("search");
+const installedOnly = $<HTMLInputElement>("installed-only");
+const registryFilter = $<HTMLSelectElement>("registry-filter");
+
+let selected = ""; // the selected row's app ID
+const rowElements = new Map<string, HTMLElement>();
+let fetchedRevision = -1;
+let fetching = false;
+let fetchAgain = false;
+
+// --- the theme: Light or Dark, kept in this browser -------------------------------
+
+export function applyTheme(theme: string): void {
+	document.documentElement.dataset.theme = theme === "dark" ? "dark" : "light";
+}
+try {
+	applyTheme(localStorage.getItem("appkatalog-theme") ?? "light");
+} catch {
+	applyTheme("light");
+}
+
+// --- the window's own title bar in the GUI (desktop-web, the page draws it) ---------
+
+interface DesktopWeb {
+	minimize?: () => unknown;
+	toggleMaximize?: () => unknown;
+	close?: () => unknown;
+}
+function windowButtons(): void {
+	const bridge = (window as unknown as { desktopWeb?: DesktopWeb }).desktopWeb;
+	if (!bridge?.close) return;
+	$("window-buttons").hidden = false;
+	$("win-min").onclick = () => bridge.minimize?.();
+	$("win-max").onclick = () => bridge.toggleMaximize?.();
+	$("win-close").onclick = () => bridge.close?.();
+}
+windowButtons();
+window.addEventListener("desktopWebReady", windowButtons);
+
+// --- the rows -------------------------------------------------------------------------
+
+function filter() {
+	return { words: search.value.trim(), installed: installedOnly.checked, registry: registryFilter.value };
+}
+
+// fetchRows asks the daemon for the list again and patches it in place;
+// one fetch at a time, the last one asked for always made.
+async function fetchRows(): Promise<void> {
+	if (!state.katalog) return;
+	if (fetching) {
+		fetchAgain = true;
+		return;
+	}
+	fetching = true;
+	try {
+		const asked = filter();
+		const [rows, registries, storage] = await Promise.all([
+			call((k) => k.Catalogue(asked)),
+			call((k) => k.Registries()),
+			call((k) => k.Storage()),
+		]);
+		if (registries) {
+			state.registries = registries;
+			showRegistries();
+		}
+		if (storage) {
+			state.storage = storage;
+			$("storage-text").textContent = storageText(storage.apps, storage.old, storage.cache);
+		}
+		if (rows) {
+			state.rows = sortRows(rows, asked.words);
+			showRows();
+		}
+		tellCatalogue();
+	} finally {
+		fetching = false;
+		if (fetchAgain) {
+			fetchAgain = false;
+			fetchRows();
+		}
+	}
+}
+
+let searchTimer = 0;
+search.addEventListener("input", () => {
+	clearTimeout(searchTimer);
+	searchTimer = window.setTimeout(fetchRows, 80);
+});
+installedOnly.addEventListener("change", fetchRows);
+registryFilter.addEventListener("change", fetchRows);
+
+function showRegistries(): void {
+	const chosen = registryFilter.value;
+	const options = [h("option", { value: "" }, "All")];
+	for (const registry of state.registries) options.push(h("option", { value: registry.id }, registry.name || registry.id));
+	registryFilter.replaceChildren(...options);
+	registryFilter.value = state.registries.some((r) => r.id === chosen) ? chosen : "";
+}
+
+function showRows(): void {
+	const seen = new Set<string>();
+	let previous: Element | null = null;
+	for (const row of state.rows) {
+		seen.add(row.id);
+		const element = drawRow(row);
+		const at: Element | null = previous ? previous.nextElementSibling : list.firstElementChild;
+		if (at !== element) list.insertBefore(element, at);
+		previous = element;
+	}
+	for (const [id, element] of rowElements) {
+		if (!seen.has(id)) {
+			element.remove();
+			rowElements.delete(id);
+		}
+	}
+	if (!state.rows.some((row) => row.id === selected)) selected = state.rows[0]?.id ?? "";
+	markSelected(false);
+	const empty = $("empty");
+	empty.hidden = state.rows.length > 0;
+	empty.textContent = state.registries.length === 0 ? "No apps yet: add a registry in Settings." : "No app matches.";
+}
+
+// drawRow draws a row anew in its element (kept, so the list never jumps).
+function drawRow(row: Row): HTMLElement {
+	let element = rowElements.get(row.id);
+	if (!element) {
+		element = h("div", { class: "row", role: "option", id: "row-" + cssID(row.id) });
+		element.dataset.id = row.id;
+		element.addEventListener("click", () => select(row.id, true));
+		element.addEventListener("dblclick", () => openDetails(row.id));
+		rowElements.set(row.id, element);
+	}
+	const job = jobFor(row.id);
+	const live = job && !over(job) ? job : undefined;
+	const failed = job && job.phase === "failed" ? job : undefined;
+	const title = titleOf(row);
+	const publisher = row.publisher_name ? `${row.publisher_name} (${row.publisher})` : row.publisher;
+
+	const side = h("div", { class: "side" });
+	if (live) {
+		const bar = h("div", { class: "bar", role: "progressbar", "aria-label": phaseText(live), "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": Math.round(progressOf(live) * 100) },
+			h("div", { style: `width: ${Math.round(progressOf(live) * 100)}%` }));
+		side.append(h("div", { class: "progress" }, h("span", { class: "phase" }, phaseText(live)), bar,
+			button("Cancel", () => cancel(live.id), { title: `Cancel (Ctrl+.)` })));
+	} else {
+		side.append(versionPair(row), actionsOf(row));
+	}
+	const chips = h("div", { class: "chips" });
+	const names = row.registries ?? [];
+	if (names.length) {
+		const extra = names.length > 1 ? ` +${names.length - 1}` : "";
+		chips.append(h("span", { class: "chip", title: "Listed by " + names.map(registryName).join(", ") }, registryName(names[0]) + extra));
+	}
+	for (const badge of badges(row)) chips.append(h("span", { class: badge.warn ? "chip warn" : "chip" }, badge.text));
+	side.append(chips);
+
+	element.replaceChildren(
+		picture(row.icon, title, "icon"),
+		h("div", { class: "title" }, title),
+		h("div", { class: "id", title: publisher }, row.id),
+		h("div", { class: "summary" }, row.summary),
+		side,
+	);
+	// spec 6.2's grid: the side spans the three text lines
+	if (failed) {
+		element.append(h("div", { class: "failure", role: "alert" }, h("span", { title: failureText(failed) }, failureText(failed)),
+			failed.kind !== "remove" ? button("Retry", () => retry(failed)) : null,
+			button("Details", () => openDetails(row.id))));
+	}
+	element.classList.toggle("selected", row.id === selected);
+	element.setAttribute("aria-selected", String(row.id === selected));
+	element.setAttribute("aria-label", `${title}, ${row.id}`);
+	return element;
+}
+
+// versionPair is "(cloud) latest -> (pc) installed", the installed one red
+// while an update waits; "not installed" as plain text.
+function versionPair(row: Row): HTMLElement {
+	const pair = h("div", { class: "pair" });
+	const registry = registryName(row.source || (row.registries ?? [])[0] || "");
+	if (row.latest) pair.append(icon("cloud", `Latest in ${registry} on ${row.channel || "stable"}`), h("span", { class: "latest" }, row.latest));
+	if (isInstalled(row)) {
+		if (row.latest) pair.append(h("span", { class: "muted", "aria-hidden": "true" }, "→"));
+		pair.append(icon("pc", row.update ? "Installed and active: an update waits" : "Installed and active"),
+			h("span", { class: row.update ? "old installed" : "installed" }, row.active || "?"));
+	} else {
+		pair.append(h("span", { class: "muted not-installed" }, "not installed"));
+	}
+	return pair;
+}
+
+function actionsOf(row: Row): HTMLElement {
+	const actions = h("div", { class: "actions" });
+	switch (mainAction(row, running(row.id))) {
+		case "install":
+			actions.append(button(row.size ? `Install ${sizeText(row.size)}` : "Install", () => install(row.id), { class: "primary", title: installTip(row) + " (Ctrl+Enter)" }));
+			break;
+		case "update":
+			actions.append(button("Update", () => update(row.id), { class: "update", title: `Update ${titleOf(row)} to ${row.latest} (Ctrl+Enter)` }));
+			break;
+		case "open":
+			actions.append(button("Open", () => openApp(row), { title: `Start ${titleOf(row)} (Ctrl+Enter)` }));
+			break;
+	}
+	actions.append(button("Details", () => openDetails(row.id), { title: "Details (Enter)" }));
+	return actions;
+}
+
+function cssID(id: string): string {
+	return id.replace(/[^a-zA-Z0-9_-]/g, "_");
+}
+
+// --- the selection and the keys (spec 6.8) ----------------------------------------------
+
+function select(id: string, focus: boolean): void {
+	selected = id;
+	markSelected(true);
+	if (focus) list.focus();
+}
+
+function markSelected(scroll: boolean): void {
+	for (const [id, element] of rowElements) {
+		const on = id === selected;
+		element.classList.toggle("selected", on);
+		element.setAttribute("aria-selected", String(on));
+		if (on) {
+			list.setAttribute("aria-activedescendant", element.id);
+			if (scroll) element.scrollIntoView({ block: "nearest" });
+		}
+	}
+}
+
+function move(by: number | "home" | "end"): void {
+	if (!state.rows.length) return;
+	const index = state.rows.findIndex((row) => row.id === selected);
+	let next = by === "home" ? 0 : by === "end" ? state.rows.length - 1 : Math.min(state.rows.length - 1, Math.max(0, (index < 0 ? 0 : index) + by));
+	selected = state.rows[next].id;
+	markSelected(true);
+}
+
+function pageSize(): number {
+	const first = list.firstElementChild as HTMLElement | null;
+	return Math.max(1, Math.floor(list.clientHeight / (first?.offsetHeight || 60)) - 1);
+}
+
+function current(): Row | undefined {
+	return state.rows.find((row) => row.id === selected);
+}
+
+function mainOfSelected(): void {
+	const row = current();
+	if (!row) return;
+	const job = running(row.id);
+	switch (mainAction(row, job)) {
+		case "install":
+			install(row.id);
+			break;
+		case "update":
+			update(row.id);
+			break;
+		case "open":
+			openApp(row);
+			break;
+	}
+}
+
+function anyDialogOpen(): boolean {
+	return !!document.querySelector("dialog[open]");
+}
+
+function inText(target: EventTarget | null): boolean {
+	return target instanceof HTMLInputElement && ["text", "search", "number", "url"].includes(target.type) || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
+}
+
+document.addEventListener("keydown", (event) => {
+	const ctrl = event.ctrlKey || event.metaKey;
+	const key = event.key;
+	// the keys a dialog does not take: Settings over the details, F5
+	if (key === "F5") {
+		event.preventDefault(); // the browser's reload is taken over
+		refreshNow();
+		return;
+	}
+	if (anyDialogOpen()) return; // the dialogs' own keys (details.ts, settings.ts); Escape closes them
+	if (ctrl && key.toLowerCase() === "f" && !event.shiftKey) {
+		event.preventDefault();
+		search.focus();
+		search.select();
+	} else if (key === "Escape") {
+		if (search.value) {
+			event.preventDefault();
+			search.value = "";
+			fetchRows();
+		}
+	} else if (ctrl && event.shiftKey && key.toLowerCase() === "u") {
+		event.preventDefault();
+		if (state.catalogue.updates > 0) updateAll();
+	} else if (ctrl && key.toLowerCase() === "i" && !event.shiftKey) {
+		event.preventDefault();
+		installedOnly.checked = !installedOnly.checked;
+		fetchRows();
+	} else if (ctrl && key === ",") {
+		event.preventDefault();
+		openSettings();
+	} else if (ctrl && key === ".") {
+		event.preventDefault();
+		const job = current() && running(current()!.id);
+		if (job) cancel(job.id);
+	} else if (ctrl && key === "Enter") {
+		event.preventDefault();
+		mainOfSelected();
+	} else if (key === "Enter" && !ctrl && (event.target === list || event.target === search)) {
+		event.preventDefault();
+		if (selected) openDetails(selected);
+	} else if (key === "Delete" && !inText(event.target)) {
+		event.preventDefault();
+		const row = current();
+		if (row && isInstalled(row)) openRemove(row.id);
+	} else if (!inText(event.target) || event.target === search && (key === "ArrowUp" || key === "ArrowDown" || key === "PageUp" || key === "PageDown")) {
+		const moves: Record<string, number | "home" | "end"> = { ArrowUp: -1, ArrowDown: 1, PageUp: -pageSize(), PageDown: pageSize(), Home: "home", End: "end" };
+		if (key in moves && !ctrl && !event.altKey) {
+			event.preventDefault();
+			move(moves[key]);
+		}
+	}
+});
+
+// --- the title bar's buttons, the strip, the footer -------------------------------
+
+$("update-all").addEventListener("click", () => updateAll());
+$("settings-button").addEventListener("click", () => openSettings());
+$("refresh").addEventListener("click", () => refreshNow());
+$("clear-cache").addEventListener("click", async () => {
+	const storage = await call((k) => k.ClearCache());
+	if (storage) {
+		state.storage = storage;
+		$("storage-text").textContent = storageText(storage.apps, storage.old, storage.cache);
+	}
+});
+
+let refreshing = false;
+export async function refreshNow(): Promise<void> {
+	if (refreshing) return;
+	refreshing = true;
+	const refresh = $<HTMLButtonElement>("refresh");
+	refresh.textContent = "Refreshing…";
+	refresh.disabled = true;
+	await call((k) => k.Refresh(""));
+	refresh.textContent = "Refresh";
+	refresh.disabled = false;
+	refreshing = false;
+	fetchRows();
+}
+
+function showCounts(): void {
+	const count = state.catalogue.updates;
+	$("installed-label").textContent = `Installed only (${count})`;
+	const updateAllButton = $("update-all");
+	updateAllButton.hidden = count === 0;
+	updateAllButton.textContent = `Update all (${count})`;
+	document.title = count ? `appkatalog (${count})` : "appkatalog";
+}
+
+function showStrip(): void {
+	const strip = $("strip");
+	const lines: HTMLElement[] = [];
+	if (state.link) lines.push(h("div", { class: state.link.startsWith("connecting") ? "note" : "problem", role: "status" }, state.link));
+	for (const problem of state.catalogue.problems ?? []) lines.push(h("div", { class: "problem", role: "alert" }, problem.text));
+	strip.replaceChildren(...lines);
+}
+
+// --- the connection ---------------------------------------------------------------------
+
+onJobs(() => {
+	for (const row of state.rows) drawRow(row);
+	markSelected(false);
+});
+
+function statusText(status: Status): string {
+	switch (status.phase) {
+		case "connected":
+			return "";
+		case "connecting":
+			return "connecting to appkatalogd…";
+		case "waiting":
+			return `appkatalogd cannot be reached${status.error ? ": " + status.error : ""}; trying again`;
+	}
+	return "the connection to appkatalogd ended";
+}
+
+const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+connect({
+	url: `${scheme}//${location.host}/clients`,
+	name: "appkatalog-page",
+	reconnect: true,
+	onStatus: (status) => {
+		state.link = statusText(status);
+		showStrip();
+	},
+	onConnected: () => {
+		fetchedRevision = -1;
+		fetchRows();
+	},
+	states: katalogStates({
+		"katalog.jobs": (value) => {
+			state.jobs = value?.jobs ?? [];
+			tellJobs();
+		},
+		"katalog.catalogue": (value) => {
+			if (!value) return;
+			state.catalogue = value;
+			showCounts();
+			showStrip();
+			if (value.revision !== fetchedRevision) {
+				fetchedRevision = value.revision;
+				fetchRows();
+			}
+		},
+	}),
+})
+	.then((connection) => {
+		state.katalog = newKatalog(connection);
+		state.link = "";
+		showStrip();
+		fetchRows();
+	})
+	.catch((error) => {
+		state.link = "appkatalogd cannot be reached: " + String(error?.message ?? error);
+		showStrip();
+	});
+
+onCatalogue(() => {
+	if (detailsOpen()) refreshDetails();
+	refreshSettings();
+});
+
+showCounts();
+showStrip();
+list.focus();

@@ -16,6 +16,7 @@ import (
 )
 
 //go:generate go run goframework.io/app-plugin/stub Katalog
+//go:generate go run goframework.io/app-plugin/stub -typescript ../web/src/akapi.ts -client app-client-typescript -states Katalog=KatalogStates Katalog
 
 // Version is the API's version.
 const Version = "0.1.0"
@@ -197,7 +198,8 @@ type Details struct {
 	Versions    []VersionInfo     `json:"versions"`
 	// Key is the publisher key's state: "pinned", "first-install",
 	// "changed" (updates stop until accepted).
-	Key  string   `json:"key,omitempty"`
+	Key string `json:"key,omitempty"`
+	// Data are its data folders, as paths on this machine.
 	Data []string `json:"data,omitempty"`
 	Pins []Pin    `json:"pins,omitempty"`
 	// DescriptionHTML is Description as safe HTML (no raw HTML, links to

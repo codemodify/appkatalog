@@ -1,14 +1,55 @@
 {
   "app": "appkatalog",
   "programs": [
-    {"name": "appkatalogd", "dir": ".", "package": "./daemon"},
-    {"name": "appkatalog", "dir": ".", "package": "./cli"},
-    {"name": "appkatalog-shim", "dir": ".", "package": "./shim"},
-    {"name": "appkatalog-packager", "dir": ".", "package": "./packager"}
+    {
+      "name": "appkatalogd",
+      "dir": ".",
+      "package": "./daemon"
+    },
+    {
+      "name": "appkatalog",
+      "dir": ".",
+      "package": "./cli"
+    },
+    {
+      "name": "appkatalog-shim",
+      "dir": ".",
+      "package": "./shim"
+    },
+    {
+      "name": "appkatalog-packager",
+      "dir": ".",
+      "package": "./packager"
+    },
+    {
+      "name": "appkatalog-tui",
+      "dir": ".",
+      "package": "./tui"
+    },
+    {
+      "name": "appkatalog-wui",
+      "dir": ".",
+      "package": "./wui"
+    }
   ],
-  "links": {"appk": "appkatalog"},
+  "links": {
+    "appk": "appkatalog"
+  },
   "tests": [
-    {"dir": ".", "go": "-race ./..."}
+    {
+      "dir": ".",
+      "go": "-race ./..."
+    },
+    {
+      "dir": "web",
+      "run": "node --test src/"
+    }
   ],
-  "vm": {"timeout": 600, "screen": [1366, 768]}
+  "vm": {
+    "timeout": 1200,
+    "screen": [
+      1366,
+      768
+    ]
+  }
 }
