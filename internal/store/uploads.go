@@ -174,6 +174,9 @@ func (thisRef *Store) Upload(ctx context.Context, request *http.Request) (pack.U
 	if err != nil {
 		return pack.UploadState{}, err
 	}
+	if !thisRef.publishers.Allow(body.Publisher) {
+		return pack.UploadState{}, refuse(http.StatusTooManyRequests, "%s: too many uploads: wait and try again", body.Publisher)
+	}
 	if uploaded.Signature.Key != keyID {
 		return pack.UploadState{}, refuse(http.StatusUnauthorized, "the upload is signed by %s, the request by %s: one key signs both", uploaded.Signature.Key, keyID)
 	}
@@ -183,7 +186,13 @@ func (thisRef *Store) Upload(ctx context.Context, request *http.Request) (pack.U
 	}
 	if keptData, err := pack.Proof(thisRef.config.Folder, body.Publisher); err == nil && keptData != nil {
 		if kept, err := format.ParseProof(keptData, body.Publisher); err == nil && !continues(kept, proof, keyID) {
-			return pack.UploadState{}, refuse(http.StatusForbidden, "%s: the key %s is not one the store pinned, nor reached from one by a signed rotation: the publisher's key changed (ask the store's curators)", body.Publisher, keyID)
+			thisRef.lock.Lock()
+			if thisRef.state.KeyChanges[body.Publisher].Key != keyID {
+				thisRef.state.KeyChanges[body.Publisher] = KeyChange{Key: keyID, Seen: thisRef.stamp()}
+				thisRef.logEvent(body.Publisher, "upload refused: a new key with no signed rotation", keyID, "")
+			}
+			thisRef.lock.Unlock()
+			return pack.UploadState{}, refuse(http.StatusForbidden, "%s: the key %s is not one the store pinned, nor reached from one by a signed rotation: the publisher's key changed. A store curator can accept it after checking your proof location", body.Publisher, keyID)
 		}
 	}
 

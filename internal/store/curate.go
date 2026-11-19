@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/codemodify/appkatalog/internal/format"
@@ -124,6 +125,46 @@ func (thisRef *Store) RemovePublisher(publisher, curator, reason string) error {
 		thisRef.lock.Unlock()
 	}
 	return err
+}
+
+// AcceptKey takes a publisher's proof file as its location says it now
+// in place of the one the store pinned: the new key a publisher who lost
+// theirs could not rotate to (the owner, 2026-11-19). The curator checked
+// the proof location; it is logged with how; users see the key change
+// as usual (the index's keys change).
+func (thisRef *Store) AcceptKey(ctx context.Context, publisher, curator, reason string) error {
+	if reason == "" {
+		return fmt.Errorf("say how the new key was checked")
+	}
+	data, proof, err := thisRef.proof(ctx, publisher)
+	if err != nil {
+		return fmt.Errorf("%s's proof location: %w", publisher, err)
+	}
+	var keys []string
+	for _, key := range proof.Keys {
+		keys = append(keys, key.ID)
+	}
+	err = thisRef.change(curator, "accepted a new key (no signed rotation)", publisher+" "+strings.Join(keys, ","), reason, func() error {
+		return pack.ReplaceProof(thisRef.config.Folder, publisher, data, thisRef.config.Now())
+	})
+	if err == nil {
+		thisRef.lock.Lock()
+		delete(thisRef.state.KeyChanges, publisher)
+		thisRef.saver.Changed()
+		thisRef.lock.Unlock()
+	}
+	return err
+}
+
+// KeyChanges are the publishers whose uploads were refused for a new key.
+func (thisRef *Store) KeyChanges() map[string]KeyChange {
+	thisRef.lock.Lock()
+	defer thisRef.lock.Unlock()
+	copied := map[string]KeyChange{}
+	for key, value := range thisRef.state.KeyChanges {
+		copied[key] = value
+	}
+	return copied
 }
 
 // Publishers are the publishers a curator let in, and when.

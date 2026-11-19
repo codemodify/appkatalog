@@ -19,7 +19,6 @@ import (
 	"github.com/codemodify/appkatalog/internal/pack"
 	"github.com/codemodify/appkatalog/internal/pagesrv"
 	httpserver "goframework.io/networking-http-server"
-	"goframework.io/resilience"
 )
 
 // ServerConfig is where the store is reached.
@@ -47,9 +46,9 @@ func (thisRef *Store) Handler(config ServerConfig) (handler http.Handler, err er
 		return nil, errors.New("the store listens off the loopback interface: give the names it is reached by (hosts)")
 	}
 	origins := httpserver.Origins(httpserver.OriginsOf(config.Listen, config.Hosts...)...)
-	limiter := resilience.NewLimiter(20, 60)
+	addresses := newKeyedLimiter(thisRef.config.AddressRate, thisRef.config.AddressBurst, nil)
 	mux := httpserver.NewMux(httpserver.Hosts(names...), httpserver.SecurityHeaders(""), httpserver.Recover(nil))
-	api := mux.With(httpserver.RateLimit(limiter, 5*time.Second), httpserver.BodyLimit(format.MaxUpload))
+	api := mux.With(perAddress(addresses, 5*time.Second), httpserver.BodyLimit(format.MaxUpload))
 	api.HandleFunc("POST "+pack.StoreUploads, func(w http.ResponseWriter, r *http.Request) {
 		state, err := thisRef.Upload(r.Context(), r)
 		if err != nil {
@@ -181,6 +180,8 @@ func (thisRef *review) routes(mux *httpserver.Mux, origins httpserver.Middleware
 			return thisRef.store.RevokeKey(strings.TrimSpace(r.PostFormValue("publisher")), strings.TrimSpace(r.PostFormValue("key")), since, curator, reason)
 		case "remove-publisher":
 			return thisRef.store.RemovePublisher(strings.TrimSpace(r.PostFormValue("publisher")), curator, reason)
+		case "accept-key":
+			return thisRef.store.AcceptKey(r.Context(), strings.TrimSpace(r.PostFormValue("publisher")), curator, reason)
 		}
 		return errors.New("no such action")
 	})))
@@ -284,6 +285,7 @@ type view struct {
 	DiffLines       []diffLine
 	Apps            []appRow
 	Publishers      []publisherRow
+	KeyChanges      []keyChangeRow
 	Log             []Event
 }
 
@@ -295,6 +297,8 @@ type appRow struct {
 }
 
 type publisherRow struct{ ID, Since string }
+
+type keyChangeRow struct{ Publisher, Key, Seen string }
 
 func (thisRef *review) queue(_ *http.Request, v *view) int {
 	v.Title, v.Page = "The queue", "queue"
@@ -356,6 +360,9 @@ func (thisRef *review) registry(_ *http.Request, v *view) int {
 	}
 	for id, since := range thisRef.store.Publishers() {
 		v.Publishers = append(v.Publishers, publisherRow{ID: id, Since: since})
+	}
+	for publisher, change := range thisRef.store.KeyChanges() {
+		v.KeyChanges = append(v.KeyChanges, keyChangeRow{Publisher: publisher, Key: change.Key, Seen: change.Seen})
 	}
 	return http.StatusOK
 }
@@ -423,6 +430,10 @@ form.inline{display:inline} input[type=text]{min-width:220px} button{cursor:poin
 <section><h2>Publishers</h2><table>{{range .Publishers}}<tr><td>{{.ID}}</td><td class="muted">let in {{.Since}}</td><td>
 <form class="inline" method="post" action="/review/takedown"><input type="hidden" name="back" value="/review/registry"><input type="hidden" name="publisher" value="{{.ID}}"><input type="hidden" name="action" value="remove-publisher">
 <input type="text" name="reason" aria-label="Reason" placeholder="Reason" required> <button type="submit">Remove the publisher</button></form></td></tr>{{end}}</table>
+<h2>New keys refused</h2>{{if not .KeyChanges}}<p class="muted">None.</p>{{end}}<p class="muted">A publisher who lost their key cannot sign a rotation: check their proof location says the new key (and that they say so elsewhere), then accept it. Users see the key change as usual.</p>
+<table>{{range .KeyChanges}}<tr><td>{{.Publisher}}</td><td>{{.Key}}</td><td class="muted">refused {{.Seen}}</td><td>
+<form class="inline" method="post" action="/review/takedown"><input type="hidden" name="back" value="/review/registry"><input type="hidden" name="publisher" value="{{.Publisher}}"><input type="hidden" name="action" value="accept-key">
+<input type="text" name="reason" aria-label="How it was checked" placeholder="How it was checked" required> <button type="submit">Accept the new key</button></form></td></tr>{{end}}</table>
 <h2>Revoke a publisher's key</h2><form method="post" action="/review/takedown"><input type="hidden" name="back" value="/review/registry"><input type="hidden" name="action" value="revoke-key">
 <input type="text" name="publisher" aria-label="Publisher" placeholder="Publisher ID" required> <input type="text" name="key" aria-label="Key ID" placeholder="Key ID" required>
 <input type="text" name="since" aria-label="Compromised since" placeholder="Compromised since (2026-11-18T00:00:00Z)" required> <input type="text" name="reason" aria-label="Reason" placeholder="Reason" required> <button type="submit">Revoke the key</button></form></section>

@@ -980,6 +980,28 @@ func Manifest(dir, app string) (format.Parsed, bool, error) {
 	return registryFolder.manifest(app)
 }
 
+// ReplaceProof puts a publisher's proof file, as read from its location
+// now, in place of the copy the registry folder keeps (a curator accepting
+// a new key the publisher could not rotate to: spec 9.4); checked is when.
+func ReplaceProof(dir, publisher string, data []byte, checked time.Time) error {
+	if _, err := format.ParseProof(data, publisher); err != nil {
+		return err
+	}
+	registryFolder, err := openFolder(context.Background(), dir)
+	if err != nil {
+		return err
+	}
+	defer registryFolder.Close()
+	if _, ok := registryFolder.source.Publishers[publisher]; !ok {
+		return fmt.Errorf("%s publishes nothing here", publisher)
+	}
+	if err := vfs.WriteFile(registryFolder.ctx, registryFolder.fsys, proofPath(publisher), data, vfs.Mode(0o644)); err != nil {
+		return err
+	}
+	registryFolder.source.Publishers[publisher] = stamp(checked)
+	return registryFolder.saveSource()
+}
+
 // Proof is the copy of a publisher's proof file the registry folder keeps,
 // nil when it keeps none.
 func Proof(dir, publisher string) ([]byte, error) {

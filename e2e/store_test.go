@@ -253,6 +253,40 @@ func TestStore(t *testing.T) {
 	}
 	corrupt.Store(false)
 
+	// the publisher lost their key: the new one, refused, is listed for the
+	// curators, who accept it after checking the proof location; the next
+	// upload goes live; the daemon sees the key change as usual
+	lost, lostKey := w.proof, w.publisher
+	w.proof, w.publisher = proofWith(t, w, []sign.Public{thief2.Public()}, nil), thief2
+	answer, err = browser.Get("https://example.com/review/registry")
+	must(t, err)
+	page, _ := io.ReadAll(answer.Body)
+	answer.Body.Close()
+	if !strings.Contains(string(page), "New keys refused") || !strings.Contains(string(page), thief2.ID) {
+		t.Fatalf("the refused key not listed:\n%s", page)
+	}
+	if page := post("/review/takedown", url.Values{"action": {"accept-key"}, "publisher": {"example.com"}, "reason": {""}, "back": {"/review/registry"}}); !strings.Contains(page, "say how") {
+		t.Fatalf("a key accepted without saying how it was checked:\n%s", page)
+	}
+	post("/review/takedown", url.Values{"action": {"accept-key"}, "publisher": {"example.com"}, "reason": {"Lost laptop; confirmed by phone"}, "back": {"/review/registry"}})
+	w.now = w.now.Add(time.Minute)
+	urls("3.1")
+	renewed, err := (pack.Store{Base: "https://example.com", Key: thief2, HTTP: client}).Publish(background, w.release(app{name: "hello", version: "3.1", seq: 6}))
+	if err != nil || renewed.State != "live" {
+		t.Fatalf("the accepted key's upload: %+v %v", renewed, err)
+	}
+	if len(service.KeyChanges()) != 0 {
+		t.Fatal("the key change still listed")
+	}
+	d.s.Refresh(background, w.registryID)
+	jobs, err := d.s.Update(background, akapi.UpdateRequest{IDs: []string{"example.com/hello"}})
+	must(t, err)
+	refusedWith(t, d.wait(jobs[0], nil), "changed without a signed rotation")
+	if rows, _ := d.s.Catalogue(background, akapi.Filter{}); !strings.Contains(strings.Join(rows[0].Marks, " "), "key-changed") {
+		t.Fatalf("the key change not seen by the daemon: %+v", rows[0])
+	}
+	w.proof, w.publisher = lost, lostKey
+
 	// the publisher removed: no longer listed
 	post("/review/takedown", url.Values{"action": {"remove-publisher"}, "publisher": {"example.com"}, "reason": {"Spam"}, "back": {"/review/registry"}})
 	d.s.Refresh(background, w.registryID)

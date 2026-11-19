@@ -2670,8 +2670,11 @@ GET /api/v1/uploads/<id>  (signed the same way)     https urls and checks size a
 
 - Yanks by the publisher (filled in): `POST /api/v1/yank` signed the same
   way, for their own versions.
-- Rate limits per publisher and per address (networking-http-server
-  `RateLimit`, `Shed`, `BodyLimit` 1 MiB: records only).
+- Rate limits per publisher and per address (the owner, 2026-11-19;
+  built: a token bucket per address on the whole API, 5 a second, 30 at
+  once, and per publisher on what it signs, one each 5 seconds, 20 at
+  once; store.json's `limits`; 429 with Retry-After), `BodyLimit` 1 MiB:
+  records only.
 
 ### 9.2 Checks run on every upload
 Schema and every validation rule of 2.3; signatures; `seq` higher than any
@@ -2708,6 +2711,13 @@ curators, decision):
   clients warn and offer removal.
 - **Remove publisher**: dropped from the index with all their apps; their
   installed apps show "no longer listed".
+- **Accept a new key** (the owner, 2026-11-19): a publisher who lost their
+  key cannot sign a rotation, so the store refuses their uploads (403)
+  and lists the new key under "New keys refused"; a curator checks the
+  proof location (and the publisher, by other means) and accepts it,
+  saying how it was checked: the store takes the proof file as it is now,
+  the index's keys change, users see the key change as usual (accepted in
+  the app's details, or refused by a brand).
 Each takes a reason (shown to users) and is logged with the curator's
 name.
 
@@ -2747,7 +2757,8 @@ static serving, ETags), behind ACME TLS (networking-acme).
   session cookie (HttpOnly, SameSite=Strict, Secure over TLS), every
   change checked by Origins. Pages: the queue, an item (approve, reject
   with a reason), takedowns and badges (approve with the store's approval
-  key, yank, revoke a version, revoke a key, remove a publisher), the log.
+  key, yank, revoke a version, revoke a key, remove a publisher, accept a
+  new key refused for want of a rotation), the log.
 - The publishers' API: `POST /api/v1/uploads`, `GET /api/v1/uploads/<id>`,
   `POST /api/v1/yank`; the packager's `publish`, `store status`, `store
   yank`. Static files under `/registry/`: the index, the hash-named

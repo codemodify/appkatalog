@@ -52,6 +52,11 @@ type Config struct {
 	// HTTP reads proof files and the releases' files; nil is
 	// networking-http-client's with timeouts.
 	HTTP *http.Client
+	// AddressRate and AddressBurst limit each address's API requests (a
+	// second's worth, and at once: 5, 30 by default); PublisherRate and
+	// PublisherBurst each publisher's signed requests (0.2, 20).
+	AddressRate, PublisherRate   float64
+	AddressBurst, PublisherBurst int
 	// Now is the clock.
 	Now func() time.Time
 	// Log hears what the store does.
@@ -67,6 +72,9 @@ type Store struct {
 	state persisted
 	// work serialises changes to the registry folder and index builds.
 	work sync.Mutex
+	// publishers limits each publisher's API requests (an address's are
+	// the server's: Handler).
+	publishers *keyedLimiter
 }
 
 // persisted is state.json.
@@ -78,6 +86,15 @@ type persisted struct {
 	Nonces map[string]string `json:"nonces"`
 	Log    []Event           `json:"log"`
 	Next   int               `json:"next"`
+	// KeyChanges are the publishers whose uploads were refused for a key
+	// the store did not pin and no rotation reaches: the key, and when.
+	KeyChanges map[string]KeyChange `json:"key_changes,omitempty"`
+}
+
+// KeyChange is a publisher's upload refused for a new key.
+type KeyChange struct {
+	Key  string `json:"key"`
+	Seen string `json:"seen"`
 }
 
 type upload struct {
@@ -107,6 +124,12 @@ func New(ctx context.Context, config Config) (*Store, error) {
 	if config.Log == nil {
 		config.Log = func(string, ...any) {}
 	}
+	if config.AddressRate <= 0 || config.AddressBurst <= 0 {
+		config.AddressRate, config.AddressBurst = 5, 30
+	}
+	if config.PublisherRate <= 0 || config.PublisherBurst <= 0 {
+		config.PublisherRate, config.PublisherBurst = 0.2, 20
+	}
 	if config.HTTP == nil {
 		config.HTTP = httpclient.Client(httpclient.AttemptTimeout(30*time.Second), httpclient.Timeout(5*time.Minute))
 	}
@@ -135,7 +158,10 @@ func New(ctx context.Context, config Config) (*Store, error) {
 	if saved.Nonces == nil {
 		saved.Nonces = map[string]string{}
 	}
-	thisRef := &Store{config: config, state: saved}
+	if saved.KeyChanges == nil {
+		saved.KeyChanges = map[string]KeyChange{}
+	}
+	thisRef := &Store{config: config, state: saved, publishers: newKeyedLimiter(config.PublisherRate, config.PublisherBurst, nil)}
 	thisRef.saver = statefile.NewSaver(folder, "state.json", thisRef.snapshot, statefile.Delay(100*time.Millisecond), statefile.Indent("\t"))
 	return thisRef, nil
 }
@@ -153,6 +179,10 @@ func (thisRef *Store) snapshot() persisted {
 	copied.Nonces = map[string]string{}
 	for key, value := range thisRef.state.Nonces {
 		copied.Nonces[key] = value
+	}
+	copied.KeyChanges = map[string]KeyChange{}
+	for key, value := range thisRef.state.KeyChanges {
+		copied.KeyChanges[key] = value
 	}
 	return copied
 }

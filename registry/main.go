@@ -65,6 +65,15 @@ type Config struct {
 	// Curators are the curators' tokens' SHA-256 (hex) by name
 	// (appkatalog-registry curator-token --name NAME).
 	Curators map[string]string `json:"curators"`
+	// Limits are the API's rate limits: each address's and each
+	// publisher's requests a second, and at once (5, 30 and 0.2, 20 by
+	// default).
+	Limits struct {
+		AddressRate    float64 `json:"address_rate,omitempty"`
+		AddressBurst   int     `json:"address_burst,omitempty"`
+		PublisherRate  float64 `json:"publisher_rate,omitempty"`
+		PublisherBurst int     `json:"publisher_burst,omitempty"`
+	} `json:"limits,omitempty"`
 	// Proofs are proof files the operator gives for publishers whose
 	// proof location the service cannot read (air-gapped), by publisher.
 	Proofs map[string]string `json:"proofs,omitempty"`
@@ -164,7 +173,8 @@ func serve(file string) error {
 				}
 			}
 			service, err = store.New(start, store.Config{Folder: c.Folder, State: c.State, IndexKey: indexKey, ApprovalKey: approvalKey,
-				Curators: c.Curators, Proofs: proofs, Log: a.Log.Infof})
+				Curators: c.Curators, Proofs: proofs, Log: a.Log.Infof,
+				AddressRate: c.Limits.AddressRate, AddressBurst: c.Limits.AddressBurst, PublisherRate: c.Limits.PublisherRate, PublisherBurst: c.Limits.PublisherBurst})
 			if err != nil {
 				return err
 			}
