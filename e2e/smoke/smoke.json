@@ -36,6 +36,16 @@
       "dir": ".",
       "package": "./gui",
       "tags": "fat"
+    },
+    {
+      "name": "appkatalog-registry",
+      "dir": ".",
+      "package": "./registry"
+    },
+    {
+      "name": "testca",
+      "dir": ".",
+      "package": "./e2e/smoke/testca"
     }
   ],
   "links": {

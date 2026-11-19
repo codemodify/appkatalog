@@ -13,7 +13,9 @@ Settings, Alt+X), the CLI's switch and folder pin, the web UI in
 Chromium by its launch link (vm_wui.py: install with live progress,
 Update, Update all, details, make active, Settings, the keys), the GUI
 (vm_gui.py: desktop-web fat, its own title bar, the keys), the
-attacks the daemon must refuse and the removal with the app's data.
+attacks the daemon must refuse, the removal with the app's data, and
+the store (vm_store.py: appkatalog-registry over TLS from a test CA,
+publish, a curator's approve in Chromium, install, badge, yank).
 """
 
 import json
@@ -195,6 +197,7 @@ def smoke(s):
     from vm_tui import smoke_tui
     from vm_wui import smoke_wui
     from vm_gui import smoke_gui
+    from vm_store import smoke_store
     smoke_tui(s, home, APP)
 
     with s.step("the CLI: a switch back and forth"):
@@ -262,3 +265,5 @@ def smoke(s):
             s.check(not gone.exists(), f"{gone} gone")
         listed = run(s, home, ["appkatalog", "list", "--installed", "--json"])
         s.check(json.loads(listed)["apps"] == [], "nothing installed", listed)
+
+    smoke_store(s, work, keys, icon_png, run, OFFLINE)

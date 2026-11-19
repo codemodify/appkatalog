@@ -10,8 +10,8 @@ every owner decision.
 Programs (spec 1): appkatalogd (daemon, owns state), appkatalog (CLI,
 also `appk`), appkatalog-shim, appkatalog-packager: **built (M1)**;
 appkatalog-tui, appkatalog-wui and appkatalog-gui (desktop-web fat,
-PageTitleBar): **built (M2)**; appkatalog-registry (the
-store service, M3), appkatalog-fleet (M4): not yet.
+PageTitleBar): **built (M2)**; appkatalog-registry (the store
+service): **built (M3)**; appkatalog-fleet (M4): not yet.
 
 ## Layout
 | folder | is |
@@ -33,6 +33,9 @@ store service, M3), appkatalog-fleet (M4): not yet.
 | `wui/` | appkatalog-wui (127.0.0.1:50140, sign-in on; `link`, `open`) |
 | `tui/` | appkatalog-tui (terminal-ui, terminal-ui-widgets) |
 | `gui/` | appkatalog-gui (desktop-web fat, `go build -tags fat ./gui`; frameless, PageTitleBar; the page's loopback server per window; tray: Open, Update all (N), Quit, the count on the icon (R308); notifications; start at login asked at the first start) |
+| `registry/`, `internal/store/` | appkatalog-registry, the store service (spec 9): signed uploads, checks, the review page, takedowns, the static registry it serves |
+| `internal/unpack/` | the install pipeline's unpacking, shared by appkatalogd and the store's checks |
+| `e2e/smoke/testca/` | test tooling: a throwaway CA for the store's VM steps (never shipped) |
 | `internal/open/` | Open: an installed app's shim started detached from the UI's process |
 | `e2e/` | the threats of spec 3.7 as tests (in process), TestSmoke (the built programs), `e2e/smoke/` the pre-try gate's entry |
 
@@ -117,6 +120,38 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
     just-opened terminal answered late, Ctrl+Enter came as Enter).
     Rebuild the wrapper whenever fat-native changes.
 
+- **2026-11-19: M3, the store service**: caps in MB (ddbee78); the store
+  (see the commit after it): `internal/store` and appkatalog-registry
+  over `internal/pack`'s registry folder; `internal/unpack` shared with
+  the daemon; the packager's `publish`, `store status`, `store yank`;
+  e2e TestStore (publish, a new publisher waiting, the curator's sign-in
+  and approve, the daemon installing, a known publisher live at once, the
+  badge, the publisher's yank, the revoke, the removal, a replay, another
+  key, a taken-over proof location, a corrupt file, the folder's private
+  files); the VM's store steps (vm_store.py: a test CA, the store over
+  TLS, publish, approve in Chromium, install, badge, yank). Gate PASS.
+  Try: try/build.sh appkatalog, try/appkatalog-test-registry.sh,
+  try/appkatalog-TRY.txt (nothing launched).
+
+## M3 decisions where the spec was silent (for the owner to confirm)
+1. Curators sign in with tokens only; the challenge signed with a
+   curator's key (spec 9.3 "filled in") is not built.
+2. A store's files must be at https:// URLs; every URL of every file is
+   fetched and checked at each upload.
+3. `proofs` in the store's config: proof files the operator gives for
+   publishers whose proof location the store cannot read (air-gapped).
+4. `review_listen`: a second, loopback-only address without TLS for the
+   review page (curators through ssh -L); the main one needs TLS off the
+   loopback interface.
+5. A removed publisher's next upload waits for a curator again.
+6. A key the store pinned that changes without a signed rotation is
+   refused (403); there is no curator action to accept it yet.
+7. Rate limits are one bucket for the whole API (20/s, burst 60), not
+   per publisher and per address.
+8. The archive scan unpacks every platform's archive with a 16 GB cap.
+9. The store serves no files (hosting later, 9.6) and writes to a disk
+   folder only (no vfs-source-remote-s3 target yet).
+
 ## M2 decisions (the owner answered, 2026-11-18; docs/decisions.md "M2")
 Built after the answers (d509834, 86f0bb6; gate PASS 20:17): vouched keys
 are a fallback only, and the policy setting `vouched: off` (brand config,
@@ -190,4 +225,4 @@ the daemon's own numeric parts today).
 1. The owner tries M1/M2 (CLI, TUI, WUI) and answers the decisions above.
 2. tools/footprint-apps.json: add appkatalog's four programs (the
    framework's tool; its baseline file had someone else's edits).
-3. M3 store, M4 fleet, M5 brands/other OSes/packages.
+3. M4 fleet, M5 brands/other OSes/packages.

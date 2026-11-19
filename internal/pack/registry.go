@@ -925,3 +925,72 @@ func BuildIndex(dir string, indexKey sign.Secret, options IndexOptions) error {
 	source.Serial = serial
 	return registryFolder.saveSource()
 }
+
+// RemovePublisher drops a publisher from the registry (spec 9.4): every
+// app of theirs (their working manifests) and their proof file's copy;
+// the next index lists none of them, so their installed apps show "no
+// longer listed". It returns the apps removed.
+func RemovePublisher(dir, publisher string) ([]string, error) {
+	ctx := context.Background()
+	if err := format.CheckPublisherID(publisher); err != nil {
+		return nil, err
+	}
+	registryFolder, err := openFolder(ctx, dir)
+	if err != nil {
+		return nil, err
+	}
+	defer registryFolder.Close()
+	var removed []string
+	for entry, err := range vfs.Walk(ctx, registryFolder.fsys, "apps") {
+		if errors.Is(err, fs.ErrNotExist) {
+			break
+		}
+		if err != nil {
+			return removed, err
+		}
+		id, ok := strings.CutSuffix(strings.TrimPrefix(entry.Path, "apps/"), ".json")
+		if entry.Kind != vfs.FileKind || !ok || strings.Contains(path.Base(id), ".") || format.CheckAppID(id) != nil {
+			continue
+		}
+		if owner, _, err := format.SplitAppID(id); err != nil || owner != publisher {
+			continue
+		}
+		removed = append(removed, id)
+	}
+	for _, id := range removed {
+		if err := registryFolder.fsys.Remove(ctx, manifestPath(id)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return removed, err
+		}
+	}
+	if err := registryFolder.fsys.Remove(ctx, proofPath(publisher)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return removed, err
+	}
+	delete(registryFolder.source.Publishers, publisher)
+	return removed, registryFolder.saveSource()
+}
+
+// Manifest is an app's working manifest in the registry folder dir; ok
+// false when the registry has none.
+func Manifest(dir, app string) (format.Parsed, bool, error) {
+	registryFolder, err := openFolder(context.Background(), dir)
+	if err != nil {
+		return format.Parsed{}, false, err
+	}
+	defer registryFolder.Close()
+	return registryFolder.manifest(app)
+}
+
+// Proof is the copy of a publisher's proof file the registry folder keeps,
+// nil when it keeps none.
+func Proof(dir, publisher string) ([]byte, error) {
+	registryFolder, err := openFolder(context.Background(), dir)
+	if err != nil {
+		return nil, err
+	}
+	defer registryFolder.Close()
+	data, err := vfs.ReadFile(registryFolder.ctx, registryFolder.fsys, proofPath(publisher), vfs.Limit(format.MaxProof))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return data, err
+}

@@ -30,7 +30,7 @@ func programs(t testing.TB) string {
 		if buildErr != nil {
 			return
 		}
-		for name, pkg := range map[string]string{"appkatalogd": "./daemon", "appkatalog": "./cli", "appkatalog-shim": "./shim", "appkatalog-packager": "./packager", "appkatalog-wui": "./wui"} {
+		for name, pkg := range map[string]string{"appkatalogd": "./daemon", "appkatalog": "./cli", "appkatalog-shim": "./shim", "appkatalog-packager": "./packager", "appkatalog-wui": "./wui", "appkatalog-registry": "./registry"} {
 			command := exec.Command("go", "build", "-o", filepath.Join(binDir, name), pkg)
 			command.Dir = ".."
 			if output, err := command.CombinedOutput(); err != nil {

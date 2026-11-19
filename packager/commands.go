@@ -92,6 +92,28 @@ type registryApproveFlags struct {
 	KeyEnv  string `flagName:"key-env" flagDescription:"an environment variable holding it"`
 }
 
+type publishFlags struct {
+	Store  string `flagName:"store" flagRequired:"true" flagDescription:"the store's address, https://appkatalog.net"`
+	Key    string `flagName:"key" flagDescription:"the publisher's secret key file (the one that signed the build)"`
+	KeyEnv string `flagName:"key-env" flagDescription:"an environment variable holding the secret key file's text"`
+	Build  string `flagName:"build" flagDescription:"the signed build, out/<version> (or the operand OUT/VERSION)"`
+}
+
+type storeStatusFlags struct {
+	Store  string `flagName:"store" flagRequired:"true" flagDescription:"the store's address"`
+	Key    string `flagName:"key" flagDescription:"the publisher's secret key file"`
+	KeyEnv string `flagName:"key-env" flagDescription:"an environment variable holding the secret key file's text"`
+	Upload string `flagName:"upload" flagDescription:"the upload's ID (or the operand ID)"`
+}
+
+type storeYankFlags struct {
+	Store   string `flagName:"store" flagRequired:"true" flagDescription:"the store's address"`
+	Key     string `flagName:"key" flagDescription:"the publisher's secret key file"`
+	KeyEnv  string `flagName:"key-env" flagDescription:"an environment variable holding the secret key file's text"`
+	Release string `flagName:"release" flagDescription:"<app>@<version> (or the operand APP@VERSION)"`
+	Reason  string `flagName:"reason" flagRequired:"true" flagDescription:"why, in English"`
+}
+
 type registryTakedownFlags struct {
 	Dir     string `flagName:"dir" flagDescription:"the registry folder (or the operand DIR)"`
 	Release string `flagName:"release" flagDescription:"<app>@<version> (or the operand APP@VERSION)"`
@@ -155,10 +177,13 @@ var specs = map[string]spec{
 	"registry build":      {flags: registryBuildFlags{}, operands: []string{"dir"}},
 	"registry check":      {flags: registryCheckFlags{}, operands: []string{"registry"}, lists: []string{"proof"}},
 	"release":             {flags: releaseFlags{}, operands: []string{"dir"}, lists: []string{"channel", "platforms"}},
+	"publish":             {flags: publishFlags{}, operands: []string{"build"}},
+	"store status":        {flags: storeStatusFlags{}, operands: []string{"upload"}},
+	"store yank":          {flags: storeYankFlags{}, operands: []string{"release"}},
 }
 
 // parents are the commands that only hold others.
-var parents = map[string]bool{"key": true, "registry": true}
+var parents = map[string]bool{"key": true, "registry": true, "store": true}
 
 // newCLI is the command tree; handlers write to out.
 func newCLI(out io.Writer) (*cliflags.Command, error) {
@@ -210,6 +235,17 @@ func newCLI(out io.Writer) (*cliflags.Command, error) {
 	); err != nil {
 		return nil, err
 	}
+	storeGroup := &cliflags.Command{Name: "store", Description: "A store's uploads: their state, a version withdrawn"}
+	if err := storeGroup.AddCommand(
+		command("status", "An upload's state at the store: live, waiting for a curator, or rejected and why (ID --store URL --key FILE)",
+			storeStatusFlags{}, func(flags any) error { return storeStatus(ctx, out, flags.(storeStatusFlags)) },
+			name+" store status 12 --store https://appkatalog.net --key-env AK_KEY"),
+		command("yank", "Withdraw a version of yours from new installs at the store (APP@VERSION --reason TEXT --store URL --key FILE)",
+			storeYankFlags{}, func(flags any) error { return storeYank(ctx, out, flags.(storeYankFlags)) },
+			name+" store yank example.com/hello@1.2.0 --reason \"Crashes on start\" --store https://appkatalog.net --key-env AK_KEY"),
+	); err != nil {
+		return nil, err
+	}
 	root := &cliflags.Command{Name: name, Description: "Package apps for appkatalog and keep a static registry"}
 	if err := root.AddGroup("Release",
 		command("init", "Write a starter appkatalog-app.json and the dist/<os>-<arch>/ folders ([DIR])",
@@ -226,13 +262,16 @@ func newCLI(out io.Writer) (*cliflags.Command, error) {
 		command("verify", "Verify a build's signatures and every file's checksum (OUT/VERSION --key KEY | --proof FILE)",
 			verifyFlags{}, func(flags any) error { return verifyBuild(out, flags.(verifyFlags)) },
 			name+" verify out/1.2.0 --proof appkatalog.json"),
+		command("publish", "Upload a signed build to a store (appkatalog-registry): the signature is the login; a new publisher's first publish waits for a curator (OUT/VERSION --store URL --key FILE)",
+			publishFlags{}, func(flags any) error { return publish(ctx, out, flags.(publishFlags)) },
+			name+" publish out/1.2.0 --store https://appkatalog.net --key-env AK_KEY"),
 		command("release", "Check, build, sign and, with --to, add to a self-hosted registry and build it, in one step ([DIR])",
 			releaseFlags{}, func(flags any) error { return releaseApp(ctx, out, flags.(releaseFlags)) },
 			name+" release --version 1.2.0 --key-env AK_KEY --to site/ --index-key-env AK_INDEX_KEY"),
 	); err != nil {
 		return nil, err
 	}
-	if err := root.AddGroup("Keys and registries", key, reg); err != nil {
+	if err := root.AddGroup("Keys and registries", key, reg, storeGroup); err != nil {
 		return nil, err
 	}
 	return root, nil
@@ -663,4 +702,73 @@ func releaseApp(ctx context.Context, out io.Writer, flags releaseFlags) error {
 	}
 	fmt.Fprintf(out, "added it to %s and wrote its index\n", flags.To)
 	return nil
+}
+
+func publish(ctx context.Context, out io.Writer, flags publishFlags) error {
+	if err := required(flags.Build, "OUT/VERSION"); err != nil {
+		return err
+	}
+	secret, err := secretFrom(flags.Key, flags.KeyEnv, "key", "key-env")
+	if err != nil {
+		return err
+	}
+	state, err := pack.Store{Base: flags.Store, Key: secret}.Publish(ctx, flags.Build)
+	if err != nil {
+		return err
+	}
+	printUpload(out, state)
+	if state.State == "rejected" {
+		return fmt.Errorf("the store rejected it: %s", state.Reason)
+	}
+	return nil
+}
+
+func storeStatus(ctx context.Context, out io.Writer, flags storeStatusFlags) error {
+	if err := required(flags.Upload, "ID"); err != nil {
+		return err
+	}
+	secret, err := secretFrom(flags.Key, flags.KeyEnv, "key", "key-env")
+	if err != nil {
+		return err
+	}
+	state, err := pack.Store{Base: flags.Store, Key: secret}.Status(ctx, flags.Upload)
+	if err != nil {
+		return err
+	}
+	printUpload(out, state)
+	return nil
+}
+
+func storeYank(ctx context.Context, out io.Writer, flags storeYankFlags) error {
+	app, version, err := appVersion(flags.Release)
+	if err != nil {
+		return err
+	}
+	secret, err := secretFrom(flags.Key, flags.KeyEnv, "key", "key-env")
+	if err != nil {
+		return err
+	}
+	if err := (pack.Store{Base: flags.Store, Key: secret}).Yank(ctx, pack.StoreYankRequest{App: app, Version: version, Reason: format.Text{"en": flags.Reason}}); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "yanked %s@%s at the store; its next index says so\n", app, version)
+	return nil
+}
+
+func printUpload(out io.Writer, state pack.UploadState) {
+	fmt.Fprintf(out, "upload %s: %s %s by %s: %s", state.ID, state.App, state.Version, state.Publisher, state.State)
+	switch state.State {
+	case "waiting":
+		fmt.Fprint(out, " (a new publisher: a curator lets you in)")
+	case "rejected":
+		fmt.Fprintf(out, " (%s)", state.Reason)
+	}
+	fmt.Fprintln(out)
+	for _, check := range state.Checks {
+		mark := "ok  "
+		if !check.OK {
+			mark = "FAIL"
+		}
+		fmt.Fprintf(out, "  %s %s: %s\n", mark, check.Name, check.Text)
+	}
 }

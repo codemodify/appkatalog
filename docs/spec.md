@@ -2649,6 +2649,44 @@ re-signs it before half the expiry has passed even when nothing changed.
 It serves those files itself too (networking-http-server `Page`-like
 static serving, ETags), behind ACME TLS (networking-acme).
 
+### 9.5a As built (M3, 2026-11-19)
+- `internal/store` with `registry/` (appkatalog-registry): the store keeps
+  the same registry folder the packager makes (`internal/pack`: Add,
+  Approve, Yank, RevokeVersion, RevokeKey, RemovePublisher, BuildIndex)
+  and its own state (`state.json` by vfs-statefile: the uploads, the
+  publishers let in, the nonces seen, the log); a waiting upload is kept as
+  a signed build in `state/uploads/<id>/`.
+- The upload (`format.Upload`, kind `appkatalog/upload`, purpose
+  `upload`): the app and release records as the publisher signed them and
+  the files' URLs; at most 1 MiB. The request's RFC 9421 signature
+  (networking-http-signatures, ed25519) covers `@method`, `@authority`,
+  `@path`, `content-digest`, with `created` (5 minutes at most) and a
+  nonce never seen; the key is the publisher's (proof location, or the
+  operator's `proofs` for an air-gapped store), and continues the key the
+  store pinned (or a signed rotation from it; otherwise 403).
+- Checks (9.2): the records, the sequence and a version never published
+  before, every URL of every file (https only) fetched and checked against
+  the signed size and SHA-256, each archive unpacked as the daemon does
+  (`internal/unpack`, shared with appkatalogd), the pictures decoded, the
+  description rendered, the permissions known; the first failure is the
+  rejection's reason. The diff (dsa-algorithms-diff) is the release
+  record's against the version before.
+- The review page: server-made HTML (html/template), no script, the
+  strict CSP; curators sign in with a token (SHA-256 in the config,
+  compared in constant time; `appkatalog-registry curator-token NAME`), a
+  session cookie (HttpOnly, SameSite=Strict, Secure over TLS), every
+  change checked by Origins. Pages: the queue, an item (approve, reject
+  with a reason), takedowns and badges (approve with the store's approval
+  key, yank, revoke a version, revoke a key, remove a publisher), the log.
+- The publishers' API: `POST /api/v1/uploads`, `GET /api/v1/uploads/<id>`,
+  `POST /api/v1/yank`; the packager's `publish`, `store status`, `store
+  yank`. Static files under `/registry/`: the index, the hash-named
+  listing and manifests (never the folder's working files).
+- TLS: certificate files, or ACME (networking-acme, Let's Encrypt by
+  default, HTTP-01 on `tls.acme.http`), or none on the loopback interface;
+  `review_listen` adds a loopback address without TLS for curators
+  through a tunnel. The index is re-signed before half its expiry.
+
 ### 9.6 Hosting (decision: deferred)
 At first appkatalog.net stores metadata only; files stay at the
 publishers' URLs. Hosting later adds an upload of the files and the
@@ -2853,7 +2891,7 @@ a named smoke step.
 |---|---|---|---|
 | **M1: format, packager, static registry, CLI, daemon install** | the record types, validation, canonical signing; packager `init`, `check`, `build`, `sign`, `key new`, `verify`, `registry add/approve/build/check/keyring`; appkatalogd (state, refresh, trust, the pipeline, shims, pins, remove, switch, policies, cache); appkatalog-shim; the CLI; desktop entries on Linux | unit tests and fuzzing of every parser (manifest, index, proof, pin file, archives' names); e2e: packager -> registry -> daemon -> install, update, switch, pin, remove; every threat of 3.7 as a test (a tampered manifest, an expired index, a rolled-back serial, a bomb, an escaping link, a revoked key, a key change, a wrong mirror) | host: TestSmoke drives the CLI; VM: install a fixture app, run it through its shim, a folder pin picks another version, the menu entry appears (the .desktop file and its icon), remove with data |
 | **M2: the UIs** | the page (list, details, settings), appkatalog-wui, appkatalog-gui (desktop-web, tray, notifications), appkatalog-tui | the page's own tests (node), terminal-ui tests headless, e2e | VM: GUI at its first size within 1366x768, a row's Install shows live progress and becomes the version pair without a reload, the Update button and Update all, details tabs, screenshot strip, Settings registries; TUI in a real terminal the same tasks; WUI in Chromium by its launch link. The GUI's controls get accessible names (the gate drives by them) |
-| **M3: the store service** | appkatalog-registry: signed uploads, checks, queue, review page, takedowns, static output, ACME | e2e: packager `publish` to a local registry service, a first publisher waiting, a curator approving in the page, yank/revoke reaching a daemon | VM: the service with a test CA, publish, approve in Chromium, the daemon sees the badge, then a yank |
+| **M3: the store service** (built 2026-11-19, 9.5a) | appkatalog-registry: signed uploads, checks, queue, review page, takedowns, static output, ACME | e2e: packager `publish` to a local registry service, a first publisher waiting, a curator approving in the page, yank/revoke reaching a daemon | VM: the service with a test CA, publish, approve in Chromium, the daemon sees the badge, then a yank |
 | **M4: fleet** | appkatalog-fleet, the daemon's client mode, system-wide installs | e2e: enrol (the system daemon; a user's daemon refuses `fleet join`), required install, pinned version, deny, `user_installs` applied to a user's daemon, reports, failures reported | VM: the system daemon enrolled; a required system-wide install (as root in the VM) seen by a user |
 | **M5: brands, other OSes, packages** | packager `brand`; Windows and macOS desktop integration; OS packages; self-update | e2e: a branded build with a locked registry refusing a swapped config; self-update from a local registry | VM: the branded GUI shows the brand's name and colours; w11 VM: Start menu entry and file type (vm-tests.py) |
 
