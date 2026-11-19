@@ -53,7 +53,25 @@ def smoke_tui(s, home, app_id):
         tui.shot("update")
 
     with s.step("TUI: Ctrl+Enter updates, the progress in the row, then the new version pair", timeout=90):
-        tui.key("Return", mods=["ctrl"])
+        # wtype's Ctrl can reach the terminal after its Return (a virtual
+        # keyboard's race, seen in desk): the TUI then takes a plain Enter
+        # and opens the details; close them and press again
+        for attempt in range(3):
+            # the third time the old terminals' fallback, Alt+Enter: the
+            # TUI takes it when the terminal did not answer for the kitty
+            # keyboard protocol in time
+            tui.key("Return", mods=["ctrl"] if attempt < 2 else ["alt"])
+            try:
+                s.wait("the update started", lambda: "Overview" in tui.screen_text() or "2.0 -> 1.0" not in tui.screen_text(), timeout=10)
+            except Exception:
+                break
+            if "Overview" not in tui.screen_text():
+                break
+            s.note(f"tui: Ctrl+Enter arrived as Enter (attempt {attempt + 1}): the details opened; closed, pressed again")
+            if attempt == 2:
+                raise AssertionError("neither Ctrl+Enter nor Alt+Enter updated: both arrived as Enter")
+            tui.key("Escape")
+            s.wait("the details closed", lambda: "Overview" not in tui.screen_text(), timeout=10)
         seen = set()
 
         def updated():
@@ -76,11 +94,20 @@ def smoke_tui(s, home, app_id):
                timeout=15, seen=lambda: tui.screen_text()[-1200:])
         # the strip: its pictures' frames (their captions are the frames'
         # titles, which a small terminal may have scrolled away)
-        tui.key("Tab")  # the first screenshot: the page scrolls to the strip
-        s.wait("the screenshot strip", lambda: "Screen 1" in tui.screen_text() or tui.screen_text().count("╰───") >= 4,
-               timeout=20, seen=lambda: tui.screen_text()[-1200:])
+        strip = lambda: "Screen 1" in tui.screen_text() or tui.screen_text().count("╰───") >= 4
+        tabs = 0
+        for _ in range(3):  # the first screenshot: the page scrolls to the strip (a busy desk may drop a key)
+            tui.key("Tab")
+            tabs += 1
+            try:
+                s.wait("the screenshot strip", strip, timeout=8)
+                break
+            except Exception:
+                s.note(f"tui: no strip after Tab {tabs}")
+        s.wait("the screenshot strip", strip, timeout=5, seen=lambda: tui.screen_text()[-1200:])
         tui.shot("details-overview")
-        tui.key("Tab", mods=["shift"])  # back on the tab strip
+        for _ in range(tabs):
+            tui.key("Tab", mods=["shift"])  # back on the tab strip
         tui.key("Right")
         s.wait("Versions", lambda: all(w in tui.screen_text() for w in ("Channel", "Tell me", "Make active", "Active")),
                timeout=10, seen=lambda: tui.screen_text()[-1200:])

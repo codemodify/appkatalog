@@ -11,7 +11,8 @@ out of reach), running the app through its shim, its menu entry and
 icon; then the terminal UI (vm_tui.py: the update, details, make active,
 Settings, Alt+X), the CLI's switch and folder pin, the web UI in
 Chromium by its launch link (vm_wui.py: install with live progress,
-Update, Update all, details, make active, Settings, the keys), the
+Update, Update all, details, make active, Settings, the keys), the GUI
+(vm_gui.py: desktop-web fat, its own title bar, the keys), the
 attacks the daemon must refuse and the removal with the app's data.
 """
 
@@ -193,6 +194,7 @@ def smoke(s):
     sys.path.insert(0, str(s.smoke))
     from vm_tui import smoke_tui
     from vm_wui import smoke_wui
+    from vm_gui import smoke_gui
     smoke_tui(s, home, APP)
 
     with s.step("the CLI: a switch back and forth"):
@@ -217,6 +219,7 @@ def smoke(s):
         s.check(not (site / ".appkatalog-pins").exists(), "the pin file gone after the last unpin")
 
     active = smoke_wui(s, home, work, registry, keys, lambda *outs: publish(s, work, registry, keys, *outs), release, run, OFFLINE)
+    active = smoke_gui(s, home, work, lambda *outs: publish(s, work, registry, keys, *outs), release, run, OFFLINE) or active
 
     with s.step("attacks refused: a rolled-back index, an archive not the one signed, a manifest not the one pinned"):
         old = (registry / "index.json").read_bytes()

@@ -2016,8 +2016,8 @@ From the suite's standing rules (CLAUDE.md, suite-handover.md):
 ### 6.7 Tray and notifications (decision)
 - Tray icon (desktop-web `Config.Tray`) with an **update badge** and a
   menu: **Open**, **Update all (2)**, **Quit**. A left click opens the
-  window. desktop-web's tray menu is fixed to Show and Quit today and has
-  no badge: gap R308.
+  window. Built (M2) on desktop-web's `SetTrayMenu`, `SetTrayTooltip` and
+  `SetTrayBadge` (R308, desktop-web b73bc21: the count drawn on the icon).
 - Notifications (desktop-web `Notify`): "2 updates available", "Commander
   2026.11.18 installed" (auto updates), "Update of Pixel Editor failed",
   "A publisher's key changed", "A version you have was marked dangerous".

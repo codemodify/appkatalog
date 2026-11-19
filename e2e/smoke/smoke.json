@@ -30,6 +30,12 @@
       "name": "appkatalog-wui",
       "dir": ".",
       "package": "./wui"
+    },
+    {
+      "name": "appkatalog-gui",
+      "dir": ".",
+      "package": "./gui",
+      "tags": "fat"
     }
   ],
   "links": {

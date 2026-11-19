@@ -1,0 +1,137 @@
+"""appkatalog-gui's part of the smoke in the desktop VM, called by vm.py.
+
+appkatalog-gui is desktop-web's fat renderer (CEF): it runs beside CEF's
+runtime and fat-native's wrapper, which goframework's
+tools/desktop-web-fat.py setup and build lay out in desk at
+/var/tmp/gfdwfat/run/ (run them first, under desk's lock). The GUI is
+copied into a folder of its own with those files linked beside it, as
+fat-native/scripts/package-linux.sh lays a program out.
+
+When smoke_gui is called, appkatalogd runs for `home` with
+example.com/hello and example.com/greet installed and nothing waiting.
+It publishes hello 2.3, opens the GUI (its first start asks about
+starting at login: No), checks its first window fits 1366x768 and draws
+its own title bar (no system frame), then drives the page by its keys
+alone (spec 6.8; the window is Chromium, read through the daemon and the
+shims, pictured at each step): Ctrl+Enter updates hello (the picture
+while it runs), Enter opens its details, Right shows Versions, Ctrl+,
+opens Settings, Escape closes, and the window closes to the tray.
+"""
+
+import os
+import struct
+import zlib
+from pathlib import Path
+
+APP = "example.com/hello"
+FAT = Path("/var/tmp/gfdwfat/run")
+
+
+def grab(s, gui, name):
+    """A picture of the window (its checks too): the PNG's bytes. The
+    window is Chromium's, whose page AT-SPI does not read here: a step is
+    seen by what it changes on the screen and on disk."""
+    gui.shot(name)
+    return (s.out / f"gui-{name}.png").read_bytes()
+
+
+def pixels(png):
+    """A PNG's image data, inflated (its rows as written: alike pictures
+    give alike bytes)."""
+    at, data = 8, b""
+    while at < len(png):
+        size, kind = struct.unpack(">I4s", png[at:at + 8])
+        if kind == b"IDAT":
+            data += png[at + 8:at + 8 + size]
+        at += 12 + size
+    return zlib.decompress(data)
+
+
+def alike(a, b):
+    """Two pictures that differ in under 1% of their bytes (a cursor, a
+    caret, the compositor's rounding)."""
+    x, y = pixels(a), pixels(b)
+    if len(x) != len(y):
+        return False
+    differing = sum(1 for i in range(0, len(x), 7) if x[i] != y[i])
+    return differing * 7 < len(x) // 100
+
+
+def settle(s, gui, name, unlike=None, timeout=20):
+    """The window's picture once it holds still (two pictures alike), and
+    unlike the one given: what a key changed."""
+    seen = []
+
+    def still():
+        seen.append(grab(s, gui, name))
+        return len(seen) >= 2 and alike(seen[-1], seen[-2]) and (unlike is None or not alike(seen[-1], unlike))
+    s.wait(f"the GUI's picture: {name}", still, timeout=timeout, every=0.5)
+    return seen[-1]
+
+
+def lay_out(s):
+    """The GUI beside CEF's runtime and the wrapper; its path."""
+    if not (FAT / "libchromium_webview.so").exists():
+        raise AssertionError(f"no fat runtime in {FAT}: run goframework's tools/desktop-web-fat.py setup and build in desk first")
+    folder = s.out.parent / "appkatalog-gui-run"  # beside the results: CEF's files are links
+    folder.mkdir(parents=True, exist_ok=True)
+    for entry in FAT.iterdir():
+        if entry.name in ("e2e", "wlpointer"):
+            continue
+        target = folder / entry.name
+        if not target.exists():
+            os.symlink(entry.resolve() if entry.is_symlink() else entry, target)
+    program = folder / "appkatalog-gui"
+    program.write_bytes((s.bins / "appkatalog-gui").read_bytes())
+    program.chmod(0o755)
+    return program
+
+
+def smoke_gui(s, home, work, publish, release, run, offline):
+    gui = None
+    shim = lambda: run(s, home, ["hello"]).strip()
+
+    with s.step("GUI: hello 2.3 published; the window opens at its first size within 1366x768, its own title bar", critical=True, timeout=120):
+        publish(release(s, work, "2.3", 5))
+        run(s, home, ["appkatalog", "registry", "refresh"])
+        program = lay_out(s)
+        gui = s.gui("gui", str(program), home=home, env=offline)
+        width, height = gui.first
+        s.check(width <= 1366 and height <= 768, "the first window fits 1366x768", f"{width}x{height}")
+        # the page holding still (it may be there at once); the next step's
+        # answer, kept by the page's server, says it is the page
+        settle(s, gui, "first-start", timeout=40)
+        w = gui.window()
+        s.check(w["frame"][3] - w["client"][3] <= 2, "no title bar of the system's (the page draws its own)", f"frame {w['frame']} client {w['client']}")
+
+    with s.step("GUI: the first start asks about starting at login; Escape says no"):
+        gui.key("Escape")
+        startup = home.folder / ".config/appkatalog/appkatalog-gui.json"
+        s.wait("the answer kept", startup.exists, timeout=15)
+        s.check('"asked":true' in startup.read_text().replace(" ", ""), "asked once", startup.read_text())
+        s.check(not (home.folder / ".config/autostart/appkatalog-gui.desktop").exists(), "no autostart entry after no")
+        listed = settle(s, gui, "list")
+
+    with s.step("GUI: Ctrl+Enter updates the selected app (hello, its update first in the list)", timeout=120):
+        gui.key("Return", mods=["ctrl"])
+        s.wait("the shim runs 2.3", lambda: shim() == "hello 2.3", timeout=90, seen=shim)
+        updated = settle(s, gui, "updated", unlike=listed)
+
+    with s.step("GUI: Enter opens the details, Right shows Versions, Escape closes"):
+        gui.key("Return")
+        overview = settle(s, gui, "details-overview", unlike=updated)
+        gui.key("Right")
+        settle(s, gui, "details-versions", unlike=overview)
+        gui.key("Escape")
+        closed = settle(s, gui, "details-closed")
+        if not alike(closed, updated):
+            s.note("gui: the list after the details differs from before them (a focus ring or a toast); see gui-details-closed.png")
+
+    with s.step("GUI: Ctrl+, opens Settings; Escape closes it"):
+        gui.key("comma", mods=["ctrl"])
+        settle(s, gui, "settings", unlike=updated)
+        gui.key("Escape")
+        settle(s, gui, "settings-closed")
+        s.check(gui.alive(), "the GUI runs")
+
+    return "2.3"

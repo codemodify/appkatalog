@@ -9,9 +9,8 @@ every owner decision.
 
 Programs (spec 1): appkatalogd (daemon, owns state), appkatalog (CLI,
 also `appk`), appkatalog-shim, appkatalog-packager: **built (M1)**;
-appkatalog-tui and appkatalog-wui: **built (M2)**; appkatalog-gui
-(desktop-web fat): written (gui/, uncommitted), waiting on desktop-web's
-page-titlebar flag (see "Where it stands"); appkatalog-registry (the
+appkatalog-tui, appkatalog-wui and appkatalog-gui (desktop-web fat,
+PageTitleBar): **built (M2)**; appkatalog-registry (the
 store service, M3), appkatalog-fleet (M4): not yet.
 
 ## Layout
@@ -33,7 +32,7 @@ store service, M3), appkatalog-fleet (M4): not yet.
 | `internal/page/`, `internal/pagesrv/` | the built page (embedded) and its loopback server: Hosts, Origins, CSP, Launch, `/clients` passed on to the daemon's pages socket, `/media/<sha256>.png`, `POST /open`; `Backend` (the server's own link, the daemon started) |
 | `wui/` | appkatalog-wui (127.0.0.1:50140, sign-in on; `link`, `open`) |
 | `tui/` | appkatalog-tui (terminal-ui, terminal-ui-widgets) |
-| `gui/` | appkatalog-gui (desktop-web fat, frameless, PageTitleBar; tray, notifications, start at login): not committed yet |
+| `gui/` | appkatalog-gui (desktop-web fat, `go build -tags fat ./gui`; frameless, PageTitleBar; the page's loopback server per window; tray: Open, Update all (N), Quit, the count on the icon (R308); notifications; start at login asked at the first start) |
 | `internal/open/` | Open: an installed app's shim started detached from the UI's process |
 | `e2e/` | the threats of spec 3.7 as tests (in process), TestSmoke (the built programs), `e2e/smoke/` the pre-try gate's entry |
 
@@ -106,18 +105,17 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   gate 2026-11-18 19:36: PASS** (tests 50 s with the page's node tests,
   build 4 s, VM 76 s: CLI, TUI and WUI steps, the GUI not yet); vet
   clean on linux, windows, darwin, freebsd.
-  - **The GUI is not wired**: desktop-web's page-titlebar flag
-    (`Config.PageTitleBar`, fat wrapper API v3) is still uncommitted in
-    desktop-web's tree (another agent). gui/ (main.go, notices.go,
-    startup.go, icon.go) and e2e/smoke/vm_gui.py are written against it
-    and vet clean with -tags fat on the working tree, left uncommitted on
-    purpose. When the flag lands: rebuild the fat wrapper in desk
-    (tools/desktop-web-fat.py setup, build), add appkatalog-gui
-    (tags fat) to smoke.json, call vm_gui.smoke_gui from vm.py after the
-    WUI, run the gate, commit.
-  - R308 (tray menu with Update all, badge) is not built: desktop-web is
-    the other agent's tree right now. The GUI's tray is desktop-web's
-    (Open/Quit); the update count is in the window title meanwhile.
+  - **The GUI (2026-11-18 night)**: desktop-web 52e1f12 (PageTitleBar,
+    another agent) and b73bc21 (R308, the tray from the program: this
+    session); the fat wrapper rebuilt in desk (API 3, desktop-web-fat.py
+    setup and build under desk's lock: /var/tmp/gfdwfat/run, which
+    vm_gui.py lays the GUI beside); smoke.json builds appkatalog-gui with
+    -tags fat; vm_gui.py drives it by its keys and reads it by its
+    pictures (Chromium's page is not on AT-SPI here): the first start's
+    question, Ctrl+Enter update (the shim), details, Versions, Settings,
+    no system frame. appkatalog-tui's ProbeTimeout is 1 s (R328: a
+    just-opened terminal answered late, Ctrl+Enter came as Enter).
+    Rebuild the wrapper whenever fat-native changes.
 
 ## M2 decisions (the owner answered, 2026-11-18; docs/decisions.md "M2")
 Built after the answers (d509834, 86f0bb6; gate PASS 20:17): vouched keys
@@ -180,17 +178,15 @@ flow for the jobs, xtend-strings NaturalCompare (min_os is compared by
 the daemon's own numeric parts today).
 
 ## Gaps filed (goframework app-requests.md)
-- M2: R319 (Checkbox.SetTitle), R320 (RadioGroup.SetOptions), R321 (the
+- M2: R328 (terminal-ui probe decides once; ProbeTimeout 1 s kept); R319 (Checkbox.SetTitle), R320 (RadioGroup.SetOptions), R321 (the
   Markdown view's raw HTML), terminal-ui-widgets; ledger f2db404.
-- R304 desktop entries (workaround internal/desktop, Linux/BSD), R308,
+- R304 desktop entries (workaround internal/desktop, Linux/BSD), R308 (built and adopted: desktop-web b73bc21),
   R309 (M2) as before.
 - R317: the tar and zip writers can't make reproducible links and
   folders (Mkdir takes no Modified, Symlink no options, zip no Link).
 - R318: the archive readers clean absolute names silently.
 
 ## Next steps
-0. Wire the GUI once desktop-web's page-titlebar flag lands (above), then
-   R308 in desktop-web under its rules, and the gate with the GUI.
 1. The owner tries M1/M2 (CLI, TUI, WUI) and answers the decisions above.
 2. tools/footprint-apps.json: add appkatalog's four programs (the
    framework's tool; its baseline file had someone else's edits).
