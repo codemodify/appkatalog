@@ -1,0 +1,463 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/codemodify/appkatalog/akapi"
+	ui "goframework.io/terminal-ui"
+	"goframework.io/terminal-ui-widgets/owntheme"
+	"goframework.io/terminal-ui/uitest"
+	"goframework.io/terminal/input"
+)
+
+// start runs the view against a fake daemon, connected, its catalogue
+// shown.
+func start(t *testing.T, options ...uitest.Option) (*uitest.Driver, *view, *fakeKatalog) {
+	t.Helper()
+	driver := uitest.NewDriver(t, append([]uitest.Option{uitest.Size(110, 34), uitest.WithOptions(ui.Options{Mouse: ui.MouseAll})}, options...)...)
+	thisRef := newView(driver.App, "")
+	owntheme.Apply(driver.App, "") // Light, as the program starts
+	fake := newFake()
+	thisRef.openCommand = func(command string) error {
+		fake.lock.Lock()
+		defer fake.lock.Unlock()
+		fake.note("open %s", command)
+		return nil
+	}
+	driver.Start(thisRef.build())
+	driver.App.Do(func() {
+		thisRef.connected(fake)
+		thisRef.catalogueState(akapi.CatalogueState{Revision: 1, Updates: 1, Problems: []akapi.Problem{}})
+	})
+	driver.Wait(func() bool { return len(thisRef.rows) == 4 && strings.Contains(driver.Screen(), "Cache 412 MB") })
+	return driver, thisRef, fake
+}
+
+// screenshot keeps the screen as text where SCREENSHOTS names a folder.
+func screenshot(t *testing.T, driver *uitest.Driver, name string) {
+	if folder := os.Getenv("SCREENSHOTS"); folder != "" {
+		if err := os.WriteFile(filepath.Join(folder, name), []byte(driver.Screen()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// line is the screen's line holding text.
+func line(driver *uitest.Driver, text string) (string, int) {
+	for y, each := range driver.Lines() {
+		if strings.Contains(each, text) {
+			return each, y
+		}
+	}
+	return "", -1
+}
+
+// TestTheList: the title bar, the filters, the rows in order (updates
+// first, then installed, then the rest, each by title), each with its full
+// ID, the version pair (the installed one red, and Update), "not
+// installed" with Install and the download size, the badges in words, the
+// storage footer.
+func TestTheList(t *testing.T) {
+	driver, thisRef, _ := start(t)
+	screen := driver.Screen()
+	top := driver.Lines()[0]
+	if !inOrder(top, "appkatalog", "Update all (1)", "Refresh", "Settings") {
+		t.Fatalf("the title bar: %q", top)
+	}
+	for _, want := range []string{"Search:", "[ ] Installed only (1)", "Registries:", "All",
+		"Apps 1.4 GB (old versions 310 MB) · Cache 412 MB", "Clear cache"} {
+		if !strings.Contains(screen, want) {
+			t.Errorf("%q not shown:\n%s", want, screen)
+		}
+	}
+	var order []string
+	for _, row := range thisRef.rows {
+		order = append(order, row.Title)
+	}
+	if !slices.Equal(order, []string{"Commander", "Hello", "Old Tool", "Zeta"}) {
+		t.Fatalf("the order: %v", order)
+	}
+	commander, y := line(driver, "codemodify.net/commander")
+	if !inOrder(commander, "Commander", "codemodify.net/commander", "Approved", "2026.11.18 -> 2026.11.01", "Update") {
+		t.Fatalf("the update's row: %q", commander)
+	}
+	at := strings.Index(commander, "2026.11.01")
+	x := len([]rune(commander[:at]))
+	if cell := driver.Cell(x, y); cell.Style.Foreground == driver.Cell(x-5, y).Style.Foreground {
+		t.Errorf("the installed version waiting for an update is not in its own colour (red): %+v", cell.Style)
+	}
+	if zeta, _ := line(driver, "example.com/zeta"); !inOrder(zeta, "Zeta", "example.com/zeta", "1.4.0", "not installed", "Install 3.1 MB") {
+		t.Fatalf("the row not installed: %q", zeta)
+	}
+	if hello, _ := line(driver, "example.com/hello"); !inOrder(hello, "Hello", "example.com/hello", "2.0 -> 2.0", "Open") || strings.Contains(hello, "Update") {
+		t.Fatalf("the installed row: %q", hello)
+	}
+	if old, _ := line(driver, "example.com/old"); !inOrder(old, "Old Tool", "example.com/old", "Withdrawn", "source unavailable", "2.1.0") {
+		t.Fatalf("the withdrawn row: %q", old)
+	}
+	// the page's keys alone: no key hints, no Ctrl+C quit
+	driver.Press("ctrl+c", "ctrl+l", "ctrl+q")
+	driver.Settle()
+	select {
+	case <-driver.App.Done():
+		t.Fatal("a key the page has not quit the TUI")
+	default:
+	}
+	screenshot(t, driver, "tui-list.txt")
+	t.Logf("\n%s", driver.Screen())
+}
+
+// inOrder says each of words is in text, each after the one before.
+func inOrder(text string, words ...string) bool {
+	at := -1
+	for _, word := range words {
+		next := strings.Index(text[max(at, 0):], word)
+		if next < 0 {
+			return false
+		}
+		at = max(at, 0) + next + len(word)
+	}
+	return true
+}
+
+// TestKeys: Ctrl+F, the moves, Ctrl+Enter's main action per row, Ctrl+I,
+// Ctrl+Shift+U, F5, Delete, Ctrl+., Escape, Alt+X.
+func TestKeys(t *testing.T) {
+	driver, thisRef, fake := start(t)
+	driver.Press("ctrl+f")
+	if !thisRef.search.Focused() {
+		t.Fatal("Ctrl+F did not focus Search")
+	}
+	driver.Press("down") // from the search, into the list: the first row
+	driver.Wait(func() bool { return thisRef.selected == "codemodify.net/commander" && thisRef.list.HasFocus() })
+	driver.Press("ctrl+enter")
+	driver.Wait(func() bool { return fake.called("update codemodify.net/commander") })
+	driver.Press("down", "ctrl+enter") // Hello: Open
+	driver.Wait(func() bool { return fake.called("open hello") })
+	driver.Press("end", "ctrl+enter") // Zeta: Install
+	driver.Wait(func() bool { return thisRef.selected == "example.com/zeta" && fake.called("install example.com/zeta ") })
+	driver.Press("home")
+	driver.Wait(func() bool { return thisRef.selected == "codemodify.net/commander" })
+	driver.Press("pagedown")
+	driver.Wait(func() bool { return thisRef.selected == "example.com/zeta" })
+	driver.Press("ctrl+shift+u")
+	driver.Wait(func() bool { return fake.called("update all") })
+	driver.Press("f5")
+	driver.Wait(func() bool { return fake.called("refresh ") })
+
+	// a job running: Ctrl+. cancels it
+	driver.App.Do(func() {
+		thisRef.jobsState(akapi.JobsState{Jobs: []akapi.Job{{ID: "j1", App: "example.com/zeta", Kind: "install", Phase: akapi.PhaseDownload, Done: 8_100_000, Total: 24_000_000}}})
+	})
+	driver.Wait(func() bool { return strings.Contains(driver.Screen(), "Downloading 8.1 of 24 MB") })
+	if zeta, _ := line(driver, "example.com/zeta"); !inOrder(zeta, "example.com/zeta", "Downloading 8.1 of 24 MB", "Cancel") || strings.Contains(zeta, "not installed") {
+		t.Fatalf("the row's progress: %q", zeta)
+	}
+	screenshot(t, driver, "tui-progress.txt")
+	driver.Press("ctrl+.")
+	driver.Wait(func() bool { return fake.called("cancel j1") })
+
+	// Ctrl+I: installed only, the daemon asked again
+	driver.Press("ctrl+i")
+	driver.Wait(func() bool { return thisRef.installed.Checked() && len(thisRef.rows) == 3 })
+	driver.Press("ctrl+i")
+	driver.Wait(func() bool { return !thisRef.installed.Checked() && len(thisRef.rows) == 4 })
+
+	// Delete asks first
+	driver.Press("home", "down", "delete")
+	driver.Wait(func() bool { return strings.Contains(driver.Screen(), "Which versions of Hello to remove") })
+	if screen := driver.Screen(); !strings.Contains(screen, "[x] 2.0 (active)") || !strings.Contains(screen, "[x] 1.0") || !strings.Contains(screen, "[ ] Also delete its data (12 MB)") {
+		t.Fatalf("the Remove dialog:\n%s", screen)
+	}
+	screenshot(t, driver, "tui-remove.txt")
+	driver.Press("escape")
+	driver.Wait(func() bool { return !strings.Contains(driver.Screen(), "Which versions") })
+	if fake.called("remove example.com/hello  data=false") {
+		t.Fatal("removed without being asked")
+	}
+
+	// Escape clears the search
+	driver.Press("ctrl+f")
+	driver.Type("zet")
+	driver.Wait(func() bool { return len(thisRef.rows) == 1 })
+	driver.Press("escape")
+	driver.Wait(func() bool { return thisRef.search.Text() == "" && len(thisRef.rows) == 4 })
+
+	driver.Press("alt+x")
+	driver.Wait(func() bool {
+		select {
+		case <-driver.App.Done():
+			return true
+		default:
+			return false
+		}
+	})
+}
+
+// TestLegacyStandIns: a terminal without the kitty keyboard protocol gets
+// Alt with the same key where it cannot send Ctrl's, and its tips say so;
+// one with the protocol has the page's keys alone.
+func TestLegacyStandIns(t *testing.T) {
+	driver, thisRef, fake := start(t, uitest.Legacy())
+	driver.Press("ctrl+f", "down", "alt+enter")
+	driver.Wait(func() bool { return fake.called("update codemodify.net/commander") })
+	driver.Press("alt+,")
+	driver.Wait(func() bool { return thisRef.settings != nil })
+	if tip := thisRef.tips.Tooltip(thisRef.settingsButton); !strings.Contains(tip, "Ctrl+, or Alt+,") {
+		t.Fatalf("the tip in an old terminal: %q", tip)
+	}
+
+	driver2, thisRef2, fake2 := start(t)
+	driver2.Press("ctrl+f", "down", "alt+enter", "alt+,")
+	driver2.Settle()
+	if fake2.called("update codemodify.net/commander") || thisRef2.settings != nil {
+		t.Fatal("an Alt stand-in in a terminal that sends the page's keys")
+	}
+	if tip := thisRef2.tips.Tooltip(thisRef2.settingsButton); strings.Contains(tip, "Alt") {
+		t.Fatalf("the tip names Alt: %q", tip)
+	}
+}
+
+// TestFailedJob: a failed job's error in red under its row, with Retry,
+// which starts it again.
+func TestFailedJob(t *testing.T) {
+	driver, thisRef, fake := start(t)
+	driver.App.Do(func() {
+		thisRef.jobsState(akapi.JobsState{Jobs: []akapi.Job{{ID: "j2", App: "example.com/zeta", Kind: "install", Version: "1.4.0", Phase: akapi.PhaseFailed,
+			Error: "every mirror refused"}}})
+	})
+	driver.Wait(func() bool { return strings.Contains(driver.Screen(), "Install failed: every mirror refused") })
+	text, y := line(driver, "Install failed")
+	if !strings.Contains(text, "Retry") {
+		t.Fatalf("no Retry by the error: %q", text)
+	}
+	x := strings.Index(text, "Install failed")
+	if driver.Cell(x+1, y).Style.Foreground == driver.Cell(0, 0).Style.Foreground {
+		t.Error("the error is not in red")
+	}
+	retry := strings.Index(text, "Retry")
+	driver.Click(len([]rune(text[:retry]))+1, y)
+	driver.Wait(func() bool { return fake.called("install example.com/zeta 1.4.0") })
+	screenshot(t, driver, "tui-failed.txt")
+}
+
+// TestPatchedInPlace: a new catalogue revision patches the rows, the
+// selection and the focus kept on their app.
+func TestPatchedInPlace(t *testing.T) {
+	driver, thisRef, fake := start(t)
+	driver.Press("ctrl+f", "down", "down") // Hello
+	driver.Wait(func() bool { return thisRef.selected == "example.com/hello" })
+	hello := thisRef.rowsByID["example.com/hello"]
+	fake.setRow("codemodify.net/commander", func(row *akapi.Row) {
+		row.Installed, row.Active, row.Update = []string{"2026.11.01", "2026.11.18"}, "2026.11.18", false
+	})
+	driver.App.Do(func() { thisRef.catalogueState(akapi.CatalogueState{Revision: 2}) })
+	driver.Wait(func() bool { return strings.Contains(driver.Screen(), "2026.11.18 -> 2026.11.18") })
+	if thisRef.rowsByID["example.com/hello"] != hello || !hello.HasFocus() || thisRef.selected != "example.com/hello" {
+		t.Fatal("the selected row was not kept")
+	}
+	if !thisRef.updateAll.Hidden() || !strings.Contains(driver.Screen(), "Installed only (0)") {
+		t.Fatalf("Update all shows with no update waiting:\n%s", driver.Screen())
+	}
+}
+
+// TestDetails: Enter opens the details with the icon and title, Overview
+// (the description, the screenshots as pictures, permissions, data,
+// links, the app ID, Copy install command, the key), Right shows Versions
+// (newest first, the states in words), Make active asks the daemon,
+// Escape closes.
+func TestDetails(t *testing.T) {
+	driver, thisRef, fake := start(t, uitest.WithGraphics(input.GraphicsKitty, 10, 20), uitest.Size(110, 60))
+	driver.Press("ctrl+f", "down", "down", "enter")
+	driver.Wait(func() bool {
+		return thisRef.details != nil && thisRef.details.loaded && strings.Contains(driver.Screen(), "Says hello") &&
+			len(thisRef.details.shots.Children()) == 2 && thisRef.details.icon != nil
+	})
+	driver.Wait(func() bool { return driver.Terminal.Images() >= 2 })
+	screen := driver.Screen()
+	for _, want := range []string{"Hello", "example.com/hello", "Overview", "Versions", "Asks for: network, your home folder's files",
+		"Data: ~/.config/hello (12 MB)", "Licence MIT", "App ID example.com/hello", "Copy install command",
+		"Key vouched by test.example, pinned 2026-11-01", "Screen 1", "Screen 2", "Open", "Remove…"} {
+		if !strings.Contains(screen, want) {
+			t.Errorf("%q not in the details:\n%s", want, screen)
+		}
+	}
+	screenshot(t, driver, "tui-details-overview.txt")
+
+	// Copy install command: on the clipboard
+	driver.Click(columnOf(driver, "Copy install command"))
+	driver.Wait(func() bool { return driver.App.Clipboard().Paste() == "appkatalog install example.com/hello" })
+
+	// the large picture, Left and Right
+	thisRef.details.tabs.Focus()
+	driver.App.Do(func() { thisRef.details.openShot(0) })
+	driver.Wait(func() bool { return strings.Contains(driver.Screen(), "Screen 1  (1 of 2)") })
+	driver.Press("right")
+	driver.Wait(func() bool { return strings.Contains(driver.Screen(), "Screen 2  (2 of 2)") })
+	driver.Press("escape")
+	driver.Wait(func() bool { return !strings.Contains(driver.Screen(), "(2 of 2)") })
+
+	driver.Press("right")
+	driver.Wait(func() bool {
+		return thisRef.details.tabs.Selected() == 1 && strings.Contains(driver.Screen(), "Make active")
+	})
+	screen = driver.Screen()
+	for _, want := range []string{"Channel", "stable", "Updates from", "Test", "Tell me", "Install automatically", "Hold at 2.0", "2.0  stable", "Active", "1.0  stable", "Installed", "Show all channels"} {
+		if !strings.Contains(screen, want) {
+			t.Errorf("%q not on Versions:\n%s", want, screen)
+		}
+	}
+	if strings.Contains(screen, "3.0-beta") {
+		t.Errorf("a beta version shown on stable:\n%s", screen)
+	}
+	if _, y2 := line(driver, "2.0  stable"); y2 < 0 {
+		t.Fatal("no 2.0")
+	} else if _, y1 := line(driver, "1.0  stable"); y1 < y2 {
+		t.Error("the versions are not newest first")
+	}
+	screenshot(t, driver, "tui-details-versions.txt")
+	driver.Click(columnOf(driver, "Make active"))
+	driver.Wait(func() bool { return fake.called("active example.com/hello 1.0") })
+	driver.Wait(func() bool { return strings.Contains(driver.Screen(), "updates are held") })
+	driver.Press("escape")
+	driver.Wait(func() bool { return thisRef.details == nil })
+	if !strings.Contains(driver.Screen(), "Update all") {
+		t.Fatalf("the list is not back:\n%s", driver.Screen())
+	}
+}
+
+// columnOf is where text is on the screen, for a click.
+func columnOf(driver *uitest.Driver, text string) (int, int) {
+	for y, each := range driver.Lines() {
+		if at := strings.Index(each, text); at >= 0 {
+			return len([]rune(each[:at])) + 1, y
+		}
+	}
+	return -1, -1
+}
+
+// TestSettings: the registries with their status, Add registry with no
+// key warns first, the updates' and the cache's settings, the trust.
+func TestSettings(t *testing.T) {
+	driver, thisRef, fake := start(t)
+	driver.Press("ctrl+,")
+	driver.Wait(func() bool {
+		return thisRef.settings != nil && thisRef.settings.loaded && strings.Contains(driver.Screen(), "file:///registry/")
+	})
+	screen := driver.Screen()
+	for _, want := range []string{"Appearance", "Light", "Dark", "Registries", "Test", "root key abc123", "4 apps",
+		"refreshed 2026-11-18 10:00, index valid until 2026-11-25 10:00", "[x] On", "Move up", "Move down", "Add registry"} {
+		if !strings.Contains(screen, want) {
+			t.Errorf("%q not in Settings:\n%s", want, screen)
+		}
+	}
+	screenshot(t, driver, "tui-settings.txt")
+	settings := thisRef.settings
+	driver.App.Do(func() {
+		settings.addURL.SetText("file:///second/")
+		settings.addRegistry()
+	})
+	driver.Wait(func() bool { return strings.Contains(driver.Screen(), "trust on first use") })
+	driver.Press("enter") // Add anyway, the first button
+	driver.Wait(func() bool { return fake.called("add file:///second/ key=") })
+	driver.Wait(func() bool { return len(thisRef.registryIDs) == 3 })
+	driver.App.Do(func() {
+		settings.check.SetText("12")
+		settings.check.Focus()
+	})
+	driver.Settle()
+	driver.Press("enter")
+	driver.Wait(func() bool { return fake.called("settings check=12 cache=2048 policy=notify") })
+	driver.Press("escape")
+	driver.Wait(func() bool { return thisRef.settings == nil })
+}
+
+func TestWords(t *testing.T) {
+	for _, each := range []struct {
+		bytes int64
+		want  string
+	}{{3_100_000, "3.1 MB"}, {24_000_000, "24 MB"}, {1_400_000_000, "1.4 GB"}, {310_000_000, "310 MB"}, {512, "512 bytes"}, {3_000_000, "3 MB"}} {
+		if got := sizeText(each.bytes); got != each.want {
+			t.Errorf("sizeText(%d) = %q, want %q", each.bytes, got, each.want)
+		}
+	}
+	if got := phaseText(akapi.Job{Phase: akapi.PhaseDownload, Done: 8_100_000, Total: 24_000_000}); got != "Downloading 8.1 of 24 MB" {
+		t.Errorf("phase: %q", got)
+	}
+	for key, want := range map[string]string{"ctrl+enter": "alt+enter", "ctrl+,": "alt+,", "ctrl+.": "alt+.", "ctrl+i": "alt+i", "ctrl+shift+u": "alt+shift+u", "ctrl+f": "", "f5": "", "delete": ""} {
+		if got := legacyKey(key); got != want {
+			t.Errorf("legacyKey(%q) = %q, want %q", key, got, want)
+		}
+	}
+}
+
+// TestRemoveProblemsAndFilters: Remove... removes the whole app when
+// every version is checked, its data only when asked; the daemon's
+// problems show in the strip while they last; the Registries filter asks
+// the daemon for one registry's apps.
+func TestRemoveProblemsAndFilters(t *testing.T) {
+	driver, thisRef, fake := start(t)
+	driver.Press("ctrl+f", "down", "down", "delete")
+	driver.Wait(func() bool { return strings.Contains(driver.Screen(), "Which versions of Hello to remove") })
+	driver.Press("tab", "tab", "space") // the data box, after the two versions
+	driver.Press("enter")               // Remove, the dialog's primary button
+	driver.Wait(func() bool { return fake.called("remove example.com/hello  data=true") })
+
+	driver.App.Do(func() {
+		thisRef.catalogueState(akapi.CatalogueState{Revision: 1, Updates: 1, Problems: []akapi.Problem{{Kind: "registry", Subject: "test.example",
+			Text: "Test could not be refreshed: offline; showing the last good copy."}}})
+	})
+	driver.Wait(func() bool { return strings.Contains(driver.Screen(), "Test could not be refreshed: offline") })
+	driver.App.Do(func() {
+		thisRef.catalogueState(akapi.CatalogueState{Revision: 1, Updates: 1, Problems: []akapi.Problem{}})
+	})
+	driver.Wait(func() bool { return !strings.Contains(driver.Screen(), "could not be refreshed") })
+
+	driver.App.Do(func() {
+		thisRef.registry.SetValue(1)
+		thisRef.fetch()
+	})
+	driver.Wait(func() bool {
+		fake.lock.Lock()
+		defer fake.lock.Unlock()
+		return len(fake.filters) > 0 && fake.filters[len(fake.filters)-1].Registry == "test.example"
+	})
+	driver.Wait(func() bool { return len(thisRef.rows) == 3 }) // Old Tool is listed by none
+}
+
+// TestDark: Settings' Dark applies at once and is kept in the TUI's own
+// file.
+func TestDark(t *testing.T) {
+	driver, thisRef, _ := start(t)
+	thisRef.themePath = filepath.Join(t.TempDir(), "appkatalog", themeFileName)
+	light := driver.Cell(0, 0).Style.Background
+	driver.Press("ctrl+,")
+	driver.Wait(func() bool { return thisRef.settings != nil && strings.Contains(driver.Screen(), "( ) Dark") })
+	driver.App.Do(func() { thisRef.settings.themes.Use(owntheme.Dark) })
+	driver.Wait(func() bool { return owntheme.Read(thisRef.themePath) == owntheme.Dark })
+	driver.Press("escape")
+	driver.Wait(func() bool { return thisRef.settings == nil && driver.Cell(0, 0).Style.Background != light })
+}
+
+// TestNarrow: at 80 by 24 every row keeps its full ID and its action, the
+// title bar and the filters their controls.
+func TestNarrow(t *testing.T) {
+	driver, thisRef, _ := start(t, uitest.Size(80, 24))
+	screen := driver.Screen()
+	for _, want := range []string{"Update all (1)", "Refresh", "Settings", "Installed only (1)", "Registries:",
+		"codemodify.net/commander", "example.com/hello", "example.com/zeta", "Install 3.1 MB", "Update", "Open", "Clear cache"} {
+		if !strings.Contains(screen, want) {
+			t.Errorf("%q not shown at 80 columns:\n%s", want, screen)
+		}
+	}
+	screenshot(t, driver, "tui-narrow.txt")
+	driver.Press("ctrl+f", "down", "down", "enter")
+	driver.Wait(func() bool {
+		return thisRef.details != nil && thisRef.details.loaded && strings.Contains(driver.Screen(), "Says hello")
+	})
+	screenshot(t, driver, "tui-narrow-details.txt")
+}
