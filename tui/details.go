@@ -67,7 +67,7 @@ type details struct {
 	sources     []string
 	policyBox   *ui.Flex
 	policy      *widgets.RadioGroup
-	policyWords []string
+	policyHold  string // the version "Hold at" holds at
 	allChannels *widgets.Checkbox
 	versionList *ui.Flex
 	versionRows map[string]*versionRow
@@ -509,19 +509,16 @@ func (thisRef *details) showVersions() {
 	if hold == "" {
 		hold = data.Active
 	}
-	if words := policyWords(hold); !slices.Equal(words, thisRef.policyWords) || thisRef.policy == nil {
-		thisRef.policyWords = words
-		had := thisRef.policy != nil && thisRef.policy.HasFocus()
-		if thisRef.policy != nil {
-			thisRef.policyBox.Remove(thisRef.policy)
-		}
+	thisRef.policyHold = hold
+	words := policyWords(hold)
+	if thisRef.policy == nil {
 		thisRef.policy = widgets.NewRadioGroup(words, policyIndex(data.Policy), func(index int) {
 			if thisRef.setting {
 				return
 			}
 			request := akapi.PolicyRequest{ID: thisRef.id, Policy: policies[index]}
 			if policies[index] == akapi.PolicyHold {
-				request.Hold = hold
+				request.Hold = thisRef.policyHold
 			}
 			thisRef.view.call(func(ctx context.Context, katalog akapi.Katalog) error {
 				_, err := katalog.SetPolicy(ctx, request)
@@ -529,10 +526,10 @@ func (thisRef *details) showVersions() {
 			}, func(error) { thisRef.reload() })
 		})
 		thisRef.policyBox.Add(thisRef.policy)
-		if had {
-			thisRef.policy.Focus()
-		}
-	} else if thisRef.policy.Selected() != policyIndex(data.Policy) {
+	} else if !slices.Equal(words, thisRef.policy.Options()) {
+		thisRef.policy.SetOptions(words) // "Hold at <version>" follows the version (goframework R320)
+	}
+	if thisRef.policy.Selected() != policyIndex(data.Policy) {
 		thisRef.policy.SetSelected(policyIndex(data.Policy))
 	}
 

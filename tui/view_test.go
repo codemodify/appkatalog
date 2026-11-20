@@ -329,6 +329,20 @@ func TestDetails(t *testing.T) {
 	driver.Click(columnOf(driver, "Make active"))
 	driver.Wait(func() bool { return fake.called("active example.com/hello 1.0") })
 	driver.Wait(func() bool { return strings.Contains(driver.Screen(), "updates are held") })
+	// "Hold at <version>" follows the hold in the same group (SetOptions, R320)
+	group := thisRef.details.policy
+	fake.lock.Lock()
+	for i := range fake.rows {
+		if fake.rows[i].ID == "example.com/hello" {
+			fake.rows[i].Active, fake.rows[i].Hold, fake.rows[i].Policy = "1.0", "1.0", akapi.PolicyHold
+		}
+	}
+	fake.lock.Unlock()
+	driver.App.Do(func() { thisRef.details.reload() })
+	driver.Wait(func() bool { return strings.Contains(driver.Screen(), "Hold at 1.0") })
+	if thisRef.details.policy != group || thisRef.details.policy.Selected() != policyIndex(akapi.PolicyHold) {
+		t.Fatalf("the policy group rebuilt or its choice lost: %v", thisRef.details.policy.Selected())
+	}
 	driver.Press("escape")
 	driver.Wait(func() bool { return thisRef.details == nil })
 	if !strings.Contains(driver.Screen(), "Update all") {
