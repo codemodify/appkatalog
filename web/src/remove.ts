@@ -21,6 +21,7 @@ export async function openRemove(id: string, only?: string): Promise<void> {
 	const data = h("input", { type: "checkbox", id: "remove-data" }) as HTMLInputElement;
 	const dataLabel = details.data?.length ? `Also delete its data${details.data_size ? " (" + sizeText(details.data_size) + ")" : ""}` : "";
 	const go = button("Remove", () => remove(), { class: "danger", id: "remove-confirm" });
+	const cancel = button("Cancel", () => dialog.close(), { id: "remove-cancel" });
 	const sync = () => {
 		const all = boxes.every((box) => box.checked);
 		go.disabled = !boxes.some((box) => box.checked);
@@ -34,7 +35,7 @@ export async function openRemove(id: string, only?: string): Promise<void> {
 			h("p", {}, "Versions to remove:"),
 			...boxes.map((box) => h("p", {}, h("label", {}, box, " " + box.value + (box.value === details.active ? " (active)" : "")))),
 			dataLabel ? h("p", {}, h("label", { title: (details.data ?? []).join(", ") }, data, " " + dataLabel)) : null),
-		h("div", { class: "dialog-foot" }, button("Cancel", () => dialog.close(), { id: "remove-cancel" }), go));
+		h("div", { class: "dialog-foot" }, cancel, go));
 	sync();
 
 	async function remove(): Promise<void> {
@@ -48,5 +49,5 @@ export async function openRemove(id: string, only?: string): Promise<void> {
 		toast(`Removing ${title}`);
 	}
 	if (!dialog.open) dialog.showModal();
-	go.focus();
+	cancel.focus(); // a destructive confirm defaults to Cancel: Enter removes nothing (goframework R211)
 }

@@ -24,9 +24,10 @@ func (thisRef *view) openRemove(id string) {
 
 // removeDialog is the Remove... dialog's state, for the tests.
 type removeDialog struct {
-	dialog   *widgets.Dialog
-	versions []*widgets.Checkbox
-	data     *widgets.Checkbox
+	dialog         *widgets.Dialog
+	remove, cancel *widgets.Button
+	versions       []*widgets.Checkbox
+	data           *widgets.Checkbox
 }
 
 func (thisRef *view) showRemove(data akapi.Details) *removeDialog {
@@ -77,7 +78,10 @@ func (thisRef *view) showRemove(data akapi.Details) *removeDialog {
 		thisRef.remove(data.ID, chosen, all, all && made.data.Checked())
 	})
 	remove.SetPrimary(true)
+	remove.SetDefault(false) // drawn as the main action; Enter presses Cancel (goframework R211)
 	cancel := widgets.NewButton("Cancel", func() { made.dialog.Close() })
+	cancel.SetDefault(true)
+	made.remove, made.cancel = remove, cancel
 	made.dialog = widgets.ShowDialog(thisRef.app, "Remove "+titleOf(data.Row), content, remove, cancel)
 	made.dialog.SetWidth(ui.Cells(min(max(thisRef.app.Size().Width-8, 30), 64)))
 	made.data.SetHidden(len(data.Data) == 0)

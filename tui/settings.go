@@ -426,7 +426,7 @@ func newRegistryRow(settings *settingsView, id string) *registryRow {
 						return katalog.RemoveRegistry(ctx, id)
 					})
 				}
-			})
+			}, widgets.DefaultButton(1)) // Cancel: a destructive confirm defaults to No (goframework R211)
 	})
 	move := func(by int) func() {
 		return func() {

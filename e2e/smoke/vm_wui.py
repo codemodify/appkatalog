@@ -10,7 +10,7 @@ with Update, not installed with Install and the size), an install whose
 progress shows in the row and turns into the version pair without a
 reload, Update, Update all (after F5), the details (Overview's
 screenshot strip and large picture, Versions, Make active), Settings
-(the registry, Dark), Ctrl+I and Ctrl+F. It returns hello's active
+(the registry, Dark), Remove... defaulting to Cancel, Ctrl+I and Ctrl+F. It returns hello's active
 version when done.
 """
 
@@ -161,6 +161,16 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
         page.shot("dark")
         page.eval("document.getElementById('theme-dark') || true")
         page.eval("localStorage.setItem('appkatalog-theme', 'light'); document.documentElement.dataset.theme = 'light'")
+
+    with s.step("WUI: Delete opens Remove...; Cancel has the focus, Enter removes nothing (R211)"):
+        page.eval(f"document.getElementById('list').focus(); {row(APP)}.click()")
+        page.key("Delete")
+        page.wait("Remove...", "document.getElementById('remove').open", timeout=10)
+        s.check(page.eval("document.activeElement?.id") == "remove-cancel", "Cancel focused", page.eval("document.activeElement?.id ?? ''"))
+        page.shot("remove")
+        page.key("Enter")
+        page.wait("Remove... closed", "!document.getElementById('remove').open", timeout=5)
+        s.check(shim() == "hello 2.2", "hello 2.2 stays installed and active", shim())
 
     with s.step("WUI: Ctrl+I shows installed only, Ctrl+F searches"):
         page.eval("document.getElementById('list').focus()")

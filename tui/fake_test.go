@@ -192,6 +192,13 @@ func (thisRef *fakeKatalog) EnableRegistry(_ context.Context, request akapi.Enab
 	return slices.Clone(thisRef.registries), nil
 }
 
+func (thisRef *fakeKatalog) RemoveRegistry(_ context.Context, id string) ([]akapi.Registry, error) {
+	thisRef.lock.Lock()
+	defer thisRef.lock.Unlock()
+	thisRef.note("remove registry %s", id)
+	return slices.Clone(thisRef.registries), nil
+}
+
 func (thisRef *fakeKatalog) Refresh(_ context.Context, id string) ([]akapi.Registry, error) {
 	thisRef.lock.Lock()
 	defer thisRef.lock.Unlock()

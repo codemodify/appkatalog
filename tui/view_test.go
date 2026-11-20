@@ -378,6 +378,17 @@ func TestSettings(t *testing.T) {
 	driver.Settle()
 	driver.Press("enter")
 	driver.Wait(func() bool { return fake.called("settings check=12 cache=2048 policy=notify") })
+
+	// a registry's Remove asks first, Cancel the default: Enter removes
+	// nothing (goframework R211)
+	driver.App.Do(func() { settings.regRows["test.example"].remove.Press() })
+	driver.Wait(func() bool { return strings.Contains(driver.Screen(), "The apps installed from it stay") })
+	driver.Press("enter")
+	driver.Wait(func() bool { return !strings.Contains(driver.Screen(), "The apps installed from it stay") })
+	driver.Settle()
+	if fake.called("remove registry test.example") {
+		t.Fatal("Enter on Remove registry removed it")
+	}
 	driver.Press("escape")
 	driver.Wait(func() bool { return thisRef.settings == nil })
 }
@@ -409,8 +420,16 @@ func TestRemoveProblemsAndFilters(t *testing.T) {
 	driver, thisRef, fake := start(t)
 	driver.Press("ctrl+f", "down", "down", "delete")
 	driver.Wait(func() bool { return strings.Contains(driver.Screen(), "Which versions of Hello to remove") })
+	driver.Press("enter") // Cancel, the default (goframework R211): nothing removed
+	driver.Wait(func() bool { return !strings.Contains(driver.Screen(), "Which versions of Hello to remove") })
+	driver.Settle()
+	if fake.called("remove example.com/hello  data=false") || fake.called("remove example.com/hello 1.0 data=false") {
+		t.Fatal("Enter in Remove... removed")
+	}
+	driver.Press("delete")
+	driver.Wait(func() bool { return strings.Contains(driver.Screen(), "Which versions of Hello to remove") })
 	driver.Press("tab", "tab", "space") // the data box, after the two versions
-	driver.Press("enter")               // Remove, the dialog's primary button
+	driver.Press("tab", "enter")        // Remove itself
 	driver.Wait(func() bool { return fake.called("remove example.com/hello  data=true") })
 
 	driver.App.Do(func() {
