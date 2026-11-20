@@ -4,7 +4,8 @@ its lock: a menu app installed through appkatalog, its Start menu entry,
 file type and URL scheme (system-desktop-entries, goframework R304), the
 defaults said yes to, the app run through its shim and through its URL
 scheme, the GUI (desktop-web thin: WebView2) showing the daemon's list
-over the relay (R309), then the removal taking everything away.
+over the relay (R309), its window centred with its Details buttons on the
+screen (R333), then the removal taking everything away.
 
     python3 e2e/smoke/w11.py [--out DIR] [--keep]
 
@@ -210,6 +211,17 @@ if ($window) {
 	foreach ($name in @({names})) {
 		if ($names | Where-Object { $_ -like "*$name*" }) { $found += $name }
 	}
+	# where the window opened (desktop-web centres it in the work area,
+	# goframework R333) and whether every Details button is on the screen
+	Add-Type -AssemblyName System.Windows.Forms
+	$r = $window.Current.BoundingRectangle
+	$wa = [System.Windows.Forms.Screen]::FromPoint((New-Object System.Drawing.Point([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)))).WorkingArea
+	$found += "rect=$([int]$r.X),$([int]$r.Y),$([int]$r.Width),$([int]$r.Height)"
+	$found += "area=$($wa.X),$($wa.Y),$($wa.Width),$($wa.Height)"
+	$details = @($window.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+		(New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, 'Details'))))
+	$off = @($details | Where-Object { $b = $_.Current.BoundingRectangle; $b.X -lt $wa.X -or $b.Y -lt $wa.Y -or $b.Right -gt $wa.Right -or $b.Bottom -gt $wa.Bottom })
+	$found += "details=$($details.Count),off=$($off.Count)"
 }
 Set-Content -Path '{out}' -Value ($found -join '|')
 """
@@ -357,6 +369,15 @@ def run(out, url, root_key, publisher_key):
     step("the GUI (WebView2) shows the daemon's list over the relay (AK Note, Test registry)",
          seen.startswith("window") and "AK Note" in seen and "Test registry" in seen,
          seen + "\n" + ps(f"Get-Content '{WIN}\\gui.log' -Tail 20 -ErrorAction SilentlyContinue"))
+    fields = dict(part.split("=", 1) for part in seen.replace(",off=", "|off=").split("|") if "=" in part)
+    try:
+        x, y, w, h = (int(v) for v in fields["rect"].split(","))
+        ax, ay, aw, ah = (int(v) for v in fields["area"].split(","))
+        centred = abs((x + w / 2) - (ax + aw / 2)) <= 2 and abs((y + h / 2) - (ay + ah / 2)) <= 2 and x >= ax and y >= ay and x + w <= ax + aw and y + h <= ay + ah
+    except (KeyError, ValueError):
+        centred = False
+    step("the GUI's window opens centred in the work area, inside it (goframework R333)", centred, seen)
+    step("every Details button is on the screen (R333)", int(fields.get("details", "0")) > 0 and fields.get("off") == "0", seen)
     shot = screenshot(out, "gui")
     step("a screenshot of the GUI", shot is not None, "")
 
