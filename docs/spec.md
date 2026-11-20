@@ -1624,7 +1624,7 @@ github.com/acme/cli-search        1.4.0
      downloads a pinned version by itself (decision): the user runs the
      install command.
 - `APPKATALOG_PINS=off` in the environment skips step 2 (for scripts).
-- `appkatalog pin <app> <version> [--dir D]` writes the file and records
+- `appkatalog pin <app> <version> [<dir>]` writes the file and records
   the folder in `state/pins.json`, so the details window can list "pinned
   to 2026.11.01 in ~/site" and removing a pinned version warns. Pin files
   written by hand work the same, the UI just doesn't know them.
@@ -2154,7 +2154,10 @@ copy where links fail) by `appkatalog setup` and the OS packages, so
 `appk install ...` is `appkatalog install ...`. Help and errors name the
 program as it was called. No app may take either name (2.3).
 
-cliflags: commands, global flags, `--version`, completion. Every command
+cliflags: commands, global flags, `--version`, completion, and the
+operands as its positional arguments (`<app>`, `[<dir>]`, `<words>...`;
+GNU-style: flags before, between or after them; a value starting with
+`-` as `--flag=-value`; goframework R144). Every command
 takes `--json` (one JSON document on stdout; errors as JSON on stderr)
 and `--daemon <address>` (default: the local daemon, started with
 `ensure` when not running), `--token-file`, `--fingerprint` for remote
@@ -2176,8 +2179,8 @@ shows full IDs. `@<version>` or `#<channel>` after it.
 | `appkatalog use <app> <version>` | make a version active (switch) |
 | `appkatalog policy <app> notify\|auto\|hold [<version>]` | update policy |
 | `appkatalog channel <app> <channel>`, `appkatalog source <app> <registry>` | subscription, source |
-| `appkatalog pin <app> <version> [--dir D]`, `appkatalog unpin <app> [--dir D]`, `appkatalog pins` | folder pins |
-| `appkatalog run <app>[@v] [-- args]` | run a command directly, as the shim would (in this process: exec), without a PATH lookup |
+| `appkatalog pin <app> <version> [<dir>]`, `appkatalog unpin <app> [<dir>]`, `appkatalog pins` | folder pins; `<dir>` the current folder by default |
+| `appkatalog run <app>[@v] [-- <args>...]` | run a command directly (its arguments after `--`), as the shim would (in this process: exec), without a PATH lookup |
 | `appkatalog registry list\|add <url> [--key K]\|remove\|enable\|disable\|move <id> <pos>\|refresh [<id>]\|info <id>` | registries |
 | `appkatalog trust list\|accept <publisher> <key>\|forget <publisher>` | pinned publisher keys |
 | `appkatalog jobs [--follow]`, `appkatalog cancel <job>` | jobs |
@@ -2205,7 +2208,7 @@ appk install codemodify.net/commander#beta     # appk: the same CLI
 appkatalog list --updates --json | jq -r '.apps[].id'
 appkatalog update --all
 appkatalog use commander 2026.10.20             # instant rollback
-appkatalog pin commander 2026.11.01 --dir ~/site
+appkatalog pin commander 2026.11.01 ~/site
 appkatalog remove commander --data --yes
 appkatalog registry add https://apps.acme.example/registry/ --key a9c3e7f01b22d846:ed25519:...
 sudo appkatalog --system install codemodify.net/commander
@@ -2434,9 +2437,9 @@ publish; filled in: `{file}` too).
 
 | command | does |
 |---|---|
-| `init [--app ID] [--platforms ...]` | writes a starter `appkatalog-app.json` and the `dist/<os>-<arch>/` folders (decision: platform list) |
-| `check` | validates appkatalog-app.json and the dist folders, as the store will (filled in) |
-| `build --version V [--channel C] [--out out/]` | archives each platform folder (tar.xz, zip for Windows by default) reproducibly (sorted names, fixed times and owners), checksums, sizes, unpacked sizes; media; the release and app records; writes `out/<version>/`: archives, pictures, `release.json`, `app.json`, `urls.json`. Never reuses an archive it didn't verify (agoratool reused half-written ones). Symlinks are packed as links with their real targets (agoratool packed empty ones), refused when absolute or escaping |
+| `init [<dir>] [--app ID] [--platforms ...]` | writes a starter `appkatalog-app.json` and the `dist/<os>-<arch>/` folders (decision: platform list) |
+| `check [<dir>]` | validates appkatalog-app.json and the dist folders, as the store will (filled in) |
+| `build [<dir>] --version V [--channel C] [--out out/]` | archives each platform folder (tar.xz, zip for Windows by default) reproducibly (sorted names, fixed times and owners), checksums, sizes, unpacked sizes; media; the release and app records; writes `out/<version>/`: archives, pictures, `release.json`, `app.json`, `urls.json`. Never reuses an archive it didn't verify (agoratool reused half-written ones). Symlinks are packed as links with their real targets (agoratool packed empty ones), refused when absolute or escaping |
 | `sign --key FILE \| --key-env NAME [out/<version>/]` | signs the release record and the app record (decision: the key the developer provides); writes `release.sig.json`, `app.sig.json` |
 | `publish --store URL [--key ...]` | uploads the signed records (and files, once the store hosts them) to an appkatalog-registry, signing the upload (section 9) |
 | `publish --to DIR\|S3 URL` | writes files for self-hosting: the archives and pictures laid out as the `urls` say, for the developer to upload |
@@ -2448,7 +2451,8 @@ publish; filled in: `{file}` too).
 | `registry approve <DIR> <app>@<v> --key FILE` | adds an approval signature (decision) |
 | `registry yank\|revoke\|remove ...` | the takedowns in the company's own registry (filled in) |
 | `registry build <DIR> --index-key FILE [--expiry 168h]` | writes index.json, listing.json and hash-named manifests; signs the index; to be run again before `expires` (a cron job; filled in: `--keyring FILE` takes the root-signed keyring) |
-| `registry keyring --root FILE --index PUB --approval PUB` | makes the keyring (filled in) |
+| `registry init <DIR> <ID> --url URL` | makes the registry folder: registry.json |
+| `registry keyring <DIR> --root FILE --index PUB --approval PUB` | makes the keyring (filled in) |
 | `registry check <DIR or URL>` | verifies a registry as a client would, every manifest and signature, optionally every file's checksum (`--files`) |
 | `brand init\|build\|sign-config` | 8.5 |
 
@@ -2633,7 +2637,7 @@ only what people see: its name, logo, colours and About text in the UI.
 ### 8.6 Brands as built (M5, 2026-11-19)
 - `internal/brand` bakes `edition/brand.json` (and `logo.png`) into every
   program; appkatalog's own edition bakes `{}`. `appkatalog-packager brand
-  init DIR --id --name --key` (brand.json, config.json), `brand
+  init DIR ID --name --key` (brand.json, config.json), `brand
   sign-config DIR --key` (config.signed.json, purpose brand-config),
   `brand build DIR --source SRC --out OUT [--no-gui]` (the GUI, fat, built by default; the owner 2026-11-19) (the source copied,
   the brand baked in, the logo rasterised from SVG or taken as PNG, every
@@ -2918,7 +2922,7 @@ changes apply within seconds; otherwise daemons fetch every
 `report_every`.
 
 Admins: `appkatalog-fleet machines [--group G] [--failing]`,
-`appkatalog-fleet machine --id ID`, `appkatalog-fleet policy sign --key FILE
+`appkatalog-fleet machine ID`, `appkatalog-fleet policy sign --key FILE
 --policy policy.json`, `appkatalog-fleet policy push --policy signed.json`. A web view is later (filled
 in).
 
@@ -2926,8 +2930,8 @@ in).
 - `fleetapi` (Fleet: Report, Failed, the policy as the state
   `fleet.policy`; Admin: NewCode, Machines, Machine, Push), `internal/fleet`
   and `fleet/` (appkatalog-fleet: `serve`, `enrol new --group`, `machines
-  [--group] [--failing]`, `machine --id`, `policy sign --key --policy` (offline),
-  `policy push --policy`; cliflags, named flags only); its administration on a Unix socket in its state folder.
+  [--group] [--failing]`, `machine ID`, `policy sign --key --policy` (offline),
+  `policy push --policy`; cliflags, the machine's ID a positional argument); its administration on a Unix socket in its state folder.
   TLS is required (machines pin the certificate at enrolment).
 - The policy (`format.FleetPolicy`) adds `sources[]` `{id, url, root}`:
   registries the fleet adds to its machines. A machine's rules: the `"*"`

@@ -224,7 +224,7 @@ func TestSmoke(t *testing.T) {
 	// a folder pin
 	site := filepath.Join(u.home, "site", "inner")
 	must(t, os.MkdirAll(site, 0o755))
-	u.ok(0, "", "appkatalog", "pin", "hello", "1.0", "--dir", filepath.Dir(site))
+	u.ok(0, "", "appkatalog", "pin", "hello", "1.0", filepath.Dir(site))
 	if output := u.ok(0, site, "hello"); strings.TrimSpace(output) != "hello 1.0" {
 		t.Fatalf("in the pinned folder the shim runs %q", output)
 	}
@@ -245,7 +245,7 @@ func TestSmoke(t *testing.T) {
 	if code != 127 || !strings.Contains(output, "appkatalog install example.com/hello@0.9") {
 		t.Fatalf("a pinned version not installed: exit %d: %s", code, output)
 	}
-	u.ok(0, "", "appkatalog", "unpin", "hello", "--dir", filepath.Dir(site))
+	u.ok(0, "", "appkatalog", "unpin", "hello", filepath.Dir(site))
 	if data, _ := os.ReadFile(pinFile); string(data) != "# pinned by hand\n" {
 		t.Fatalf("the pin file after unpin: %q", data)
 	}

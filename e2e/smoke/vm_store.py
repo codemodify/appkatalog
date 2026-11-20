@@ -91,7 +91,7 @@ def smoke_store(s, work, keys, icon_png, run, offline):
         server = serve_files(work, certs)
         for name in ("store-root", "store-index", "store-approval"):
             public[name] = packager(s, work, "key", "new", "--out", str(keys / f"{name}.key")).splitlines()[0].strip()
-        packager(s, work, "registry", "init", str(store_dir / "registry"), "--id", "store.test", "--url", STORE + "/registry/", "--name", "Test store")
+        packager(s, work, "registry", "init", str(store_dir / "registry"), "store.test", "--url", STORE + "/registry/", "--name", "Test store")
         packager(s, work, "registry", "keyring", str(store_dir / "registry"), "--root", str(keys / "store-root.key"),
                  "--index", public["store-index"], "--approval", public["store-approval"])
         digest = subprocess.run(["python3", "-c", f"import hashlib;print(hashlib.sha256({token!r}.encode()).hexdigest())"],

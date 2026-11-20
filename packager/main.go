@@ -15,7 +15,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/codemodify/appkatalog/internal/brand"
@@ -55,10 +55,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "%s %s\n", name, version)
 		return 0
 	}
-	normalised, err := operands(args)
-	if err != nil {
-		return report(err, 2)
-	}
+	normalised := joinLists(args)
 	build := func() (*cliflags.Command, error) { return newCLI(stdout) }
 	invocation, err := cliflags.Parse(build, normalised)
 	if err != nil {
@@ -86,107 +83,49 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// spec is a command as the operand pass knows it: its flags' type, the
-// flags its operands stand for, in order, and the flags that may be
-// repeated.
-type spec struct {
-	flags    any
-	operands []string
-	lists    []string
-}
-
-// operands rewrites a command line for cliflags, which takes named flags
-// only (goframework R144: no positional arguments): each operand after
-// the command's name becomes its named flag (--dir=..., --build=...), and
-// a list flag given several times becomes one flag of its values, a line
-// apart. Flags are written as --name=value, so a value starting with "-"
-// stays a value.
-func operands(args []string) ([]string, error) {
-	var path []string
-	i := 0
-	for i < len(args) {
-		next := strings.Join(append(path[:len(path):len(path)], args[i]), " ")
-		if _, ok := specs[next]; !ok && !parents[next] {
+// joinLists gives a command line with each list flag of its command
+// (lists) given once, its values a line apart, where it was first given:
+// cliflags' flags are scalar, a repeated one its last value. The rest is
+// cliflags' own, positional arguments included (goframework R144); the
+// pass ends at "--".
+func joinLists(args []string) []string {
+	path := 0
+	for path < len(args) && path < 2 && !strings.HasPrefix(args[path], "-") {
+		path++
+		if !parents[args[0]] {
 			break
 		}
-		path = append(path, args[i])
-		i++
 	}
-	command, ok := specs[strings.Join(path, " ")]
-	if !ok {
-		return args, nil // a parent alone, or the root: cliflags says what is missing
+	listed := lists[strings.Join(args[:path], " ")]
+	if len(listed) == 0 {
+		return args
 	}
-	bools := boolFlags(command.flags)
-	result := append([]string{}, path...)
-	var given []string
-	lists := map[string][]string{}
-	var listOrder []string
-	help := false
-	rest := args[i:]
-	for j := 0; j < len(rest); j++ {
-		token := rest[j]
-		if token == "help" && j == len(rest)-1 {
-			help = true
-			continue
-		}
-		if !strings.HasPrefix(token, "-") || token == "-" {
-			given = append(given, token)
-			continue
+	result := append([]string{}, args[:path]...)
+	at := map[string]int{}
+	for i := path; i < len(args); i++ {
+		token := args[i]
+		if token == "--" {
+			return append(result, args[i:]...)
 		}
 		flag, value, hasValue := strings.Cut(strings.TrimLeft(token, "-"), "=")
-		if !hasValue && !bools[flag] && j+1 < len(rest) {
-			value, hasValue = rest[j+1], true
-			j++
-		}
-		if !hasValue {
+		if !strings.HasPrefix(token, "-") || !slices.Contains(listed, flag) {
 			result = append(result, token)
 			continue
 		}
-		if contains(command.lists, flag) {
-			if _, seen := lists[flag]; !seen {
-				listOrder = append(listOrder, flag)
+		if !hasValue {
+			if i+1 == len(args) {
+				result = append(result, token) // cliflags says the value is missing
+				continue
 			}
-			lists[flag] = append(lists[flag], value)
+			i++
+			value = args[i]
+		}
+		if k, seen := at[flag]; seen {
+			result[k] += "\n" + value
 			continue
 		}
+		at[flag] = len(result)
 		result = append(result, "--"+flag+"="+value)
-	}
-	if len(given) > len(command.operands) {
-		return nil, usage("%s: an unexpected argument %q (see %s %s help)", strings.Join(path, " "), given[len(command.operands)], name, strings.Join(path, " "))
-	}
-	for k, value := range given {
-		result = append(result, "--"+command.operands[k]+"="+value)
-	}
-	for _, flag := range listOrder {
-		result = append(result, "--"+flag+"="+strings.Join(lists[flag], "\n"))
-	}
-	if help {
-		result = append(result, "help")
-	}
-	return result, nil
-}
-
-func contains(list []string, value string) bool {
-	for _, each := range list {
-		if each == value {
-			return true
-		}
-	}
-	return false
-}
-
-// boolFlags are the names of a flags struct's boolean flags, which take
-// no value after them.
-func boolFlags(flags any) map[string]bool {
-	result := map[string]bool{}
-	kind := reflect.TypeOf(flags)
-	for kind.Kind() == reflect.Pointer {
-		kind = kind.Elem()
-	}
-	for i := range kind.NumField() {
-		if field := kind.Field(i); field.Type.Kind() == reflect.Bool {
-			result[field.Tag.Get("flagName")] = true
-		}
 	}
 	return result
 }

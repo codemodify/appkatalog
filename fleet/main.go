@@ -7,7 +7,7 @@
 //	appkatalog-fleet serve --config fleet.json
 //	appkatalog-fleet enrol new --group build-servers [--config fleet.json]
 //	appkatalog-fleet machines [--group G] [--failing] [--json]
-//	appkatalog-fleet machine --id ID
+//	appkatalog-fleet machine ID
 //	appkatalog-fleet policy sign --key policy.key --policy policy.json > signed.json   # offline
 //	appkatalog-fleet policy push --policy signed.json
 //
@@ -72,7 +72,7 @@ func load(file string) Config {
 	return settings
 }
 
-// The commands' flags (cliflags: named flags only).
+// The commands' flags (cliflags; the machine's ID a positional argument).
 type (
 	configFlags struct {
 		Config string `flagName:"config" flagDescription:"fleet.json (default ./fleet.json)"`
@@ -89,7 +89,7 @@ type (
 	}
 	machineFlags struct {
 		Config string `flagName:"config" flagDescription:"fleet.json (default ./fleet.json)"`
-		ID     string `flagName:"id" flagRequired:"true" flagDescription:"The machine's ID"`
+		ID     string `argName:"id" flagRequired:"true" flagDescription:"The machine's ID"`
 	}
 	signFlags struct {
 		Key    string `flagName:"key" flagRequired:"true" flagDescription:"The policy key's secret file"`
@@ -203,7 +203,7 @@ func commands() (*cliflags.Command, error) {
 				return nil
 			}},
 		&cliflags.Command{Name: "machine", Description: "One machine, in full (JSON)", Flags: machineFlags{},
-			Examples: []string{"appkatalog-fleet machine --id m-3f9a2c"},
+			Examples: []string{"appkatalog-fleet machine m-3f9a2c"},
 			Handler: func(i *cliflags.Invocation) error {
 				flags := i.Flags.(machineFlags)
 				found, err := admin(load(flags.Config)).Machine(ctx, flags.ID)

@@ -72,7 +72,7 @@ def smoke_brand(s, work, keys, release, packager, run, offline):
         for name in ("index", "approval"):
             public[name] = packager(s, work, "key", "new", "--out", str(keys / f"brand-{name}.key")).splitlines()[0].strip()
         registry.mkdir(parents=True, exist_ok=True)
-        packager(s, work, "registry", "init", str(registry), "--id", "acme.test", "--url", URL, "--name", "ACME's apps")
+        packager(s, work, "registry", "init", str(registry), "acme.test", "--url", URL, "--name", "ACME's apps")
         root_key = keys / "brand-root.key"  # the test key, 0600 as the packager asks (the copy into the VM loses the mode)
         root_key.write_bytes((BRAND / "root.key").read_bytes())
         root_key.chmod(0o600)

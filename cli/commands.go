@@ -18,7 +18,7 @@ import (
 type (
 	noFlags     struct{}
 	searchFlags struct {
-		Words string `flagName:"words" flagDescription:"The words to look for"`
+		Words []string `argName:"words" flagDescription:"The words to look for"`
 	}
 	listFlags struct {
 		Installed bool   `flagName:"installed" flagDescription:"Installed apps only"`
@@ -26,11 +26,11 @@ type (
 		Registry  string `flagName:"registry" flagDescription:"One registry's apps"`
 	}
 	infoFlags struct {
-		App      string `flagName:"app" flagDescription:"The app"`
+		App      string `argName:"app" flagRequired:"true" flagDescription:"The app"`
 		Versions bool   `flagName:"versions" flagDescription:"Every version"`
 	}
 	installFlags struct {
-		App          string `flagName:"app" flagDescription:"The app: <id>[@version|#channel]"`
+		App          string `argName:"app" flagRequired:"true" flagDescription:"The app: <id>[@version|#channel]"`
 		Use          bool   `flagName:"use" flagDescription:"Make it active even when it is not the newest installed"`
 		Yes          bool   `flagName:"yes" flagDescription:"Ask nothing (the CLI asks nothing in this milestone; --defaults and --autostart say yes)"`
 		AllowYanked  bool   `flagName:"allow-yanked" flagDescription:"Install a yanked version asked for explicitly (<app>@<version>)"`
@@ -39,66 +39,70 @@ type (
 		TakeCommands bool   `flagName:"take-commands" flagDescription:"Let it take command names another app owns"`
 	}
 	updateFlags struct {
-		Apps string `flagName:"apps" flagDescription:"The apps (default: --all)"`
-		All  bool   `flagName:"all" flagDescription:"Every installed app"`
+		Apps []string `argName:"apps" flagDescription:"The apps (default: --all)"`
+		All  bool     `flagName:"all" flagDescription:"Every installed app"`
 	}
 	removeFlags struct {
-		App  string `flagName:"app" flagDescription:"The app, or <app>@<version> for one version"`
+		App  string `argName:"app" flagRequired:"true" flagDescription:"The app, or <app>@<version> for one version"`
 		Data bool   `flagName:"data" flagDescription:"Also delete its data folders"`
 		Yes  bool   `flagName:"yes" flagDescription:"Ask nothing"`
 	}
 	useFlags struct {
-		App     string `flagName:"app" flagDescription:"The app"`
-		Version string `flagName:"version-to-use" flagDescription:"The version"`
+		App     string `argName:"app" flagRequired:"true" flagDescription:"The app"`
+		Version string `argName:"version" flagRequired:"true" flagDescription:"The version"`
 	}
 	policyFlags struct {
-		App     string `flagName:"app" flagDescription:"The app"`
-		Policy  string `flagName:"policy" flagDescription:"notify, auto or hold"`
-		Version string `flagName:"hold-version" flagDescription:"The version held at (hold; default the active one)"`
+		App     string `argName:"app" flagRequired:"true" flagDescription:"The app"`
+		Policy  string `argName:"policy" flagRequired:"true" flagDescription:"notify, auto or hold"`
+		Version string `argName:"version" flagDescription:"The version held at (hold; default the active one)"`
 	}
 	channelFlags struct {
-		App     string `flagName:"app" flagDescription:"The app"`
-		Channel string `flagName:"channel" flagDescription:"The channel"`
+		App     string `argName:"app" flagRequired:"true" flagDescription:"The app"`
+		Channel string `argName:"channel" flagRequired:"true" flagDescription:"The channel"`
 	}
 	sourceFlags struct {
-		App      string `flagName:"app" flagDescription:"The app"`
-		Registry string `flagName:"registry" flagDescription:"The registry its updates follow"`
+		App      string `argName:"app" flagRequired:"true" flagDescription:"The app"`
+		Registry string `argName:"registry" flagRequired:"true" flagDescription:"The registry its updates follow"`
 	}
 	pinFlags struct {
-		App     string `flagName:"app" flagDescription:"The app"`
-		Version string `flagName:"pin-version" flagDescription:"The version"`
-		Dir     string `flagName:"dir" flagDescription:"The folder (default: the current one)"`
+		App     string `argName:"app" flagRequired:"true" flagDescription:"The app"`
+		Version string `argName:"version" flagRequired:"true" flagDescription:"The version"`
+		Dir     string `argName:"dir" flagDescription:"The folder (default: the current one)"`
 	}
 	unpinFlags struct {
-		App string `flagName:"app" flagDescription:"The app"`
-		Dir string `flagName:"dir" flagDescription:"The folder (default: the current one)"`
+		App string `argName:"app" flagRequired:"true" flagDescription:"The app"`
+		Dir string `argName:"dir" flagDescription:"The folder (default: the current one)"`
 	}
 	runFlags struct {
-		App string `flagName:"app" flagDescription:"The app, <app>@<version> for a version"`
+		App  string   `argName:"app" flagRequired:"true" flagDescription:"The app, <app>@<version> for a version"`
+		Args []string `argName:"args" flagDescription:"The app's arguments, after --"`
 	}
 	registryAddFlags struct {
-		URL string `flagName:"url" flagDescription:"The registry's URL (https:// or file://)"`
+		URL string `argName:"url" flagRequired:"true" flagDescription:"The registry's URL (https:// or file://)"`
 		Key string `flagName:"key" flagDescription:"Its root key, <id>:ed25519:<key> (without: pinned at first use, with a warning)"`
 	}
 	registryIDFlags struct {
-		ID string `flagName:"id" flagDescription:"The registry"`
+		ID string `argName:"id" flagRequired:"true" flagDescription:"The registry"`
+	}
+	registryRefreshFlags struct {
+		ID string `argName:"id" flagDescription:"The registry (default: every one)"`
 	}
 	registryMoveFlags struct {
-		ID       string `flagName:"id" flagDescription:"The registry"`
-		Position string `flagName:"position" flagDescription:"Its new position, from 0"`
+		ID       string `argName:"id" flagRequired:"true" flagDescription:"The registry"`
+		Position string `argName:"position" flagRequired:"true" flagDescription:"Its new position, from 0"`
 	}
 	trustAcceptFlags struct {
-		Publisher string `flagName:"publisher" flagDescription:"The publisher"`
-		Key       string `flagName:"key" flagDescription:"The key: its ID (a key change), or <id>:ed25519:<key>"`
+		Publisher string `argName:"publisher" flagRequired:"true" flagDescription:"The publisher"`
+		Key       string `argName:"key" flagRequired:"true" flagDescription:"The key: its ID (a key change), or <id>:ed25519:<key>"`
 	}
 	trustForgetFlags struct {
-		Publisher string `flagName:"publisher" flagDescription:"The publisher"`
+		Publisher string `argName:"publisher" flagRequired:"true" flagDescription:"The publisher"`
 	}
 	jobsFlags struct {
 		Follow bool `flagName:"follow" flagDescription:"Follow the jobs until they end"`
 	}
 	cancelFlags struct {
-		Job string `flagName:"job" flagDescription:"The job"`
+		Job string `argName:"job" flagRequired:"true" flagDescription:"The job"`
 	}
 	setupFlags struct {
 		NoPath    bool `flagName:"no-path" flagDescription:"Do not put ~/.appkatalog/bin on PATH"`
@@ -106,52 +110,52 @@ type (
 	}
 )
 
-// commands are the commands as the operand pass knows them.
-var commands = map[string]command{
-	"search":           {flags: &searchFlags{}, rest: "words"},
-	"list":             {flags: &listFlags{}},
-	"info":             {flags: &infoFlags{}, operands: []string{"app"}},
-	"install":          {flags: &installFlags{}, operands: []string{"app"}},
-	"update":           {flags: &updateFlags{}, rest: "apps"},
-	"remove":           {flags: &removeFlags{}, operands: []string{"app"}},
-	"use":              {flags: &useFlags{}, operands: []string{"app", "version-to-use"}},
-	"policy":           {flags: &policyFlags{}, operands: []string{"app", "policy", "hold-version"}},
-	"channel":          {flags: &channelFlags{}, operands: []string{"app", "channel"}},
-	"source":           {flags: &sourceFlags{}, operands: []string{"app", "registry"}},
-	"pin":              {flags: &pinFlags{}, operands: []string{"app", "pin-version"}},
-	"unpin":            {flags: &unpinFlags{}, operands: []string{"app"}},
-	"pins":             {flags: &noFlags{}},
-	"run":              {flags: &runFlags{}, operands: []string{"app"}},
-	"registry list":    {flags: &noFlags{}},
-	"registry add":     {flags: &registryAddFlags{}, operands: []string{"url"}},
-	"registry remove":  {flags: &registryIDFlags{}, operands: []string{"id"}},
-	"registry enable":  {flags: &registryIDFlags{}, operands: []string{"id"}},
-	"registry disable": {flags: &registryIDFlags{}, operands: []string{"id"}},
-	"registry move":    {flags: &registryMoveFlags{}, operands: []string{"id", "position"}},
-	"registry refresh": {flags: &registryIDFlags{}, operands: []string{"id"}},
-	"registry info":    {flags: &registryIDFlags{}, operands: []string{"id"}},
-	"trust list":       {flags: &noFlags{}},
-	"trust accept":     {flags: &trustAcceptFlags{}, operands: []string{"publisher", "key"}},
-	"trust forget":     {flags: &trustForgetFlags{}, operands: []string{"publisher"}},
-	"jobs":             {flags: &jobsFlags{}},
-	"cancel":           {flags: &cancelFlags{}, operands: []string{"job"}},
-	"cache status":     {flags: &noFlags{}},
-	"cache clear":      {flags: &noFlags{}},
-	"doctor":           {flags: &noFlags{}},
-	"setup":            {flags: &setupFlags{}},
-	"daemon status":    {flags: &noFlags{}},
-	"daemon start":     {flags: &noFlags{}},
-	"daemon stop":      {flags: &noFlags{}},
-	"daemon install":   {flags: &noFlags{}},
-	"daemon uninstall": {flags: &noFlags{}},
-	"remote status":    {flags: &noFlags{}},
-	"remote enable":    {flags: &remoteEnableFlags{}},
-	"remote disable":   {flags: &noFlags{}},
-	"remote token":     {flags: &remoteTokenFlags{}, operands: []string{"name"}},
-	"remote revoke":    {flags: &remoteRevokeFlags{}, operands: []string{"name"}},
-	"fleet status":     {flags: &noFlags{}},
-	"fleet join":       {flags: &fleetJoinFlags{}, operands: []string{"url"}},
-	"fleet leave":      {flags: &noFlags{}},
+// commands are the commands' flags, by path.
+var commands = map[string]any{
+	"search":           &searchFlags{},
+	"list":             &listFlags{},
+	"info":             &infoFlags{},
+	"install":          &installFlags{},
+	"update":           &updateFlags{},
+	"remove":           &removeFlags{},
+	"use":              &useFlags{},
+	"policy":           &policyFlags{},
+	"channel":          &channelFlags{},
+	"source":           &sourceFlags{},
+	"pin":              &pinFlags{},
+	"unpin":            &unpinFlags{},
+	"pins":             &noFlags{},
+	"run":              &runFlags{},
+	"registry list":    &noFlags{},
+	"registry add":     &registryAddFlags{},
+	"registry remove":  &registryIDFlags{},
+	"registry enable":  &registryIDFlags{},
+	"registry disable": &registryIDFlags{},
+	"registry move":    &registryMoveFlags{},
+	"registry refresh": &registryRefreshFlags{},
+	"registry info":    &registryIDFlags{},
+	"trust list":       &noFlags{},
+	"trust accept":     &trustAcceptFlags{},
+	"trust forget":     &trustForgetFlags{},
+	"jobs":             &jobsFlags{},
+	"cancel":           &cancelFlags{},
+	"cache status":     &noFlags{},
+	"cache clear":      &noFlags{},
+	"doctor":           &noFlags{},
+	"setup":            &setupFlags{},
+	"daemon status":    &noFlags{},
+	"daemon start":     &noFlags{},
+	"daemon stop":      &noFlags{},
+	"daemon install":   &noFlags{},
+	"daemon uninstall": &noFlags{},
+	"remote status":    &noFlags{},
+	"remote enable":    &remoteEnableFlags{},
+	"remote disable":   &noFlags{},
+	"remote token":     &remoteTokenFlags{},
+	"remote revoke":    &remoteRevokeFlags{},
+	"fleet status":     &noFlags{},
+	"fleet join":       &fleetJoinFlags{},
+	"fleet leave":      &noFlags{},
 }
 
 type remoteEnableFlags struct {
@@ -161,29 +165,26 @@ type remoteEnableFlags struct {
 }
 
 type remoteTokenFlags struct {
-	Name string `flagName:"name" flagDescription:"the remote client's name (or the operand NAME)"`
+	Name string `argName:"name" flagRequired:"true" flagDescription:"the remote client's name"`
 	Role string `flagName:"role" flagDefault:"view" flagDescription:"view (reads) or manage (also installs, updates, removes)"`
 }
 
 type remoteRevokeFlags struct {
-	Name string `flagName:"name" flagDescription:"the remote client's name (or the operand NAME)"`
+	Name string `argName:"name" flagRequired:"true" flagDescription:"the remote client's name"`
 }
 
 type fleetJoinFlags struct {
-	URL  string `flagName:"url" flagDescription:"the fleet's address, https:// (or the operand URL)"`
+	URL  string `argName:"url" flagRequired:"true" flagDescription:"the fleet's address, https://"`
 	Code string `flagName:"code" flagRequired:"true" flagDescription:"the one-time code (appkatalog-fleet enrol new)"`
 	Key  string `flagName:"key" flagRequired:"true" flagDescription:"the fleet's policy key, <id>:ed25519:<key>"`
 }
 
-// parents are the commands that only hold others.
-var parents = map[string]bool{"registry": true, "trust": true, "cache": true, "daemon": true, "remote": true, "fleet": true}
-
 func leaf(name, description string, handler func(*cliflags.Invocation) error, examples ...string) *cliflags.Command {
-	return &cliflags.Command{Name: name, Description: description, Flags: commands[name].flags, Handler: handler, Examples: examples}
+	return &cliflags.Command{Name: name, Description: description, Flags: commands[name], Handler: handler, Examples: examples}
 }
 
 func sub(parent, name, description string, handler func(*cliflags.Invocation) error) *cliflags.Command {
-	return &cliflags.Command{Name: name, Description: description, Flags: commands[parent+" "+name].flags, Handler: handler}
+	return &cliflags.Command{Name: name, Description: description, Flags: commands[parent+" "+name], Handler: handler}
 }
 
 func newCLI() (*cliflags.Command, error) {
@@ -193,7 +194,7 @@ func newCLI() (*cliflags.Command, error) {
 			program + " install codemodify.net/commander@2026.11.01 --use",
 			program + " list --updates --json",
 			program + " use commander 2026.10.20",
-			program + " pin commander 2026.11.01 --dir ~/site",
+			program + " pin commander 2026.11.01 ~/site",
 			program + " registry add https://apps.acme.example/registry/ --key a9c3e7f01b22d846:ed25519:...",
 		}}
 	registry := &cliflags.Command{Name: "registry", Description: "The registries"}
@@ -260,13 +261,13 @@ func newCLI() (*cliflags.Command, error) {
 		leaf("policy", "Updates: <app> notify|auto|hold [<version>]", policy),
 		leaf("channel", "Subscribe to a channel: <app> <channel>", channel),
 		leaf("source", "The registry updates follow: <app> <registry>", source),
-		leaf("run", "Run an app's main command: <app>[@version] [-- args]", runApp),
+		leaf("run", "Run an app's main command: <app>[@version] [-- args]", runApp, program+" run commander -- --help"),
 	); err != nil {
 		return nil, err
 	}
 	if err := root.AddGroup("Folder pins",
-		leaf("pin", "Pin a version in a folder: <app> <version> [--dir D]", pin),
-		leaf("unpin", "Unpin: <app> [--dir D]", unpin),
+		leaf("pin", "Pin a version in a folder (default: the current one)", pin),
+		leaf("unpin", "Unpin a version in a folder (default: the current one)", unpin),
 		leaf("pins", "The folder pins", pins),
 	); err != nil {
 		return nil, err
@@ -304,7 +305,7 @@ func orDash(text string) string {
 
 func search(inv *cliflags.Invocation) error {
 	flags := inv.Flags.(*searchFlags)
-	return showRows(akapi.Filter{Words: strings.Join(lines(flags.Words), " ")})
+	return showRows(akapi.Filter{Words: strings.Join(flags.Words, " ")})
 }
 
 func list(inv *cliflags.Invocation) error {
@@ -409,7 +410,7 @@ func install(inv *cliflags.Invocation) error {
 func update(inv *cliflags.Invocation) error {
 	flags := inv.Flags.(*updateFlags)
 	request := akapi.UpdateRequest{All: flags.All}
-	for _, name := range lines(flags.Apps) {
+	for _, name := range flags.Apps {
 		arg, err := parseApp(name, true)
 		if err != nil {
 			return err
@@ -528,7 +529,7 @@ func pin(inv *cliflags.Invocation) error {
 		return err
 	}
 	if flags.Version == "" {
-		return usage("pin <app> <version> [--dir D]")
+		return usage("pin <app> <version> [<dir>]")
 	}
 	dir, err := folder(flags.Dir)
 	if err != nil {
@@ -671,8 +672,16 @@ func registryRefresh(inv *cliflags.Invocation) error {
 	return err
 }
 
+// registryID is a registry command's <id>; empty for refresh without one.
+func registryID(inv *cliflags.Invocation) string {
+	if flags, ok := inv.Flags.(*registryRefreshFlags); ok {
+		return flags.ID
+	}
+	return inv.Flags.(*registryIDFlags).ID
+}
+
 func registryCall(call func(akapi.Katalog, string) ([]akapi.Registry, error), inv *cliflags.Invocation) error {
-	id := inv.Flags.(*registryIDFlags).ID
+	id := registryID(inv)
 	api, err := katalog()
 	if err != nil {
 		return err

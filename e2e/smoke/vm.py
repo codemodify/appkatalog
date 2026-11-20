@@ -151,7 +151,7 @@ def smoke(s):
         for name in ("root", "index", "approval"):
             public[name] = packager(s, work, "key", "new", "--out", str(keys / f"{name}.key")).splitlines()[0].strip()
         root_key = public["root"]
-        packager(s, work, "registry", "init", str(registry), "--id", "test.example", "--url", url, "--name", "Test registry")
+        packager(s, work, "registry", "init", str(registry), "test.example", "--url", url, "--name", "Test registry")
         packager(s, work, "registry", "keyring", str(registry), "--root", str(keys / "root.key"),
                  "--index", public["index"], "--approval", public["approval"])
         publish(s, work, registry, keys, release(s, work, "1.0", 1), proof=keys / "proof.json")
@@ -215,13 +215,13 @@ def smoke(s):
     with s.step("a folder pin picks 1.0 there, the active 2.0 elsewhere"):
         site = home.folder / "site"
         (site / "src").mkdir(parents=True, exist_ok=True)
-        run(s, home, ["appkatalog", "pin", "hello", "1.0", "--dir", str(site)])
+        run(s, home, ["appkatalog", "pin", "hello", "1.0", str(site)])
         s.check(run(s, home, ["hello"], cwd=site / "src").strip() == "hello 1.0", "in the pinned folder: 1.0")
         s.check(run(s, home, ["hello"]).strip() == "hello 2.0", "elsewhere: 2.0")
         s.check(run(s, home, ["hello"], cwd=site, env={"APPKATALOG_PINS": "off"}).strip() == "hello 2.0", "APPKATALOG_PINS=off")
         pins = run(s, home, ["appkatalog", "pins"])
         s.check(str(site) in pins, "the pin listed", pins)
-        run(s, home, ["appkatalog", "unpin", "hello", "--dir", str(site)])
+        run(s, home, ["appkatalog", "unpin", "hello", str(site)])
         s.check(not (site / ".appkatalog-pins").exists(), "the pin file gone after the last unpin")
 
     active = smoke_wui(s, home, work, registry, keys, lambda *outs: publish(s, work, registry, keys, *outs), release, run, OFFLINE)

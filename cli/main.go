@@ -67,7 +67,6 @@ type session struct {
 	stdout  io.Writer
 	stderr  io.Writer
 	globals *Globals
-	passed  []string
 	link    *link.Link
 	jobs    chan akapi.JobsState
 }
@@ -95,16 +94,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "%s %s\n", program, Version)
 		return 0
 	}
-	rewritten, passed, err := rewrite(args[1:])
-	if err != nil {
-		return report(err)
-	}
-	current.passed = passed
-	invocation, err := cliflags.Parse(newCLI, rewritten)
+	invocation, err := cliflags.Parse(newCLI, args[1:])
 	if err != nil {
 		var cliError *cliflags.Error
 		if errors.As(err, &cliError) && cliError.Kind == cliflags.MissingCommand {
-			if help, helpErr := cliflags.Parse(newCLI, append(rewritten, "help")); helpErr == nil {
+			if help, helpErr := cliflags.Parse(newCLI, append(args[1:len(args):len(args)], "help")); helpErr == nil {
 				help.WriteHelp(stderr, 0)
 			}
 		}

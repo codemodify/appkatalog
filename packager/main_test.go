@@ -43,22 +43,22 @@ func newKey(t *testing.T, path string, more ...string) (string, string) {
 	return public, rest
 }
 
-func TestOperands(t *testing.T) {
+// TestLists: a list flag given several times is one flag of its values, a
+// line apart; the operands are cliflags' positional arguments (R144) and
+// stay where they are.
+func TestLists(t *testing.T) {
 	cases := []struct{ in, want []string }{
-		{[]string{"registry", "add", "site", "out/1.0", "--host"}, []string{"registry", "add", "--host", "--dir=site", "--build=out/1.0"}},
-		{[]string{"build", "--version", "1.0", "--channel", "beta", "--channel", "stable", "app"}, []string{"build", "--version=1.0", "--dir=app", "--channel=beta\nstable"}},
-		{[]string{"registry", "yank", "site", "a.com/x@1", "--reason", "-bad", "help"}, []string{"registry", "yank", "--reason=-bad", "--dir=site", "--release=a.com/x@1", "help"}},
+		{[]string{"registry", "add", "site", "out/1.0", "--host"}, []string{"registry", "add", "site", "out/1.0", "--host"}},
+		{[]string{"build", "--version", "1.0", "--channel", "beta", "app", "--channel=stable"}, []string{"build", "--version", "1.0", "--channel=beta\nstable", "app"}},
+		{[]string{"registry", "keyring", "site", "--index", "a", "--approval", "b", "--index", "c"}, []string{"registry", "keyring", "site", "--index=a\nc", "--approval=b"}},
+		{[]string{"verify", "b", "--", "--key"}, []string{"verify", "b", "--", "--key"}},
 		{[]string{"registry"}, []string{"registry"}},
 		{[]string{"key", "new", "--out=k"}, []string{"key", "new", "--out=k"}},
 	}
 	for _, each := range cases {
-		got, err := operands(each.in)
-		if err != nil || !slices.Equal(got, each.want) {
-			t.Errorf("%q: %q %v", each.in, got, err)
+		if got := joinLists(each.in); !slices.Equal(got, each.want) {
+			t.Errorf("%q: %q", each.in, got)
 		}
-	}
-	if _, err := operands([]string{"check", "a", "b"}); err == nil {
-		t.Error("two operands to check")
 	}
 }
 
@@ -71,6 +71,12 @@ func TestUsage(t *testing.T) {
 	}
 	call(t, 0, "registry", "add", "help")
 	call(t, 2, "registry")
+	if out := call(t, 0, "registry", "add", "help"); !strings.Contains(out, "<dir> <build>") || !strings.Contains(out, "Arguments") {
+		t.Fatalf("registry add help: %s", out)
+	}
+	if out := call(t, 0, "init", "help"); !strings.Contains(out, "[<dir>]") {
+		t.Fatalf("init help: %s", out)
+	}
 	call(t, 2, "check", "--nonsense")
 	call(t, 2, "check", "a", "b")
 	call(t, 2, "build", t.TempDir())
@@ -109,7 +115,8 @@ func TestTheWholeFlow(t *testing.T) {
 	call(t, 1, "verify", built, "--key", other)
 
 	site := filepath.Join(work, "site")
-	call(t, 0, "registry", "init", site, "--id", "registry.example.com", "--url", site)
+	call(t, 2, "registry", "init", site, "--url", site) // without the ID
+	call(t, 0, "registry", "init", site, "registry.example.com", "--url", site)
 	call(t, 0, "registry", "keyring", site, "--root", filepath.Join(work, "root.key"), "--index", index, "--approval", approval)
 	call(t, 1, "registry", "add", site, built, "--host") // a new publisher without its proof
 	call(t, 0, "registry", "add", site, built, "--proof", filepath.Join(work, "appkatalog.json"), "--host")

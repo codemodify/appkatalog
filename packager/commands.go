@@ -19,11 +19,11 @@ import (
 type initFlags struct {
 	App       string `flagName:"app" flagDescription:"the app's ID, <publisher>/<name> (default example.com/<the folder's name>)"`
 	Platforms string `flagName:"platforms" flagDescription:"the platforms, <goos>/<goarch>, repeated or comma-separated (default the six suite systems on amd64 and arm64)"`
-	Dir       string `flagName:"dir" flagDefault:"." flagDescription:"the developer's folder (or the operand DIR)"`
+	Dir       string `argName:"dir" flagDefault:"." flagDescription:"the developer's folder"`
 }
 
 type checkFlags struct {
-	Dir string `flagName:"dir" flagDefault:"." flagDescription:"the developer's folder (or the operand DIR)"`
+	Dir string `argName:"dir" flagDefault:"." flagDescription:"the developer's folder"`
 }
 
 type buildFlags struct {
@@ -33,17 +33,17 @@ type buildFlags struct {
 	Registry  string `flagName:"registry" flagDescription:"a registry folder whose manifest of the app gives the sequence number"`
 	Out       string `flagName:"out" flagDescription:"the output folder (default DIR/out)"`
 	Platforms string `flagName:"platforms" flagDescription:"the platforms to build, repeated or comma-separated (default the source's)"`
-	Dir       string `flagName:"dir" flagDefault:"." flagDescription:"the developer's folder (or the operand DIR)"`
+	Dir       string `argName:"dir" flagDefault:"." flagDescription:"the developer's folder"`
 }
 
 type signFlags struct {
 	Key    string `flagName:"key" flagDescription:"the publisher's secret key file"`
 	KeyEnv string `flagName:"key-env" flagDescription:"an environment variable holding the secret key file's text"`
-	Build  string `flagName:"build" flagDescription:"the build folder, out/<version> (or the operand OUT/VERSION)"`
+	Build  string `argName:"build" flagRequired:"true" flagDescription:"the build folder, out/<version>"`
 }
 
 type verifyFlags struct {
-	Build string `flagName:"build" flagDescription:"the build folder, out/<version> (or the operand OUT/VERSION)"`
+	Build string `argName:"build" flagRequired:"true" flagDescription:"the build folder, out/<version>"`
 	Key   string `flagName:"key" flagDescription:"a public key <id>:ed25519:<key>, repeated"`
 	Proof string `flagName:"proof" flagDescription:"the publisher's proof file, whose keys verify"`
 }
@@ -62,8 +62,8 @@ type keyRotateFlags struct {
 }
 
 type registryInitFlags struct {
-	Dir    string `flagName:"dir" flagDescription:"the registry folder (or the operand DIR)"`
-	ID     string `flagName:"id" flagRequired:"true" flagDescription:"the registry's ID, a domain or a slug"`
+	Dir    string `argName:"dir" flagRequired:"true" flagDescription:"the registry folder"`
+	ID     string `argName:"id" flagRequired:"true" flagDescription:"the registry's ID, a domain or a slug"`
 	URL    string `flagName:"url" flagRequired:"true" flagDescription:"its base URL, https:// or file:// (a folder's path is its file:// URL)"`
 	Name   string `flagName:"name" flagDescription:"its name, in English (default the ID)"`
 	Home   string `flagName:"home" flagDescription:"its web page, https://"`
@@ -71,7 +71,7 @@ type registryInitFlags struct {
 }
 
 type registryKeyringFlags struct {
-	Dir      string `flagName:"dir" flagDescription:"the registry folder (or the operand DIR)"`
+	Dir      string `argName:"dir" flagRequired:"true" flagDescription:"the registry folder"`
 	Root     string `flagName:"root" flagRequired:"true" flagDescription:"the root's secret key file (kept offline)"`
 	Index    string `flagName:"index" flagRequired:"true" flagDescription:"an index key <id>:ed25519:<key>, repeated"`
 	Approval string `flagName:"approval" flagDescription:"an approval key <id>:ed25519:<key>, repeated"`
@@ -79,15 +79,15 @@ type registryKeyringFlags struct {
 }
 
 type registryAddFlags struct {
-	Dir   string `flagName:"dir" flagDescription:"the registry folder (or the operand DIR)"`
-	Build string `flagName:"build" flagDescription:"the signed build, out/<version> (or the operand OUT/VERSION)"`
+	Dir   string `argName:"dir" flagRequired:"true" flagDescription:"the registry folder"`
+	Build string `argName:"build" flagRequired:"true" flagDescription:"the signed build, out/<version>"`
 	Proof string `flagName:"proof" flagDescription:"the publisher's proof file (required the first time)"`
 	Host  bool   `flagName:"host" flagDescription:"copy the files into the registry, its URL first"`
 }
 
 type registryApproveFlags struct {
-	Dir     string `flagName:"dir" flagDescription:"the registry folder (or the operand DIR)"`
-	Release string `flagName:"release" flagDescription:"<app>@<version> (or the operand APP@VERSION)"`
+	Dir     string `argName:"dir" flagRequired:"true" flagDescription:"the registry folder"`
+	Release string `argName:"release" flagRequired:"true" flagDescription:"<app>@<version>"`
 	Key     string `flagName:"key" flagDescription:"an approval key's secret key file"`
 	KeyEnv  string `flagName:"key-env" flagDescription:"an environment variable holding it"`
 }
@@ -96,67 +96,67 @@ type publishFlags struct {
 	Store  string `flagName:"store" flagRequired:"true" flagDescription:"the store's address, https://appkatalog.net"`
 	Key    string `flagName:"key" flagDescription:"the publisher's secret key file (the one that signed the build)"`
 	KeyEnv string `flagName:"key-env" flagDescription:"an environment variable holding the secret key file's text"`
-	Build  string `flagName:"build" flagDescription:"the signed build, out/<version> (or the operand OUT/VERSION)"`
+	Build  string `argName:"build" flagRequired:"true" flagDescription:"the signed build, out/<version>"`
 }
 
 type storeStatusFlags struct {
 	Store  string `flagName:"store" flagRequired:"true" flagDescription:"the store's address"`
 	Key    string `flagName:"key" flagDescription:"the publisher's secret key file"`
 	KeyEnv string `flagName:"key-env" flagDescription:"an environment variable holding the secret key file's text"`
-	Upload string `flagName:"upload" flagDescription:"the upload's ID (or the operand ID)"`
+	Upload string `argName:"upload" flagRequired:"true" flagDescription:"the upload's ID"`
 }
 
 type storeYankFlags struct {
 	Store   string `flagName:"store" flagRequired:"true" flagDescription:"the store's address"`
 	Key     string `flagName:"key" flagDescription:"the publisher's secret key file"`
 	KeyEnv  string `flagName:"key-env" flagDescription:"an environment variable holding the secret key file's text"`
-	Release string `flagName:"release" flagDescription:"<app>@<version> (or the operand APP@VERSION)"`
+	Release string `argName:"release" flagRequired:"true" flagDescription:"<app>@<version>"`
 	Reason  string `flagName:"reason" flagRequired:"true" flagDescription:"why, in English"`
 }
 
 type brandInitFlags struct {
-	Dir  string `flagName:"dir" flagDescription:"the brand folder (or the operand DIR)"`
-	ID   string `flagName:"id" flagRequired:"true" flagDescription:"the brand's ID, a slug"`
+	Dir  string `argName:"dir" flagRequired:"true" flagDescription:"the brand folder"`
+	ID   string `argName:"id" flagRequired:"true" flagDescription:"the brand's ID, a slug"`
 	Name string `flagName:"name" flagRequired:"true" flagDescription:"the edition's name, in English"`
 	Key  string `flagName:"key" flagRequired:"true" flagDescription:"the brand key's public part, <id>:ed25519:<key> (key new makes one)"`
 }
 
 type brandSignFlags struct {
-	Dir    string `flagName:"dir" flagDescription:"the brand folder (or the operand DIR)"`
+	Dir    string `argName:"dir" flagRequired:"true" flagDescription:"the brand folder"`
 	Key    string `flagName:"key" flagDescription:"the brand key's secret file"`
 	KeyEnv string `flagName:"key-env" flagDescription:"an environment variable holding it"`
 }
 
 type brandBuildFlags struct {
-	Dir    string `flagName:"dir" flagDescription:"the brand folder (or the operand DIR)"`
+	Dir    string `argName:"dir" flagRequired:"true" flagDescription:"the brand folder"`
 	Source string `flagName:"source" flagRequired:"true" flagDescription:"appkatalog's source (a released version's)"`
 	Out    string `flagName:"out" flagRequired:"true" flagDescription:"where the edition's programs go"`
 	NoGUI  bool   `flagName:"no-gui" flagDescription:"skip appkatalog-gui (built by default: desktop-web fat, CEF's runtime goes beside it)"`
 }
 
 type registryTakedownFlags struct {
-	Dir     string `flagName:"dir" flagDescription:"the registry folder (or the operand DIR)"`
-	Release string `flagName:"release" flagDescription:"<app>@<version> (or the operand APP@VERSION)"`
+	Dir     string `argName:"dir" flagRequired:"true" flagDescription:"the registry folder"`
+	Release string `argName:"release" flagRequired:"true" flagDescription:"<app>@<version>"`
 	Reason  string `flagName:"reason" flagRequired:"true" flagDescription:"why, in English"`
 }
 
 type registryRevokeKeyFlags struct {
-	Dir       string `flagName:"dir" flagDescription:"the registry folder (or the operand DIR)"`
-	Publisher string `flagName:"publisher" flagDescription:"the publisher ID (or the operand PUBLISHER)"`
-	KeyID     string `flagName:"key-id" flagDescription:"the key's ID (or the operand KEYID)"`
+	Dir       string `argName:"dir" flagRequired:"true" flagDescription:"the registry folder"`
+	Publisher string `argName:"publisher" flagRequired:"true" flagDescription:"the publisher ID"`
+	KeyID     string `argName:"key-id" flagRequired:"true" flagDescription:"the key's ID"`
 	Since     string `flagName:"since" flagRequired:"true" flagDescription:"compromised since, RFC 3339 (2026-11-01T00:00:00Z)"`
 	Reason    string `flagName:"reason" flagRequired:"true" flagDescription:"why, in English"`
 }
 
 type registryBuildFlags struct {
-	Dir         string `flagName:"dir" flagDescription:"the registry folder (or the operand DIR)"`
+	Dir         string `argName:"dir" flagRequired:"true" flagDescription:"the registry folder"`
 	IndexKey    string `flagName:"index-key" flagDescription:"an index key's secret key file"`
 	IndexKeyEnv string `flagName:"index-key-env" flagDescription:"an environment variable holding it"`
 	Expiry      string `flagName:"expiry" flagDescription:"how long the index is valid (default registry.json's)"`
 }
 
 type registryCheckFlags struct {
-	Registry string `flagName:"registry" flagDescription:"the registry: a folder, file:// or https:// (or the operand DIR_OR_URL)"`
+	Registry string `argName:"registry" flagRequired:"true" flagDescription:"the registry: a folder, file:// or https://"`
 	Root     string `flagName:"root" flagRequired:"true" flagDescription:"the registry's root key <id>:ed25519:<key>"`
 	Files    bool   `flagName:"files" flagDescription:"also fetch every file from each of its URLs and check it"`
 	Proof    string `flagName:"proof" flagDescription:"a publisher's proof file, repeated (a folder registry's publishers/ by default, else the keys the index vouches for)"`
@@ -175,34 +175,19 @@ type releaseFlags struct {
 	IndexKey    string `flagName:"index-key" flagDescription:"with --to: an index key's secret key file"`
 	IndexKeyEnv string `flagName:"index-key-env" flagDescription:"with --to: an environment variable holding it"`
 	Store       string `flagName:"store" flagDescription:"a store's URL (not yet: milestone 3)"`
-	Dir         string `flagName:"dir" flagDefault:"." flagDescription:"the developer's folder (or the operand DIR)"`
+	Dir         string `argName:"dir" flagDefault:"." flagDescription:"the developer's folder"`
 }
 
-// specs are the commands the operand pass rewrites, by path.
-var specs = map[string]spec{
-	"init":                {flags: initFlags{}, operands: []string{"dir"}, lists: []string{"platforms"}},
-	"check":               {flags: checkFlags{}, operands: []string{"dir"}},
-	"build":               {flags: buildFlags{}, operands: []string{"dir"}, lists: []string{"channel", "platforms"}},
-	"sign":                {flags: signFlags{}, operands: []string{"build"}},
-	"verify":              {flags: verifyFlags{}, operands: []string{"build"}, lists: []string{"key"}},
-	"key new":             {flags: keyNewFlags{}},
-	"key rotate":          {flags: keyRotateFlags{}},
-	"registry init":       {flags: registryInitFlags{}, operands: []string{"dir"}},
-	"registry keyring":    {flags: registryKeyringFlags{}, operands: []string{"dir"}, lists: []string{"index", "approval"}},
-	"registry add":        {flags: registryAddFlags{}, operands: []string{"dir", "build"}},
-	"registry approve":    {flags: registryApproveFlags{}, operands: []string{"dir", "release"}},
-	"registry yank":       {flags: registryTakedownFlags{}, operands: []string{"dir", "release"}},
-	"registry revoke":     {flags: registryTakedownFlags{}, operands: []string{"dir", "release"}},
-	"registry revoke-key": {flags: registryRevokeKeyFlags{}, operands: []string{"dir", "publisher", "key-id"}},
-	"registry build":      {flags: registryBuildFlags{}, operands: []string{"dir"}},
-	"registry check":      {flags: registryCheckFlags{}, operands: []string{"registry"}, lists: []string{"proof"}},
-	"release":             {flags: releaseFlags{}, operands: []string{"dir"}, lists: []string{"channel", "platforms"}},
-	"publish":             {flags: publishFlags{}, operands: []string{"build"}},
-	"brand init":          {flags: brandInitFlags{}, operands: []string{"dir"}},
-	"brand sign-config":   {flags: brandSignFlags{}, operands: []string{"dir"}},
-	"brand build":         {flags: brandBuildFlags{}, operands: []string{"dir"}},
-	"store status":        {flags: storeStatusFlags{}, operands: []string{"upload"}},
-	"store yank":          {flags: storeYankFlags{}, operands: []string{"release"}},
+// lists are the flags each command takes repeated, by its path: the
+// pass in main.go joins their values, a line apart (cliflags' flags are
+// scalar, a repeated one its last value).
+var lists = map[string][]string{
+	"init":             {"platforms"},
+	"build":            {"channel", "platforms"},
+	"verify":           {"key"},
+	"registry keyring": {"index", "approval"},
+	"registry check":   {"proof"},
+	"release":          {"channel", "platforms"},
 }
 
 // parents are the commands that only hold others.
@@ -228,9 +213,9 @@ func newCLI(out io.Writer) (*cliflags.Command, error) {
 	}
 	reg := &cliflags.Command{Name: "registry", Description: "Keep a company's own static registry folder"}
 	if err := reg.AddCommand(
-		command("init", "Make a registry folder: registry.json (DIR --id ID --url URL)",
+		command("init", "Make a registry folder: registry.json (DIR ID --url URL)",
 			registryInitFlags{}, func(flags any) error { return registryInit(out, flags.(registryInitFlags)) },
-			name+" registry init site/ --id apps.example.com --url https://apps.example.com/"),
+			name+" registry init site/ apps.example.com --url https://apps.example.com/"),
 		command("keyring", "Write keyring.json: the index and approval keys, signed by the root key (DIR --root FILE --index KEY)",
 			registryKeyringFlags{}, func(flags any) error { return registryKeyring(out, flags.(registryKeyringFlags)) },
 			name+" registry keyring site/ --root root.key --index a72c20d297acd430:ed25519:... --approval 9d01798378d0f311:ed25519:..."),
@@ -271,9 +256,9 @@ func newCLI(out io.Writer) (*cliflags.Command, error) {
 	}
 	brandGroup := &cliflags.Command{Name: "brand", Description: "A branded appkatalog edition: its name, logo, colours, registries and policy"}
 	if err := brandGroup.AddCommand(
-		command("init", "Write a starter brand folder: brand.json and config.json (DIR --id ID --name NAME --key KEY)",
+		command("init", "Write a starter brand folder: brand.json and config.json (DIR ID --name NAME --key KEY)",
 			brandInitFlags{}, func(flags any) error { return brandInit(out, flags.(brandInitFlags)) },
-			name+" brand init acme/ --id acme-apps --name \"ACME Apps\" --key 5f20929b9c0fa417:ed25519:..."),
+			name+" brand init acme/ acme-apps --name \"ACME Apps\" --key 5f20929b9c0fa417:ed25519:..."),
 		command("sign-config", "Sign config.json (the registries, users' registries, the policy) with the brand key into config.signed.json (DIR --key FILE)",
 			brandSignFlags{}, func(flags any) error { return brandSign(out, flags.(brandSignFlags)) },
 			name+" brand sign-config acme/ --key-env AK_BRAND_KEY"),

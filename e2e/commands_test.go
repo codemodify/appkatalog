@@ -38,6 +38,9 @@ func TestServerCommands(t *testing.T) {
 		t.Fatalf("help: %s", out)
 	}
 	run(2, "appkatalog-fleet", "machine")
+	if out := run(0, "appkatalog-fleet", "machine", "help"); !strings.Contains(out, "<id>") {
+		t.Fatalf("machine help: %s", out)
+	}
 	run(2, "appkatalog-fleet", "nonsense")
 	run(2, "appkatalog-fleet", "policy", "sign", "--key", "k")
 

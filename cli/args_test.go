@@ -5,27 +5,54 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"goframework.io/cliflags"
 )
 
-func TestRewrite(t *testing.T) {
+// TestPositionals: the operands are cliflags' positional arguments
+// (goframework R144), interleaved with flags and globals GNU-style; run's
+// arguments for the app follow "--".
+func TestPositionals(t *testing.T) {
 	for _, c := range []struct {
-		args, want, passed []string
+		args []string
+		want any
 	}{
-		{[]string{"install", "codemodify.net/commander@1.0", "--use"}, []string{"install", "--use", "--app=codemodify.net/commander@1.0"}, nil},
-		{[]string{"--json", "list", "--installed"}, []string{"list", "--json", "--installed"}, nil},
-		{[]string{"--daemon", "unix:///x", "use", "a", "1.0"}, []string{"use", "--daemon", "unix:///x", "--app=a", "--version-to-use=1.0"}, nil},
-		{[]string{"update", "a", "b", "--json"}, []string{"update", "--json", "--apps=a\nb"}, nil},
-		{[]string{"registry", "add", "https://r.example/", "--key", "-k"}, []string{"registry", "add", "--key=-k", "--url=https://r.example/"}, nil},
-		{[]string{"run", "x/y", "--", "--flag", "z"}, []string{"run", "--app=x/y"}, []string{"--flag", "z"}},
-		{[]string{"pin", "a", "1.0", "help"}, []string{"pin", "--app=a", "--pin-version=1.0", "help"}, nil},
+		{[]string{"install", "codemodify.net/commander@1.0", "--use"}, &installFlags{App: "codemodify.net/commander@1.0", Use: true}},
+		{[]string{"--daemon", "unix:///x", "use", "a", "1.0"}, &useFlags{App: "a", Version: "1.0"}},
+		{[]string{"update", "a", "--json", "b"}, &updateFlags{Apps: []string{"a", "b"}}},
+		{[]string{"search", "file", "manager"}, &searchFlags{Words: []string{"file", "manager"}}},
+		{[]string{"registry", "add", "https://r.example/", "--key=-k"}, &registryAddFlags{URL: "https://r.example/", Key: "-k"}},
+		{[]string{"registry", "remove", "acme"}, &registryIDFlags{ID: "acme"}},
+		{[]string{"registry", "refresh"}, &registryRefreshFlags{}},
+		{[]string{"run", "x/y", "--", "--flag", "z", "help"}, &runFlags{App: "x/y", Args: []string{"--flag", "z", "help"}}},
+		{[]string{"pin", "a", "1.0", "/site"}, &pinFlags{App: "a", Version: "1.0", Dir: "/site"}},
+		{[]string{"policy", "a", "hold"}, &policyFlags{App: "a", Policy: "hold"}},
+		{[]string{"remote", "token", "laptop", "--role", "manage"}, &remoteTokenFlags{Name: "laptop", Role: "manage"}},
 	} {
-		got, passed, err := rewrite(c.args)
-		if err != nil || !reflect.DeepEqual(got, c.want) || !reflect.DeepEqual(passed, c.passed) {
-			t.Errorf("%q: %q %q %v; want %q %q", c.args, got, passed, err, c.want, c.passed)
+		inv, err := cliflags.Parse(newCLI, c.args)
+		if err != nil || !reflect.DeepEqual(inv.Flags, c.want) {
+			var got any
+			if inv != nil {
+				got = inv.Flags
+			}
+			t.Errorf("%q: %+v %v; want %+v", c.args, got, err, c.want)
 		}
 	}
-	if _, _, err := rewrite([]string{"use", "a", "1.0", "extra"}); err == nil {
-		t.Error("an extra argument passed")
+	for _, args := range [][]string{{"use", "a", "1.0", "extra"}, {"use", "a"}, {"install"}, {"registry", "remove"}} {
+		if _, err := cliflags.Parse(newCLI, args); err == nil {
+			t.Errorf("%q: no error", args)
+		}
+	}
+	inv, err := cliflags.Parse(newCLI, []string{"pin", "a", "1.0", "help"})
+	if err != nil || !inv.Help {
+		t.Fatalf("pin a 1.0 help: %v", err)
+	}
+	var help bytes.Buffer
+	inv.WriteHelp(&help, 100)
+	for _, want := range []string{"<app> <version> [<dir>]", "Arguments"} {
+		if !strings.Contains(help.String(), want) {
+			t.Errorf("pin's help has no %q:\n%s", want, help.String())
+		}
 	}
 }
 

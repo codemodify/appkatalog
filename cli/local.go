@@ -66,7 +66,7 @@ func runApp(inv *cliflags.Invocation) error {
 		current.link.Close()
 		current.link = nil
 	}
-	return exit(execute(target.Program, append([]string{target.Program}, current.passed...)), "")
+	return exit(execute(target.Program, append([]string{target.Program}, flags.Args...)), "")
 }
 
 // setup is the first run (spec 1.1): ~/.appkatalog made, appkatalog-shim

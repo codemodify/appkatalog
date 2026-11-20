@@ -177,7 +177,7 @@ def fixtures(work):
     (keys / "proof.json").write_text(printed[printed.index("{"):])
     public = {name: packager(bins, work, "key", "new", "--out", str(keys / f"{name}.key")).splitlines()[0].strip() for name in ("root", "index", "approval")}
     url = "file:///" + WIN.replace("\\", "/") + "/registry/"
-    packager(bins, work, "registry", "init", str(registry), "--id", "test.example", "--url", url, "--name", "Test registry")
+    packager(bins, work, "registry", "init", str(registry), "test.example", "--url", url, "--name", "Test registry")
     packager(bins, work, "registry", "keyring", str(registry), "--root", str(keys / "root.key"), "--index", public["index"], "--approval", public["approval"])
     packager(bins, src, "check", ".")
     packager(bins, src, "build", "--version", "1.0", "--seq", "1", ".")
