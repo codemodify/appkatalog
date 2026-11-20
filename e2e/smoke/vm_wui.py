@@ -154,6 +154,12 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
         for words in ("Appearance", "Registries", "Add registry", "Updates", "Storage", "Trust", "example.com"):
             s.check(words in text, f"Settings say {words!r}", text[:600])
         page.shot("settings")
+        page.click("#registry-remove-0")
+        page.wait("Remove registry asks", "document.getElementById('confirm').open", timeout=5)
+        s.check(page.eval("document.activeElement?.id") == "confirm-cancel", "Remove registry: Cancel focused (R211)", page.eval("document.activeElement?.id ?? ''"))
+        page.key("Enter")
+        page.wait("the question closed, Settings open", "!document.getElementById('confirm').open && document.getElementById('settings').open", timeout=5)
+        s.check("test.example" in run(s, home, ["appkatalog", "registry", "list"]), "the registry stays")
         page.click("#theme-dark")
         page.wait("Dark", "document.documentElement.dataset.theme === 'dark'", timeout=5)
         page.key("Escape")

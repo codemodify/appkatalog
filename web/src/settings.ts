@@ -138,12 +138,27 @@ function registryPart(registry: Registry, index: number): HTMLElement {
 			}, { id: "registry-refresh-" + index }),
 			button("Move up", () => moveRegistry(registry, index - 1), { disabled: index === 0, id: "registry-up-" + index }),
 			button("Move down", () => moveRegistry(registry, index + 1), { disabled: index === state.registries.length - 1, id: "registry-down-" + index }),
-			(state.brand?.locked ?? []).includes(registry.id) ? h("span", { class: "muted", title: "This edition's own registry: it stays" }, "Locked") : button("Remove", async () => {
-				const registries = await call((k) => k.RemoveRegistry(registry.id));
-				if (registries) state.registries = registries;
-				draw();
-			}, { class: "danger", id: "registry-remove-" + index })),
+			(state.brand?.locked ?? []).includes(registry.id) ? h("span", { class: "muted", title: "This edition's own registry: it stays" }, "Locked") : button("Remove", () => confirmRemove(registry), { class: "danger", id: "registry-remove-" + index })),
 		h("div", { class: registry.problem ? "failure" : "muted" }, `${registry.apps} apps · root key ${rootID}${registry.first_use ? " (pinned at first use)" : ""}${status ? " · " + status : ""}`));
+}
+
+// confirmRemove asks before a registry goes, as the TUI does; Cancel has
+// the focus, so Enter removes nothing (goframework R211).
+function confirmRemove(registry: Registry): void {
+	const ask = document.getElementById("confirm") as HTMLDialogElement;
+	const go = button("Remove", async () => {
+		ask.close();
+		const registries = await call((k) => k.RemoveRegistry(registry.id));
+		if (registries) state.registries = registries;
+		draw();
+	}, { class: "danger", id: "confirm-remove" });
+	const cancel = button("Cancel", () => ask.close(), { id: "confirm-cancel" });
+	ask.replaceChildren(
+		h("div", { class: "dialog-head" }, h("h2", { id: "confirm-title" }, "Remove registry")),
+		h("div", { class: "dialog-body" }, h("p", {}, `Remove ${registry.name || registry.id}? The apps installed from it stay.`)),
+		h("div", { class: "dialog-foot" }, cancel, go));
+	ask.showModal();
+	cancel.focus();
 }
 
 async function moveRegistry(registry: Registry, position: number): Promise<void> {
