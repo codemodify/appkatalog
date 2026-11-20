@@ -114,8 +114,8 @@ Rules every program keeps:
 - **OS packages**: `appkatalog-packager os-package --format
   deb|rpm|freebsd --programs DIR [--runtime DIR] --version V --arch
   amd64|arm64 --out DIR [--brand DIR] [--icons DIR] [--name]
-  [--maintainer]` (internal/ospkg, standard library only; goframework R330
-  asks for the writers). --programs holds appkatalogd, appkatalog,
+  [--maintainer]` (internal/ospkg lays the package out; goframework's
+  packaging-deb, packaging-rpm and packaging-freebsd-pkg write it, R330). --programs holds appkatalogd, appkatalog,
   appkatalog-shim, appkatalog-tui, appkatalog-wui, optionally
   appkatalog-gui (and brand build's appk and icons/), nothing else (an
   unknown file is an error); the fat GUI's runtime comes with --runtime

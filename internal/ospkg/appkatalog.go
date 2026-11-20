@@ -20,6 +20,7 @@ import (
 	"github.com/codemodify/appkatalog/internal/format"
 	"github.com/codemodify/appkatalog/internal/icons"
 	"goframework.io/app-plugin/client/ensure"
+	packaging "goframework.io/packaging-spec"
 	freebsd "goframework.io/system-service-freebsd/manage"
 	spec "goframework.io/system-service-spec"
 	systemd "goframework.io/system-service-systemd/manage"
@@ -105,10 +106,10 @@ func Appkatalog(options AppkatalogOptions) (Package, error) {
 	if branded && options.Brand == "" {
 		title = format.Text{"en": options.Name}
 	}
-	p := Package{Name: options.Name, Version: options.Version, Arch: options.Arch, Maintainer: options.Maintainer,
+	p := Package{Package: packaging.Package{Name: options.Name, Version: options.Version, Arch: options.Arch, Maintainer: options.Maintainer,
 		Summary:     "App market: find, install and update apps from signed registries",
 		Description: "appkatalog installs, updates and removes apps listed in signed registries, for each user in ~/.appkatalog.\nIt has a daemon (appkatalogd, a user service), a CLI (appkatalog, also appk), a terminal UI, a web UI and a desktop UI.\nEach user runs `appkatalog setup` once (the desktop UI does it at its first start).",
-		License:     "The Free License", Homepage: "https://appkatalog.com", Time: options.Time}
+		License:     "The Free License", Homepage: "https://appkatalog.com", Time: options.Time}}
 	if branded {
 		p.Summary = title.In("en") + ": an app market (an edition of appkatalog)"
 	}

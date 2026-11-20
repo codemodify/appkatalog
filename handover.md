@@ -158,7 +158,8 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   positional since R144).
 - **2026-11-19: M5's rest** (spec 1.2): OS packages (`appkatalog-packager
   os-package`, internal/ospkg: deb, rpm, FreeBSD pkg; checked with dpkg,
-  rpm, pkg in the debian13 and fbsd VMs; R330 for the writers), self-update
+  rpm, pkg in the debian13 and fbsd VMs; the writers goframework's
+  packaging-deb, -rpm and -freebsd-pkg since R330), self-update
   (internal/selfupdate, service/self.go, the hand-off in every program;
   e2e TestSelfUpdate), the edition's icons (internal/icons, brand build's
   OUT/icons; R331 for .ico/.icns codecs). Not built: MSI, macOS .pkg
