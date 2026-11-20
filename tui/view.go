@@ -49,7 +49,6 @@ type view struct {
 	search         *widgets.Input
 	searchTimer    *ui.Timer
 	installed      *widgets.Checkbox
-	installedCount *widgets.Label
 	registry       *widgets.SelectField
 	registryIDs    []string // the filter's choices: "" (All), then each registry's ID
 	strip          *ui.Flex
@@ -130,22 +129,18 @@ func (thisRef *view) build() ui.Widget {
 			thisRef.openDetails(row.ID)
 		}
 	})
-	thisRef.installed = widgets.NewCheckbox("Installed only", false, func(bool) { thisRef.fetch() })
-	// the count beside the box's title: Checkbox has no SetTitle (gap,
-	// see the report), so the count is a label of its own
-	thisRef.installedCount = widgets.NewLabel(" (0)")
-	installedRow := ui.Row(thisRef.installed, thisRef.installedCount)
+	thisRef.installed = widgets.NewCheckbox("Installed only (0)", false, func(bool) { thisRef.fetch() })
 	thisRef.registry = widgets.NewSelectField("All")
 	thisRef.registry.SetValue(0)
 	thisRef.registryIDs = []string{""}
 	thisRef.registry.OnChange(func(any) { thisRef.fetch() })
 	searchLabel := widgets.NewLabel("Search:")
 	registriesLabel := widgets.NewLabel("Registries:")
-	filters := ui.Row(searchLabel, thisRef.search, installedRow, registriesLabel, thisRef.registry)
+	filters := ui.Row(searchLabel, thisRef.search, thisRef.installed, registriesLabel, thisRef.registry)
 	filters.SetGap(1)
 	filters.SetHeight(ui.Cells(1))
 	ui.NodeOf(registriesLabel).SetMargin(ui.Edges{Left: 2})
-	ui.NodeOf(installedRow).SetMargin(ui.Edges{Left: 2})
+	ui.NodeOf(thisRef.installed).SetMargin(ui.Edges{Left: 2})
 
 	// the problems, while they last (spec 6.6)
 	thisRef.strip = ui.Column()
@@ -521,7 +516,9 @@ func (thisRef *view) showCounts() {
 	if thisRef.updateAll.Hidden() != (count == 0) {
 		thisRef.updateAll.SetHidden(count == 0)
 	}
-	thisRef.installedCount.SetText(" (" + strconv.Itoa(count) + ")")
+	if title := "Installed only (" + strconv.Itoa(count) + ")"; thisRef.installed.Title() != title {
+		thisRef.installed.SetTitle(title) // the count in the box's own title (goframework R319)
+	}
 }
 
 // showProblems shows the daemon's problems, and the TUI's own, in the
