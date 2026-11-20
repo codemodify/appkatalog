@@ -171,7 +171,13 @@ func (thisRef *Store) snapshot() persisted {
 	thisRef.lock.Lock()
 	defer thisRef.lock.Unlock()
 	copied := thisRef.state
-	copied.Uploads = append([]*upload(nil), thisRef.state.Uploads...)
+	// each upload copied too: the Saver encodes the snapshot outside the
+	// lock, while Approve and the others change an upload under it
+	copied.Uploads = make([]*upload, len(thisRef.state.Uploads))
+	for i, each := range thisRef.state.Uploads {
+		one := *each
+		copied.Uploads[i] = &one
+	}
 	copied.Log = append([]Event(nil), thisRef.state.Log...)
 	copied.Known = map[string]string{}
 	for key, value := range thisRef.state.Known {
