@@ -217,6 +217,21 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   action), Remove registry DefaultButton(1); the gate's WUI step checks
   it (gate PASS 2026-11-20, 339 s). Not a confirm today: the page's Settings' registry Remove acts at
   once (the TUI asks): a parity question for the owner.
+- **2026-11-20 (later): R330, R317, R318, R319, R320, R321 adopted, the
+  page's registry Remove asks (R211 parity).** 7270ec9 (the page's
+  Settings: Remove registry asks, Cancel focused; the gate checks it),
+  e2d4757 (R318: tar.NoAbsolute, absolute entries refused), eaa67a7
+  (R317: tar.Times/zip.Times, every folder and link at the published
+  time), dd96f37 (R319: Installed only (N) through Checkbox.SetTitle),
+  be9a580 (R320: RadioGroup.SetOptions for Hold at), 1fb8a06 (R321:
+  checked, raw HTML left out), 215820d (R330: internal/ospkg writes with
+  packaging-deb/-rpm/-freebsd-pkg; its writers gone; deb and rpm read back
+  with ar and bsdtar), 0b314d1 (a data race in the store's snapshot, found
+  by the gate). Gate PASS 2026-11-20 (1491 s). go.mod requires no
+  goframework module (the workspace provides them all, the new four too).
+  **R333 not checked yet**: e2e/smoke/w11.py has the steps (the window
+  centred, the Details buttons on the screen), not run: more than two
+  other VMs were running. Run `python3 e2e/smoke/w11.py` under w11's lock.
 
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS
@@ -297,4 +312,4 @@ the daemon's own numeric parts today).
    framework's tool; its baseline file had someone else's edits).
 3. MSI and the macOS .pkg once R330 has them; the Mac check of desktop
    entries (the Mac was unreachable 2026-11-19); adopt R333 (window
-   placement) when it lands; code signing (open question 18).
+   placement): run w11.py's new R333 steps; code signing (open question 18).
