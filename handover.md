@@ -184,8 +184,22 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   brandtest tag bakes e2e/smoke/brand, test keys only; vm_brand.py: its
   locked registry, the WUI and the fat GUI showing the brand). Not
   checked: the rpm dependencies on Fedora/RHEL (no VM).
-- **2026-11-19: Windows 11 checked** (e2e/smoke/w11.py, by hand, not in
-  the gate: `python3 e2e/smoke/w11.py`, under w11's lock, about 8 min):
+- **2026-11-20: the Windows 11 smoke is in the pre-try gate**:
+  `python3 ~/go/src/goframework.io/tools/pretry.py appkatalog --steps w11`
+  (or `--steps all`; the default stays tests, build, vm). smoke.json's
+  "w11" entry builds appkatalogd, appkatalog, appkatalog-shim and the
+  thin appkatalog-gui for windows/amd64; e2e/smoke/w11.py is now only
+  appkatalog's own steps on the gate's Windows Smoke (pretry_w11.py: the
+  VM, the lock, the build, an agent in the desktop session for UI
+  Automation, keys, clicks, pictures). The fixtures use the gate's Linux
+  appkatalog-packager (s.host_bins). appkatalog runs in the desktop
+  user's own profile (the shell's Start menu, file types and schemes read
+  it); ~\.appkatalog is removed before and after. Before the move the
+  old script passed (R333's steps run for the first time: PASS), after it
+  the gate passes too (w11 part about 65 s, about 5 min with the VM's
+  boot); its results go into <out>/appkatalog/w11/.
+- **2026-11-19: Windows 11 checked** (e2e/smoke/w11.py, by hand then, not in
+  the gate):
   a menu app installed through appkatalog in the w11 VM: the Start menu
   shortcut (appkatalog\AK Note.lnk to the shim), the file type
   (OpenWithProgids, ProgID), the URL scheme taken (said yes) and a link
@@ -229,9 +243,9 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   with ar and bsdtar), 0b314d1 (a data race in the store's snapshot, found
   by the gate). Gate PASS 2026-11-20 (1491 s). go.mod requires no
   goframework module (the workspace provides them all, the new four too).
-  **R333 not checked yet**: e2e/smoke/w11.py has the steps (the window
-  centred, the Details buttons on the screen), not run: more than two
-  other VMs were running. Run `python3 e2e/smoke/w11.py` under w11's lock.
+  **R333 checked 2026-11-20** in w11: the window opens centred in the work
+  area, inside it, every Details button on the screen (PASS, the old
+  script and the gate's w11 part).
 
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS
@@ -312,4 +326,4 @@ the daemon's own numeric parts today).
    framework's tool; its baseline file had someone else's edits).
 3. MSI and the macOS .pkg once R330 has them; the Mac check of desktop
    entries (the Mac was unreachable 2026-11-19); adopt R333 (window
-   placement): run w11.py's new R333 steps; code signing (open question 18).
+   placement): done, checked in w11 2026-11-20; code signing (open question 18).

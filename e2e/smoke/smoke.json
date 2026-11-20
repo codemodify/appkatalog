@@ -96,5 +96,18 @@
       1366,
       768
     ]
+  },
+  "w11": {
+    "driver": "w11.py",
+    "timeout": 900,
+    "programs": [
+      "appkatalogd",
+      "appkatalog",
+      "appkatalog-shim",
+      {
+        "name": "appkatalog-gui",
+        "tags": "thin"
+      }
+    ]
   }
 }
