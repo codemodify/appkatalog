@@ -486,6 +486,8 @@ func TestThreats(t *testing.T) {
 	for _, c := range []struct{ what, name string }{
 		{"an entry climbing out", "../../evil"},
 		{"an entry named by a Windows reserved name", "bin/aux"},
+		{"an absolute entry (vfs-source-archive-tar NoAbsolute, goframework R318)", "/tmp/evil"},
+		{"an absolute entry with two slashes", "//etc/evil"},
 	} {
 		t.Run(c.what, func(t *testing.T) {
 			w, d := setup(t)
@@ -501,19 +503,6 @@ func TestThreats(t *testing.T) {
 			}
 		})
 	}
-
-	t.Run("an absolute entry is read inside the archive", func(t *testing.T) {
-		w, d := setup(t)
-		archive := craftedArchive(t, []entry{{name: "bin/", kind: tar.TypeDir}, {name: "bin/abs", kind: tar.TypeReg, body: "#!/bin/sh\n"},
-			{name: "/tmp/evil", kind: tar.TypeReg, body: "evil"}})
-		w.publish(w.crafted("abs", "1.0", 1, archive, 100, ""))
-		_, err := d.s.Refresh(background, w.registryID)
-		must(t, err)
-		done(t, d.install(akapi.InstallRequest{ID: "example.com/abs"}))
-		if _, err := os.Stat(filepath.Join(d.layout.Version("example.com/abs", "1.0"), "tmp", "evil")); err != nil {
-			t.Fatalf("the absolute entry is not inside the version's folder: %v", err)
-		}
-	})
 
 	t.Run("a setuid file is unpacked without it", func(t *testing.T) {
 		w, d := setup(t)

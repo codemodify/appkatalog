@@ -82,7 +82,7 @@ func Archive(ctx context.Context, archive string, file format.File, release form
 	var source vfs.FS
 	switch file.Format {
 	case format.TarXz:
-		source, err = tar.Open(ctx, folder, filepath.Base(archive), tar.MaxEntries(format.MaxEntries), tar.MaxUnpacked(min(file.Unpacked+tarSlack, limit+tarSlack)))
+		source, err = tar.Open(ctx, folder, filepath.Base(archive), tar.MaxEntries(format.MaxEntries), tar.MaxUnpacked(min(file.Unpacked+tarSlack, limit+tarSlack)), tar.NoAbsolute())
 	case format.Zip:
 		source, err = zip.Open(ctx, folder, filepath.Base(archive), zip.MaxEntries(format.MaxEntries), zip.MaxUnpacked(file.Unpacked))
 	default:
@@ -92,10 +92,11 @@ func Archive(ctx context.Context, archive string, file format.File, release form
 		return "", refused("%s %s: the archive does not open within its limits: %v", release.App, release.Version, err)
 	}
 	defer source.Close()
-	// names leading out of the archive (".."), which the archive readers
-	// leave out: refused, not skipped
+	// names leading out of the archive ("..") and absolute names (tar's
+	// NoAbsolute, goframework R318; zip leaves them out by itself), which
+	// the archive readers leave out: refused, not skipped
 	if skipping, ok := source.(interface{ Skipped() []string }); ok && len(skipping.Skipped()) > 0 {
-		return "", refused("%s %s: entries leading outside the archive: %q", release.App, release.Version, skipping.Skipped())
+		return "", refused("%s %s: entries leading outside the archive or absolute: %q", release.App, release.Version, skipping.Skipped())
 	}
 	if err := checkNames(ctx, source, file, release); err != nil {
 		return "", err

@@ -246,11 +246,9 @@ file), Settings without Remote access and Organisation until M4.
 4. **The CLI asks nothing** in M1: defaults and autostart only with
    `--defaults`/`--autostart`; `remove` asks nothing (data only with
    `--data`); `--yes` is accepted.
-5. **Absolute entry names** (`/x`) in a tar are read as relative by
-   vfs-source-archive-tar (as GNU tar does) and land inside the version's
-   folder; entries with `..` are refused (the readers' `Skipped`). The
-   spec says absolute names are refused: that needs the raw names (a
-   framework row, R318).
+5. **Absolute entry names** (`/x`, `//x`) are refused, as the spec says,
+   with `..` names (the readers' `Skipped`; tar opened with
+   `NoAbsolute()` since R318).
 6. **Download failures with wrong bytes** (checksum, past the signed
    size) are refusals (exit 4), other download failures failures (exit 1).
 7. The packager's provisional choices (its 24 items: seq from `--seq`,
@@ -289,7 +287,7 @@ the daemon's own numeric parts today).
   R309 (M2) as before.
 - R317: the tar and zip writers can't make reproducible links and
   folders (Mkdir takes no Modified, Symlink no options, zip no Link).
-- R318: the archive readers clean absolute names silently.
+- R318: closed in the app (tar.NoAbsolute, 2026-11-20).
 
 ## Next steps
 1. The owner tries M1/M2 (CLI, TUI, WUI) and answers the decisions above.
