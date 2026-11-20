@@ -285,8 +285,9 @@ the daemon's own numeric parts today).
   Markdown view's raw HTML), terminal-ui-widgets; ledger f2db404.
 - R304 desktop entries (workaround internal/desktop, Linux/BSD), R308 (built and adopted: desktop-web b73bc21),
   R309 (M2) as before.
-- R317: the tar and zip writers can't make reproducible links and
-  folders (Mkdir takes no Modified, Symlink no options, zip no Link).
+- R317: closed in the app (tar.Times/zip.Times, 2026-11-20): every
+  folder and link is written at the published time; a zip holds hard
+  links as copies.
 - R318: closed in the app (tar.NoAbsolute, 2026-11-20).
 
 ## Next steps

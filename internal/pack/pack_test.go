@@ -372,7 +372,7 @@ func TestBuildIsReproducible(t *testing.T) {
 			t.Fatal(err)
 		}
 		seen[entry.Path] = entry
-		if entry.Kind != vfs.FolderKind && !entry.Modified.Equal(published) {
+		if !entry.Modified.Equal(published) { // folders too (tar.Times, goframework R317)
 			t.Errorf("%s: time %s", entry.Path, entry.Modified)
 		}
 	}
@@ -404,6 +404,14 @@ func TestLinksArePacked(t *testing.T) {
 	}
 	built := build(t, dir, "1.0.0", BuildOptions{Platforms: []string{"linux/amd64"}})
 	file := built.Release.Platforms["linux/amd64"].File
+	// links and empty folders no longer make two builds differ (R317)
+	time.Sleep(1100 * time.Millisecond)
+	again := build(t, dir, "1.0.0", BuildOptions{Platforms: []string{"linux/amd64"}, Out: filepath.Join(t.TempDir(), "out")})
+	a, _ := os.ReadFile(filepath.Join(built.Dir, file.Name))
+	b, err := os.ReadFile(filepath.Join(again.Dir, file.Name))
+	if err != nil || !bytes.Equal(a, b) {
+		t.Fatalf("%s differs between two builds a second apart: %v", file.Name, err)
+	}
 	if file.Unpacked != int64(len("#!/bin/sh\necho hello\n")+2*len("hello's readme\n")) {
 		t.Fatalf("unpacked %d", file.Unpacked)
 	}
@@ -420,14 +428,14 @@ func TestLinksArePacked(t *testing.T) {
 		t.Fatalf("bin/hi: %+v %v", hi, err)
 	}
 	if !hi.Modified.Equal(published) {
-		t.Logf("a symlink carries the packing time, not the published time (%s): links make the archive vary from one second to the next", hi.Modified)
+		t.Errorf("a symlink carries %s, not the published time (tar.Times, R317)", hi.Modified)
 	}
 	empty, err := archive.Stat(ctx, "var/empty")
 	if err != nil || empty.Kind != vfs.FolderKind {
 		t.Fatalf("var/empty: %+v %v", empty, err)
 	}
 	if !empty.Modified.Equal(published) {
-		t.Logf("an empty folder carries the packing time, not the published time (%s)", empty.Modified)
+		t.Errorf("an empty folder carries %s, not the published time (tar.Times, R317)", empty.Modified)
 	}
 	readme, err := archive.Stat(ctx, "share/README")
 	if err != nil || readme.Kind != vfs.FileKind || readme.Size != int64(len("hello's readme\n")) {

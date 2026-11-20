@@ -176,12 +176,11 @@ type archiveFS interface {
 }
 
 // pack writes a platform's dist folder as an archive named name in out:
-// entries in tree order, every file's time at, owner and group "0" (tar),
-// modes 0644 and 0755. Folders holding something are implied by their
-// entries; an empty folder and a symlink carry the packing time (the
-// writers take no time for them), so a tree without either packs to the
-// same bytes every time. Then the archive is opened again and compared
-// with the tree.
+// entries in tree order, every folder, file and link at the time at (the
+// writers' Times, goframework R317), owner and group "0" (tar), modes 0644
+// and 0755, so the same tree packs to the same bytes every time; a zip
+// holds a hard link as a copy (zip has none). Then the archive is opened
+// again and compared with the tree.
 func pack(ctx context.Context, folder string, content tree, out vfs.FS, name, kind string, at time.Time) error {
 	source, err := disk.Open(folder)
 	if err != nil {
@@ -190,9 +189,9 @@ func pack(ctx context.Context, folder string, content tree, out vfs.FS, name, ki
 	defer source.Close()
 	var writer archiveFS
 	if kind == format.Zip {
-		writer, err = zip.Create(ctx, out, name)
+		writer, err = zip.Create(ctx, out, name, zip.Times(at))
 	} else {
-		writer, err = tar.Create(ctx, out, name, tar.Compress(tar.Xz))
+		writer, err = tar.Create(ctx, out, name, tar.Compress(tar.Xz), tar.Times(at))
 	}
 	if err != nil {
 		return err
@@ -207,36 +206,15 @@ func pack(ctx context.Context, folder string, content tree, out vfs.FS, name, ki
 	return checkArchive(ctx, out, name, kind, content)
 }
 
-// emptyFolders are the folders that hold nothing: only these are entries
-// of their own in an archive. The others are implied by what they hold:
-// vfs's Mkdir takes no Modified option, so a folder written carries the
-// packing time, and the archive would differ from one build to the next.
-func emptyFolders(content tree) map[string]bool {
-	empty := map[string]bool{}
-	for _, one := range content.items {
-		if one.kind == vfs.FolderKind {
-			empty[one.path] = true
-		}
-		if parent := path.Dir(one.path); parent != "." {
-			empty[parent] = false
-		}
-	}
-	return empty
-}
-
 func writeEntries(ctx context.Context, source vfs.FS, content tree, writer archiveFS, kind string, at time.Time) error {
 	var owner []vfs.Option
 	if kind != format.Zip {
 		owner = []vfs.Option{vfs.Owner("0", "0")}
 	}
 	options := append([]vfs.Option{vfs.Modified(at)}, owner...)
-	empty := emptyFolders(content)
 	for _, one := range content.items {
 		switch {
 		case one.kind == vfs.FolderKind:
-			if !empty[one.path] {
-				continue
-			}
 			if err := writer.Mkdir(ctx, one.path, append(owner, vfs.Mode(0o755))...); err != nil {
 				return err
 			}
