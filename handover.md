@@ -19,7 +19,7 @@ remote access: **built (M4)**.
 |---|---|
 | `akapi/` | the daemon's API, `akapi.Katalog` (stub generated: `go generate ./akapi`; drift test) and the jobs state event |
 | `daemon/` | appkatalogd: app-as-service-w-plugins, clients on a Unix socket only (LocalSockets), `install`/`uninstall` the user service |
-| `cli/` | appkatalog (and appk): cliflags with an operand pass (cliflags has no positional arguments, goframework R144), terminal-progress-line, `--json` |
+| `cli/` | appkatalog (and appk): cliflags, the operands its positional arguments (goframework R144), terminal-progress-line, `--json` |
 | `shim/` | appkatalog-shim: standard library only (internal/launch), exec on POSIX, a job object on Windows |
 | `packager/`, `internal/pack/` | appkatalog-packager and its library (the e2e fixtures use the library) |
 | `internal/format/` | every document of the registry format and the validation rules (spec 2.3) |
@@ -64,7 +64,7 @@ appkatalog-packager key new --out pub.key --publisher example.com > pub.out   # 
 appkatalog-packager key new --out root.key; ... index.key; ... approval.key
 appkatalog-packager init --app example.com/hello --platforms linux/amd64 app/   # fill app/dist/linux-amd64/, edit appkatalog-app.json
 appkatalog-packager build --version 1.0 --seq 1 app/ && appkatalog-packager sign --key pub.key app/out/1.0
-appkatalog-packager registry init reg --id test.example --url file://$PWD/reg/
+appkatalog-packager registry init reg test.example --url file://$PWD/reg/
 appkatalog-packager registry keyring reg --root root.key --index <index pub> --approval <approval pub>
 appkatalog-packager registry add reg app/out/1.0 --proof proof.json --host && appkatalog-packager registry build reg --index-key index.key
 HOME=... XDG_RUNTIME_DIR=... appkatalogd &
@@ -154,8 +154,8 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   e2e TestBrand (in process, and the edition's daemon built with the
   brand baked in) (3aa24ad).
 - **2026-11-19: cliflags for appkatalog-fleet and -registry** (9b06156;
-  named flags only: machine --id, policy sign/push --policy,
-  curator-token --name).
+  policy sign/push --policy, curator-token --name; machine's ID a
+  positional since R144).
 - **2026-11-19: M5's rest** (spec 1.2): OS packages (`appkatalog-packager
   os-package`, internal/ospkg: deb, rpm, FreeBSD pkg; checked with dpkg,
   rpm, pkg in the debian13 and fbsd VMs; R330 for the writers), self-update
@@ -202,6 +202,20 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   codecs-image-ico Encode and codecs-image-icns; the GUI's page reaches
   the daemon through desktop-web's relay to appkatalogd.sock (pagesrv
   without /clients for it, GET /link tells the page). Spec 5.5, 6.1.
+- **2026-11-20: R144 and R211 adopted.** R144 (cliflags 3fb1c07, 3bfb916):
+  the operands are cliflags' positional arguments; the CLI's `rewrite`
+  and the packager's `operands` passes are gone (the packager keeps
+  joinLists for its repeated list flags). New command lines: `registry
+  init DIR ID --url U`, `brand init DIR ID --name N --key K`,
+  `appkatalog-fleet machine ID`, `appkatalog pin <app> <version>
+  [<dir>]`, `unpin <app> [<dir>]`, `run <app> -- <args>...`. The old
+  `--app/--id/--dir...` forms are not kept; a value starting with `-` is
+  `--flag=-value`. R211 (terminal-ui-widgets e300f05, 7f06b9a): the
+  page's Remove... (GUI and WUI) focuses Cancel; the TUI's Remove...
+  has Cancel as its Enter default (Remove still drawn as the main
+  action), Remove registry DefaultButton(1); the gate's WUI step checks
+  it (gate PASS 2026-11-20, 339 s). Not a confirm today: the page's Settings' registry Remove acts at
+  once (the TUI asks): a parity question for the owner.
 
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS
