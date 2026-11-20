@@ -1,10 +1,10 @@
 // Command appkatalog-gui is appkatalog's desktop UI (spec 6.1, 6.7): the
 // same page as appkatalog-wui, in a desktop-web window (fat: Chromium
 // through CEF, the owner's choice after M1), frameless, the page drawing
-// its own title bar (Config.PageTitleBar); the page's own loopback server
-// on 127.0.0.1:0 for this window alone (the owner's answer 11: the WUI's
-// code; desktop-web's bridge when goframework R309 lands), signed in by a
-// one-time link the window opens; a tray icon (Open, Update all (N), Quit,
+// its own title bar (Config.PageTitleBar); the page (the WUI's code, the
+// owner's answer 11) served by desktop-web itself at https://appkatalog.invalid
+// (EmbeddedContent.Files, goframework R338: no loopback server, no port),
+// the daemon reached through the window's relay (R309); a tray icon (Open, Update all (N), Quit,
 // the count drawn on it: goframework R308), notifications (updates available, installed, failed, a key
 // changed, a version marked dangerous), start in the tray at login when
 // the person said yes (asked at the first start).

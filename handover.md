@@ -33,7 +33,7 @@ remote access: **built (M4)**.
 | `internal/page/`, `internal/pagesrv/` | the built page (embedded) and its loopback server: Hosts, Origins, CSP, Launch, `/clients` passed on to the daemon's pages socket, `/media/<sha256>.png`, `POST /open`; `Backend` (the server's own link, the daemon started) |
 | `wui/` | appkatalog-wui (127.0.0.1:50140, sign-in on; `link`, `open`) |
 | `tui/` | appkatalog-tui (terminal-ui, terminal-ui-widgets) |
-| `gui/` | appkatalog-gui (desktop-web fat, `go build -tags fat ./gui`; frameless, PageTitleBar; the page's loopback server per window; tray: Open, Update all (N), Quit, the count on the icon (R308); notifications; start at login asked at the first start) |
+| `gui/` | appkatalog-gui (desktop-web fat, `go build -tags fat ./gui`; frameless, PageTitleBar; the page served by desktop-web from gui/files.go at https://appkatalog.invalid, no port (R338); Open and the start at login bound calls; tray: Open, Update all (N), Quit, the count on the icon (R308); notifications; start at login asked at the first start) |
 | `registry/`, `internal/store/` | appkatalog-registry, the store service (spec 9): signed uploads, checks, the review page, takedowns, the static registry it serves |
 | `fleet/`, `internal/fleet/`, `fleetapi/` | appkatalog-fleet (spec 10) and its contract with the machines and its admins |
 | `internal/unpack/` | the install pipeline's unpacking, shared by appkatalogd and the store's checks |
