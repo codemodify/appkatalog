@@ -293,6 +293,10 @@ func TestDetails(t *testing.T) {
 		}
 	}
 	screenshot(t, driver, "tui-details-overview.txt")
+	// a description's raw HTML is left out (terminal-ui-widgets' markdown, goframework R321)
+	if strings.Contains(screen, "<script>") || strings.Contains(screen, "alert(1)") || strings.Contains(screen, "<b>") || !strings.Contains(screen, "goodbye") {
+		t.Errorf("the description's HTML shows:\n%s", screen)
+	}
 
 	// Copy install command: on the clipboard
 	driver.Click(columnOf(driver, "Copy install command"))

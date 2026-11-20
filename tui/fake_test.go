@@ -45,7 +45,7 @@ func newFake() *fakeKatalog {
 		},
 		details: map[string]akapi.Details{
 			"example.com/hello": {
-				Description: "# Hello\n\nSays **hello**.", License: "MIT", Links: map[string]string{"home": "https://example.com"},
+				Description: "# Hello\n\nSays **hello**.\n\n<script>alert(1)</script>\n\nAnd <b>goodbye</b>.", License: "MIT", Links: map[string]string{"home": "https://example.com"},
 				Channels: []string{"stable", "beta"}, Key: "pinned", Data: []string{"~/.config/hello"}, DataSize: 12_000_000,
 				Screenshots: []akapi.Picture{{Media: "shot1", Caption: "Screen 1"}, {Media: "shot2", Caption: "Screen 2"}},
 				Permissions: []string{"network", "files-home"},
