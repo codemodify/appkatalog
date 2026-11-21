@@ -246,6 +246,12 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   **R333 checked 2026-11-20** in w11: the window opens centred in the work
   area, inside it, every Details button on the screen (PASS, the old
   script and the gate's w11 part).
+- **2026-11-20 (night): R363 adopted** (terminal-ui-widgets 69f182c,
+  68c608b): Remove registry's confirm takes PrimaryButton(0) beside
+  DefaultButton(1): Remove keeps the accent, Cancel the focus and Enter;
+  the Remove... dialog already did (SetPrimary, SetDefault). No "Replace
+  it?" question in appkatalog. The gate's TUI Versions step retries Right
+  after a dropped key. Gate PASS on desk and w11 (854 s).
 
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS
