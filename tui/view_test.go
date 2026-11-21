@@ -407,6 +407,11 @@ func TestSettings(t *testing.T) {
 	if fake.called("remove registry test.example") {
 		t.Fatal("Enter on Remove registry removed it")
 	}
+	// Remove itself, before Cancel, still removes (drawn as the action, R363)
+	driver.App.Do(func() { settings.regRows["test.example"].remove.Press() })
+	driver.Wait(func() bool { return strings.Contains(driver.Screen(), "The apps installed from it stay") })
+	driver.Press("shift+tab", "enter")
+	driver.Wait(func() bool { return fake.called("remove registry test.example") })
 	driver.Press("escape")
 	driver.Wait(func() bool { return thisRef.settings == nil })
 }
