@@ -111,9 +111,16 @@ def smoke_tui(s, home, app_id):
         tui.shot("details-overview")
         for _ in range(tabs):
             tui.key("Tab", mods=["shift"])  # back on the tab strip
-        tui.key("Right")
-        s.wait("Versions", lambda: all(w in tui.screen_text() for w in ("Channel", "Tell me", "Make active", "Active")),
-               timeout=10, seen=lambda: tui.screen_text()[-1200:])
+        versions = lambda: all(w in tui.screen_text() for w in ("Channel", "Tell me", "Make active", "Active"))
+        for attempt in range(3):  # a busy desk may drop a Tab or a Shift+Tab: the focus one off the strip
+            tui.key("Right")
+            try:
+                s.wait("Versions", versions, timeout=5)
+                break
+            except Exception:
+                s.note(f"tui: no Versions after Right {attempt + 1}")
+                tui.key("Tab", mods=["shift"])
+        s.wait("Versions", versions, timeout=5, seen=lambda: tui.screen_text()[-1200:])
         tui.shot("details-versions")
 
     with s.step("TUI: Make active 1.0, then 2.0 again (the shim says which runs)"):
