@@ -181,9 +181,65 @@ if command -v xwininfo >/dev/null; then
 else
 	echo "no xwininfo" > $out/tree.txt
 fi
+# the tray's icon as the program puts it on the bus (StatusNotifierItem's
+# IconPixmap), what Plasma's tray draws from
+name=$(busctl --user list --no-legend 2>/dev/null | awk '/StatusNotifierItem/ {{print $1; exit}}')
+echo "$name" > $out/sni-name
+if [ -n "$name" ]; then
+	busctl --user --json=short get-property "$name" /StatusNotifierItem org.kde.StatusNotifierItem IconPixmap > $out/pixmap.json 2> $out/pixmap.err
+fi
+command -v plasmashell > $out/plasmashell 2>&1
 echo done > $out/done
 sleep 300
 """
+
+
+def png_of(width, height, rgba):
+    """A PNG of RGBA rows (bytes, 4 a pixel)."""
+    raw = b"".join(b"\0" + rgba[y * width * 4:(y + 1) * width * 4] for y in range(height))
+    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+def tray_view(width, height, argb, size=22, zoom=8, panel=(0x31, 0x36, 0x3b)):
+    """The pixmap as a tray of size pixels draws it (a box filter, Plasma
+    scaling it smoothly), on a dark panel, each pixel zoom times: an RGBA
+    PNG to look at."""
+    out = bytearray()
+    for y in range(size * zoom):
+        for x in range(size * zoom):
+            sx0, sy0 = (x // zoom) * width // size, (y // zoom) * height // size
+            sx1, sy1 = max(sx0 + 1, (x // zoom + 1) * width // size), max(sy0 + 1, (y // zoom + 1) * height // size)
+            acc, n = [0, 0, 0], 0
+            for yy in range(sy0, sy1):
+                for xx in range(sx0, sx1):
+                    a, r, g, b = argb[(yy * width + xx) * 4:(yy * width + xx) * 4 + 4]
+                    for i, c in enumerate((r, g, b)):
+                        acc[i] += (c * a + panel[i] * (255 - a)) // 255
+                    n += 1
+            out += bytes(v // n for v in acc) + b"\xff"
+    return png_of(size * zoom, size * zoom, bytes(out))
+
+
+def tray_icon(s, out):
+    """The tray's icon read off the bus in the KWin session: its sizes and
+    its corner (no light tile round it: the blur the owner saw,
+    2026-11-22), and pictures of it beside the results."""
+    import json
+    name = (out / "sni-name").read_text().strip() if (out / "sni-name").exists() else ""
+    if not name or not (out / "pixmap.json").exists():
+        s.note(f"kwin: no tray item on the bus ({name or 'none'}): the tray's icon not read")
+        return
+    data = json.loads((out / "pixmap.json").read_text())["data"]
+    s.note(f"kwin: the tray's IconPixmap: {[(w, h) for w, h, _ in data]}; plasmashell: {(out / 'plasmashell').read_text().strip() or 'none'}")
+    width, height, pixels = data[0]
+    argb = bytes(pixels)
+    rgba = b"".join(argb[i + 1:i + 4] + argb[i:i + 1] for i in range(0, len(argb), 4))
+    (s.out / "gui-tray-pixmap.png").write_bytes(png_of(width, height, rgba))
+    (s.out / "gui-tray-22.png").write_bytes(tray_view(width, height, argb))
+    s.check(width == 32 and height == 32, "the tray's icon is 32 pixels, as appkatalog drew it (no resample)", f"{width}x{height}")
+    s.check(argb[0] == 0, "no light tile round it (its corner clear)", f"corner alpha {argb[0]}")
 
 
 def smoke_gui_kwin(s, program):
@@ -198,7 +254,8 @@ def smoke_gui_kwin(s, program):
         script.write_text(KWIN_SESSION.format(out=out, gui=program))
         script.chmod(0o755)
         env = {key: value for key, value in os.environ.items()
-               if key not in ("DISPLAY", "WAYLAND_DISPLAY", "GDK_BACKEND", "CWV_OZONE_PLATFORM", "DBUS_SESSION_BUS_ADDRESS")}
+               if key not in ("DISPLAY", "WAYLAND_DISPLAY", "GDK_BACKEND", "CWV_OZONE_PLATFORM", "DBUS_SESSION_BUS_ADDRESS",
+                              "GOFRAMEWORK_DESKTOP_UI_TRAY")}
         env.update(home.env())
         env.update(XDG_SESSION_TYPE="wayland", XDG_CURRENT_DESKTOP="KDE", KWIN_WAYLAND_NO_PERMISSION_CHECKS="1", LANG="C.UTF-8",
                    HTTPS_PROXY="http://127.0.0.1:9", HTTP_PROXY="http://127.0.0.1:9", PATH=f"{s.bins}:/usr/bin:/bin")
@@ -213,6 +270,7 @@ def smoke_gui_kwin(s, program):
             gui_log = (out / "gui.log").read_text(errors="replace")
             s.check((out / "alive").exists(), "the GUI still runs after 25 s", gui_log[-800:])
             s.check("BadWindow" not in gui_log and "X Error" not in gui_log, "no X error", gui_log[-800:])
+            tray_icon(s, out)
             tree = (out / "tree.txt").read_text(errors="replace")
             if "no xwininfo" in tree:
                 s.note("kwin: no xwininfo in desk: the window's server and frame not read")
