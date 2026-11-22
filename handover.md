@@ -265,11 +265,12 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   makes the file:// registry suite.local in try/appkatalog-suite-*/, with a
   throwaway home (see try/appkatalog-TRY.txt). Checked in desk
   (scratchpad suite/deskapps/suite-check, pretry with GOFRAMEWORK_APPS and
-  --bins, PASS 2490 s): every app listed, icons and screenshots, each
+  --bins: desk3 PASS 2764 s for 13 apps, desk4 for office-present): every app listed, icons and screenshots, each
   details page in the fat GUI, each installed with --defaults (menu
   entries, file types in mimeapps.list), each main program started through
-  its shim. office-documents, office-sheets and office-calculator added once their
-  new icons landed; office-present waits for its icon's commit. Not packaged:
+  its shim. The office apps added once their new icons landed (office-present last;
+  checked in desk alone, desk4 PASS). All 14 apps in suite.local
+  (try/appkatalog-suite-cSQ9WZ). Not packaged:
   appkatalog itself (its command names are reserved for it), office-shared
   (a library). try/appkatalog-test-registry.sh fixed for R144's command line.
 
