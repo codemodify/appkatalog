@@ -377,7 +377,9 @@ the daemon's own numeric parts today).
    -registry 13.95, -fleet 10.28.
 3. MSI and the macOS .pkg: adopted (R380, 2026-11-22): os-package
    --format msi|macos (internal/ospkg/windows_macos.go); the MSI checked
-   in w11 by the gate (install per user, run, uninstall). The .pkg is not
+   in w11 by the gate (2453b68, gate7 PASS: msiexec /i 0, the programs
+   and appk.exe there, appkatalog 0.1.0 runs, appkatalog.lnk, /x 0, nothing
+   left). The .pkg is not
    checked on a Mac (none reachable): pkgutil/installer there first; an
    app bundle for the GUI and a launchd plist are not made yet.
 4. R179 (the fonts): appkatalog has no goldens of its own (its screenshots
