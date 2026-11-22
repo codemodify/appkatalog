@@ -357,6 +357,14 @@ the daemon's own numeric parts today).
 - R318: closed in the app (tar.NoAbsolute, 2026-11-20).
 
 ## Next steps
+0. For the next release (the owner, 2026-11-21): system requirements
+   declared in the manifest (media-player-video's daemon needs libmpv on
+   the system; today only its description says so): a format field, the
+   packager, the install refusing or warning when one is missing.
+   Waiting on other agents: commander's icon is being redrawn (refresh
+   commander's art/appkatalog/icon.png from it once it lands, then
+   re-run try/appkatalog-suite-registry.sh); comms-pbx's icon comes with
+   pbx's next release.
 1. The owner tries M1/M2 (CLI, TUI, WUI) and answers the decisions above.
 2. Footprint: appkatalog's nine release programs (appkatalogd, appkatalog,
    -shim, -tui, -wui, -gui (tags fat), -packager, -registry, -fleet; dev
