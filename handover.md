@@ -260,14 +260,16 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   codemodify.net, IDs codemodify.net/<app>, commander one app (in the
   commander repo), linux/amd64, no version (the owner decides releases).
   try/appkatalog-suite-registry.sh builds every app from its repository,
-  packages it (draft version 0.0.0-local), signs with throwaway keys and
+  packages it (a draft version, 0.0.0-local, seq 1, channel stable: the
+  owner's to set, kept in the script, not a release), signs with throwaway keys and
   makes the file:// registry suite.local in try/appkatalog-suite-*/, with a
   throwaway home (see try/appkatalog-TRY.txt). Checked in desk
   (scratchpad suite/deskapps/suite-check, pretry with GOFRAMEWORK_APPS and
   --bins, PASS 2490 s): every app listed, icons and screenshots, each
   details page in the fat GUI, each installed with --defaults (menu
   entries, file types in mimeapps.list), each main program started through
-  its shim. The four office apps wait on their new icons. Not packaged:
+  its shim. office-documents, office-sheets and office-calculator added once their
+  new icons landed; office-present waits for its icon's commit. Not packaged:
   appkatalog itself (its command names are reserved for it), office-shared
   (a library). try/appkatalog-test-registry.sh fixed for R144's command line.
 

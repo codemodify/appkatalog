@@ -18,7 +18,9 @@ while it runs), Enter opens its details, Right shows Versions, Ctrl+,
 opens Settings, Escape closes, and the window closes to the tray.
 """
 
+import contextlib
 import os
+import signal
 import struct
 import subprocess
 import zlib
@@ -154,3 +156,77 @@ def smoke_gui(s, home, work, publish, release, run, offline):
         s.check(gui.alive(), "the GUI runs")
 
     return "2.3"
+
+
+# A Plasma Wayland session's start of the fat GUI (goframework R384): KWin's
+# virtual Wayland session with Xwayland, Plasma's variables
+# (XDG_SESSION_TYPE=wayland, XDG_CURRENT_DESKTOP=KDE), no GDK_BACKEND and no
+# CWV_OZONE_PLATFORM, as desktop-web's internal/e2e/kwin-session.sh starts
+# programs: the frameless window goes to Xwayland, one frame (the page's),
+# and the program lives on (it died with BadWindow before desktop-web
+# 08f5756). Its own home and runtime folder, so the sway session's GUI is
+# not the one asked.
+KWIN_SESSION = """#!/bin/sh
+out={out}
+"{gui}" > $out/gui.log 2>&1 &
+pid=$!
+echo $pid > $out/pid
+sleep 25
+kill -0 $pid 2>/dev/null && echo alive > $out/alive
+if command -v xwininfo >/dev/null; then
+	xwininfo -root -tree > $out/tree.txt 2>&1
+	for id in $(awk '/appkatalog/ {{print $1}}' $out/tree.txt); do
+		echo "== $id"; xprop -id $id WM_NAME _MOTIF_WM_HINTS _NET_FRAME_EXTENTS 2>&1
+	done > $out/props.txt
+else
+	echo "no xwininfo" > $out/tree.txt
+fi
+echo done > $out/done
+sleep 300
+"""
+
+
+def smoke_gui_kwin(s, program):
+    with s.step("GUI under KWin's Wayland with Plasma's variables: it starts, lives, on Xwayland with one frame (R384)", timeout=180):
+        if subprocess.run(["sh", "-c", "command -v kwin_wayland"], capture_output=True).returncode != 0:
+            s.note("kwin: no kwin_wayland in desk: not run")
+            return
+        home = s.home("kwin", runtime=True)
+        out = s.out / "kwin"
+        out.mkdir(parents=True, exist_ok=True)
+        script = out / "session.sh"
+        script.write_text(KWIN_SESSION.format(out=out, gui=program))
+        script.chmod(0o755)
+        env = {key: value for key, value in os.environ.items()
+               if key not in ("DISPLAY", "WAYLAND_DISPLAY", "GDK_BACKEND", "CWV_OZONE_PLATFORM", "DBUS_SESSION_BUS_ADDRESS")}
+        env.update(home.env())
+        env.update(XDG_SESSION_TYPE="wayland", XDG_CURRENT_DESKTOP="KDE", KWIN_WAYLAND_NO_PERMISSION_CHECKS="1", LANG="C.UTF-8",
+                   HTTPS_PROXY="http://127.0.0.1:9", HTTP_PROXY="http://127.0.0.1:9", PATH=f"{s.bins}:/usr/bin:/bin")
+        log = open(out / "kwin.log", "wb")
+        kwin = subprocess.Popen(["dbus-run-session", "--", "kwin_wayland", "--virtual", "--xwayland", "--no-lockscreen",
+                                 "--no-global-shortcuts", "--socket", "wayland-ak", "--width", "1366", "--height", "768",
+                                 "--exit-with-session", str(script)], env=env, stdout=log, stderr=subprocess.STDOUT,
+                                stdin=subprocess.DEVNULL, start_new_session=True)
+        log.close()
+        try:
+            s.wait("the KWin session's checks", (out / "done").exists, timeout=120)
+            gui_log = (out / "gui.log").read_text(errors="replace")
+            s.check((out / "alive").exists(), "the GUI still runs after 25 s", gui_log[-800:])
+            s.check("BadWindow" not in gui_log and "X Error" not in gui_log, "no X error", gui_log[-800:])
+            tree = (out / "tree.txt").read_text(errors="replace")
+            if "no xwininfo" in tree:
+                s.note("kwin: no xwininfo in desk: the window's server and frame not read")
+                return
+            props = (out / "props.txt").read_text(errors="replace") if (out / "props.txt").exists() else ""
+            s.note(f"kwin: {props.strip()[:1200]}")
+            s.check("== " in props, "its window is an X client (Xwayland)", tree[-800:])
+            s.check("_MOTIF_WM_HINTS" in props and "not found" not in props.split("_MOTIF_WM_HINTS", 1)[1].splitlines()[0],
+                    "Motif's hints on it: no frame of KWin's (the page draws its own)", props[:800])
+        finally:
+            with contextlib.suppress(OSError):
+                os.killpg(kwin.pid, signal.SIGTERM)
+            with contextlib.suppress(Exception):
+                kwin.wait(10)
+            with contextlib.suppress(OSError):
+                os.killpg(kwin.pid, signal.SIGKILL)
+

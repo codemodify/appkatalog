@@ -226,6 +226,8 @@ def smoke(s):
 
     active = smoke_wui(s, home, work, registry, keys, lambda *outs: publish(s, work, registry, keys, *outs), release, run, OFFLINE)
     active = smoke_gui(s, home, work, lambda *outs: publish(s, work, registry, keys, *outs), release, run, OFFLINE) or active
+    from vm_gui import lay_out, smoke_gui_kwin
+    smoke_gui_kwin(s, lay_out(s, folder="appkatalog-gui-kwin"))
 
     with s.step("attacks refused: a rolled-back index, an archive not the one signed, a manifest not the one pinned"):
         old = (registry / "index.json").read_bytes()
