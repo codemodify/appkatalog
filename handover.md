@@ -270,7 +270,7 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   entries, file types in mimeapps.list), each main program started through
   its shim. The office apps added once their new icons landed (office-present last;
   checked in desk alone, desk4 PASS). All 14 apps in suite.local
-  (try/appkatalog-suite-cSQ9WZ). Not packaged:
+  (try/appkatalog-suite-khNesR, commander with its vector logo). Not packaged:
   appkatalog itself (its command names are reserved for it), office-shared
   (a library). try/appkatalog-test-registry.sh fixed for R144's command line.
 
@@ -361,10 +361,9 @@ the daemon's own numeric parts today).
    declared in the manifest (media-player-video's daemon needs libmpv on
    the system; today only its description says so): a format field, the
    packager, the install refusing or warning when one is missing.
-   Waiting on other agents: commander's icon is being redrawn (refresh
-   commander's art/appkatalog/icon.png from it once it lands, then
-   re-run try/appkatalog-suite-registry.sh); comms-pbx's icon comes with
-   pbx's next release.
+   commander's icon: its vector logo landed (commander a32bd4a writes
+   art/appkatalog/icon.png at 256), the registry re-made with it;
+   comms-pbx's icon comes with pbx's next release.
 1. The owner tries M1/M2 (CLI, TUI, WUI) and answers the decisions above.
 2. Footprint: appkatalog's nine release programs (appkatalogd, appkatalog,
    -shim, -tui, -wui, -gui (tags fat), -packager, -registry, -fleet; dev
