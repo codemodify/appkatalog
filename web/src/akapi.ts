@@ -355,6 +355,7 @@ export interface VersionInfo {
 	runs: boolean;
 	notes?: string;
 	notes_html?: string;
+	folder?: string;
 }
 
 export const KatalogAPI = "github.com/codemodify/appkatalog/akapi.Katalog";

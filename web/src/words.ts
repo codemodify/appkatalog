@@ -204,7 +204,9 @@ export function versionState(version: VersionInfo): string[] {
 	return words;
 }
 
-export const installCommand = (id: string): string => "appkatalog install " + id;
+// installCommand is the line that installs an app from a terminal, with
+// appk, the short name appkatalog installs beside its own.
+export const installCommand = (id: string): string => "appk install " + id;
 
 export const shortDate = (text: string | undefined): string => (text ?? "").slice(0, 10);
 

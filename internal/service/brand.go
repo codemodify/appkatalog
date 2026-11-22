@@ -198,7 +198,7 @@ func (thisRef *Service) fetchBrandConfig(ctx context.Context) {
 func (thisRef *Service) Brand(context.Context) (akapi.BrandInfo, error) {
 	brand := thisRef.options.Brand
 	if brand == nil {
-		return akapi.BrandInfo{Name: "appkatalog", PoweredBy: true, UserRegistries: true}, nil
+		return akapi.BrandInfo{Name: "App Katalog", PoweredBy: true, UserRegistries: true}, nil
 	}
 	thisRef.lock.Lock()
 	defer thisRef.lock.Unlock()

@@ -161,6 +161,9 @@ func TestLinux(t *testing.T) {
 			content(t, file(p, "/usr/lib/appkatalog/resources.pak")) != "resources" {
 			t.Errorf("%s: the runtime's modes or a linked file's content", pkgFormat)
 		}
+		if entry := string(file(p, "/usr/share/applications/appkatalog.desktop").Data); !strings.Contains(entry, "Name=App Katalog\n") {
+			t.Errorf("%s: the menu entry's name (the owner, 2026-11-22: App Katalog)\n%s", pkgFormat, entry)
+		}
 		profile := file(p, "/etc/profile.d/appkatalog.sh")
 		if !profile.Config || !strings.Contains(string(profile.Data), `PATH="${HOME}/.appkatalog/bin${PATH:+:${PATH}}"`) {
 			t.Errorf("%s: the profile script %+v", pkgFormat, profile)
@@ -484,7 +487,7 @@ func TestWindows(t *testing.T) {
 	if appk := file(p, "/bin/appk.exe"); appk.Kind != HardLink || appk.Target != "/bin/appkatalog.exe" {
 		t.Errorf("appk.exe %+v", appk)
 	}
-	if len(p.Shortcuts) != 1 || p.Shortcuts[0].Target != "/bin/appkatalog-gui.exe" || p.Shortcuts[0].Name != "appkatalog" {
+	if len(p.Shortcuts) != 1 || p.Shortcuts[0].Target != "/bin/appkatalog-gui.exe" || p.Shortcuts[0].Name != "App Katalog" {
 		t.Errorf("shortcuts %+v", p.Shortcuts)
 	}
 	if p.UpgradeCode != upgradeCode("appkatalog") || p.UpgradeCode == upgradeCode("acme-apps") || len(p.UpgradeCode) != 38 {

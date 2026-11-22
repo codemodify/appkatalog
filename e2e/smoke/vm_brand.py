@@ -109,7 +109,7 @@ def smoke_brand(s, work, keys, release, packager, run, offline):
         text = page.eval("document.body.textContent")
         s.check("Locked" in text, "its registry Locked", text[-600:])
         s.check("Add registry" not in text, "no Add registry", text[-600:])
-        s.check("Powered by appkatalog" not in text, "no credit")
+        s.check("Powered by" not in text, "no credit")
         page.shot("brand-wui")
 
     with s.step("brand: the branded fat GUI draws the brand's logo in its title bar", timeout=180):

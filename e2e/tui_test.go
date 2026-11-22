@@ -286,7 +286,7 @@ func TestTUI(t *testing.T) {
 	tui := startTUI(t, "tui", tuiProgram(t), u.env())
 
 	// the list: the app not installed, Install with its size
-	tui.waitFor(t, "list", "appkatalog", "Refresh", "Settings", "Installed only (0)", "App hello", id, "1.0", "not installed", "Install ", "Apps ", "Clear cache")
+	tui.waitFor(t, "list", "App Katalog", "Refresh", "Settings", "Installed only (0)", "App hello", id, "$ appk install "+id, "Copy", "1.0", "not installed", "Install ", "Apps ", "Clear cache")
 	if strings.Contains(tui.text(), "Update all") {
 		t.Fatalf("Update all with no update waiting:\n%s", tui.text())
 	}
@@ -326,7 +326,7 @@ func TestTUI(t *testing.T) {
 
 	// the details: Overview with the screenshots, Versions with Right
 	tui.send(t, tuiEnter)
-	tui.waitFor(t, "details", "Overview", "Versions", "Screen 1", "Screen 2", "App ID "+id, "Copy install command", "Asks for: network")
+	tui.waitFor(t, "details", "Overview", "Versions", "Screen 1", "Screen 2", "App ID "+id, "$ appk install "+id, "Asks for: network")
 	tui.save("details-overview")
 	tui.send(t, tuiRight)
 	tui.waitFor(t, "versions", "Channel", "Tell me", "2.0  stable", "Active", "1.0  stable", "Installed", "Make active")

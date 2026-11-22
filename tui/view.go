@@ -59,7 +59,6 @@ type view struct {
 	footer         *ui.Flex
 	clearCache     *widgets.Button
 	rowsByID       map[string]*appRow
-	titleWidth     int // the titles' column
 
 	details  *details
 	settings *settingsView
@@ -72,7 +71,7 @@ type view struct {
 }
 
 func newView(app *ui.App, themePath string) *view {
-	return &view{app: app, themePath: themePath, brand: akapi.BrandInfo{Name: "appkatalog", PoweredBy: true, UserRegistries: true}, rowsByID: map[string]*appRow{}, media: map[string]image.Image{},
+	return &view{app: app, themePath: themePath, brand: akapi.BrandInfo{Name: "App Katalog", PoweredBy: true, UserRegistries: true}, rowsByID: map[string]*appRow{}, media: map[string]image.Image{},
 		mediaWaiting: map[string][]func(image.Image){}, openCommand: openShim}
 }
 
@@ -203,7 +202,7 @@ func (thisRef *view) build() ui.Widget {
 // the scroll view's Page Up and Page Down do not take them, and the
 // page's, from the search or the filters.
 func (thisRef *view) addListKeys(node *ui.Node, prefix string) {
-	page := func() int { return max(thisRef.scroll.Content().Height-1, 1) }
+	page := func() int { return max(thisRef.scroll.Content().Height/rowLines-1, 1) } // rows of three lines
 	moves := []struct {
 		name, key string
 		to        func(at int) int
@@ -326,6 +325,20 @@ func (thisRef *view) setTips() {
 	tip(thisRef.installed, "Show installed apps only; the count is the updates waiting", "ctrl+i")
 	thisRef.tips.Set(thisRef.registry, "Show one registry's apps, or all")
 	thisRef.tips.Set(thisRef.clearCache, "Empty the download and picture cache")
+}
+
+// copyCommand copies an app's install command (through the terminal,
+// OSC 52, where it takes it) and says so; where the terminal may not take
+// copies, it shows the command to copy by hand.
+func (thisRef *view) copyCommand(id string) {
+	command := installCommand(id)
+	app := thisRef.app
+	app.Clipboard().Copy(command)
+	if app.Terminal().Capabilities.Clipboard {
+		widgets.Notify(app, "Copied: "+command, widgets.Info)
+		return
+	}
+	widgets.Alert(app, "Install command", "This terminal may not take copies. The command:\n\n"+command, nil)
 }
 
 // connected starts showing the daemon's catalogue.
@@ -597,10 +610,6 @@ func (thisRef *view) showRows(rows []akapi.Row, words string) {
 	sortRows(rows, words)
 	focusedRow := thisRef.focusedRow()
 	thisRef.rows = rows
-	thisRef.titleWidth = 8
-	for _, row := range rows {
-		thisRef.titleWidth = max(thisRef.titleWidth, min(thisRef.list.TextWidth(titleOf(row)), 24))
-	}
 	seen := map[string]bool{}
 	order := make([]ui.Widget, 0, len(rows))
 	for _, row := range rows {

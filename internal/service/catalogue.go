@@ -410,7 +410,7 @@ func (thisRef *Service) App(_ context.Context, id string) (akapi.Details, error)
 			if build, err := thisRef.runsHere(release); err == nil {
 				info.Runs, info.Size = true, build.File.Size
 			}
-			thisRef.versionState(app, &info)
+			thisRef.versionState(id, app, &info)
 			details.Versions = append(details.Versions, info)
 			seen[release.Version] = true
 			if i == len(source.parsed.Releases)-1 {
@@ -435,7 +435,7 @@ func (thisRef *Service) App(_ context.Context, id string) (akapi.Details, error)
 				continue
 			}
 			info := akapi.VersionInfo{Version: version, Seq: app.Versions[version].Seq, Runs: true}
-			thisRef.versionState(app, &info)
+			thisRef.versionState(id, app, &info)
 			details.Versions = append(details.Versions, info)
 		}
 		sort.Slice(details.Versions, func(i, j int) bool { return details.Versions[i].Seq < details.Versions[j].Seq })
@@ -449,12 +449,13 @@ func (thisRef *Service) App(_ context.Context, id string) (akapi.Details, error)
 	return details, nil
 }
 
-func (thisRef *Service) versionState(app *installedApp, info *akapi.VersionInfo) {
+func (thisRef *Service) versionState(id string, app *installedApp, info *akapi.VersionInfo) {
 	if app == nil {
 		return
 	}
 	if _, ok := app.Versions[info.Version]; ok {
 		info.State = "installed"
+		info.Folder = thisRef.layout.Version(id, info.Version)
 		if app.Active == info.Version {
 			info.State = "active"
 		}

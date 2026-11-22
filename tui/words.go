@@ -286,8 +286,12 @@ func versionState(version akapi.VersionInfo) []string {
 	return words
 }
 
-// installCommand is the command that installs an app from a terminal.
-func installCommand(id string) string { return "appkatalog install " + id }
+// installCommand is the command that installs an app from a terminal,
+// with appk, the short name appkatalog installs beside its own.
+func installCommand(id string) string { return "appk install " + id }
+
+// promptGlyph stands before an install command: a terminal's prompt.
+const promptGlyph = "$"
 
 // storageText is the storage footer's text (spec 6.2).
 func storageText(storage akapi.Storage) string {

@@ -854,7 +854,16 @@ func TestWhatTheUIsShow(t *testing.T) {
 	if state := d.s.CatalogueState(); state.Updates != 0 {
 		t.Fatalf("the catalogue's state: %+v", state)
 	}
+	if details.Versions[0].Folder != "" {
+		t.Fatalf("a folder for a version not installed: %+v", details.Versions[0])
+	}
 	done(t, d.install(akapi.InstallRequest{ID: id}))
+	// an installed version says where it is (the details' Versions show it)
+	details, err = d.s.App(background, id)
+	must(t, err)
+	if version := details.Versions[0]; version.State != "active" || version.Folder != d.layout.Version(id, version.Version) {
+		t.Fatalf("the installed version's folder: %+v", version)
+	}
 	before := d.s.CatalogueState().Revision
 	w.now = w.now.Add(time.Minute)
 	w.publish(w.release(app{name: "hello", version: "2.0", seq: 2, menu: true, shots: true}))

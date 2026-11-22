@@ -43,21 +43,26 @@ func mainOf(row akapi.Row, job *akapi.Job) action {
 	return actionNone
 }
 
-// appRow is a row of the list (spec 6.9): the title, the full app ID, the
-// badges, and at the right the version pair or the job's progress and the
-// row's action button; a failed job's error under it, in red, with Retry.
-// It takes the focus: the row with it is the selected one.
+// appRow is a row of the list (spec 6.9; three lines, the owner,
+// 2026-11-22): "Title (summary)" with, at the right, the version pair or
+// the job's progress and the row's action button; the full app ID and the
+// badges; the install command after a prompt's $, with Copy at the right.
+// A failed job's error under them, in red, with Retry. It takes the focus:
+// the row with it is the selected one.
 type appRow struct {
 	ui.Node
 	view   *view
 	row    akapi.Row
 	job    *akapi.Job
 	action *widgets.Button // Install, Update, Open, Remove…, Cancel
+	copy   *widgets.Button // copies the install command
 	retry  *widgets.Button
 	bar    *widgets.ProgressBar
 	// statusEnd is where the status (the version pair, the phase) ends,
-	// left of the bar and the button, as Arrange placed them
+	// left of the bar and the button, as Arrange placed them; copyStart
+	// where Copy starts, on the third line
 	statusEnd int
+	copyStart int
 }
 
 func newAppRow(view *view) *appRow {
@@ -69,9 +74,10 @@ func newAppRow(view *view) *appRow {
 			view.retry(*made.job)
 		}
 	})
+	made.copy = widgets.NewButton("Copy", func() { view.copyCommand(made.row.ID) })
 	made.bar = widgets.NewProgressBar()
 	made.bar.SetLabel("")
-	made.Add(made.bar, made.action, made.retry)
+	made.Add(made.bar, made.action, made.copy, made.retry)
 	made.AddCommand(ui.Command{Name: "row.details", Title: "Details", Keys: []string{"enter"}, Hidden: true, Run: func() { view.openDetails(made.row.ID) }})
 	return made
 }
@@ -114,6 +120,7 @@ func (thisRef *appRow) setJobs(job *akapi.Job) {
 	}
 	thisRef.action.SetHidden(title == "")
 	thisRef.view.tips.Set(thisRef.action, thisRef.actionTip(title))
+	thisRef.view.tips.Set(thisRef.copy, "Copy: "+installCommand(thisRef.row.ID))
 	thisRef.Relayout()
 }
 
@@ -160,10 +167,13 @@ func (thisRef *appRow) failed() bool {
 	return thisRef.job != nil && thisRef.job.Phase == akapi.PhaseFailed
 }
 
+// rowLines are a row's lines: the title, the ID, the install command.
+const rowLines = 3
+
 func (thisRef *appRow) Measure(constraints ui.Constraints) ui.Size {
-	height := 1
+	height := rowLines
 	if thisRef.failed() {
-		height = 2
+		height++
 	}
 	return constraints.Constrain(ui.Size{Width: constraints.Max.Width, Height: height})
 }
@@ -182,9 +192,12 @@ func (thisRef *appRow) Arrange(content ui.Rect) {
 		x--
 	}
 	thisRef.statusEnd = x - content.X
+	copyWidth := ui.Measure(thisRef.copy, ui.Loose(ui.Size{Width: content.Width, Height: 1})).Width
+	ui.Place(thisRef.copy, ui.Rect{X: content.X + content.Width - copyWidth, Y: content.Y + 2, Width: copyWidth, Height: 1})
+	thisRef.copyStart = content.Width - copyWidth
 	if !thisRef.retry.Hidden() {
 		width := ui.Measure(thisRef.retry, ui.Loose(ui.Size{Width: content.Width, Height: 1})).Width
-		ui.Place(thisRef.retry, ui.Rect{X: content.X + content.Width - width, Y: content.Y + 1, Width: width, Height: 1})
+		ui.Place(thisRef.retry, ui.Rect{X: content.X + content.Width - width, Y: content.Y + rowLines, Width: width, Height: 1})
 	}
 }
 
@@ -217,7 +230,7 @@ func (thisRef *appRow) Paint(painter *ui.Painter) {
 		style = theme.Selection
 	}
 	width := painter.Size().Width
-	painter.Fill(ui.Rect{Width: width, Height: 1}, style)
+	painter.Fill(ui.Rect{Width: width, Height: rowLines}, style)
 	on := func(role ui.Style) ui.Style {
 		role.Background = style.Background
 		if style.Attributes&colors.Reverse != 0 {
@@ -259,7 +272,7 @@ func (thisRef *appRow) Paint(painter *ui.Painter) {
 	statusX := max(end-statusWidth-1, 0)
 	painter.Area(ui.Rect{X: statusX, Width: max(end-statusX, 0), Height: 1}).Spans(0, 0, status...)
 
-	// the title, the ID (never cut while there is room for it), the badges
+	// the first line: the title, bold, and its summary in parentheses
 	left := painter.Area(ui.Rect{Width: max(statusX-2, 0), Height: 1})
 	marker := "  "
 	if selected {
@@ -271,21 +284,35 @@ func (thisRef *appRow) Paint(painter *ui.Painter) {
 	if style.Attributes&colors.Reverse != 0 {
 		title = style
 	}
-	titleWidth := thisRef.view.titleWidth
-	left.Text(x, 0, painter.Model().Truncate(titleOf(row), titleWidth, "…"), title)
-	x += titleWidth + 2
-	x += left.Text(x, 0, row.ID, style)
+	model := painter.Model()
+	room := max(statusX-2-x, 0)
+	name := model.Truncate(titleOf(row), room, "…")
+	x += left.Text(x, 0, name, title)
+	if row.Summary != "" && room-painter.Width(name) > 4 {
+		left.Text(x, 0, model.Truncate(" ("+row.Summary+")", room-painter.Width(name), "…)"), on(theme.Muted))
+	}
+
+	// the second line: the full ID (never cut while there is room), the badges
+	second := painter.Area(ui.Rect{Y: 1, Width: width, Height: 1})
+	x = 2
+	x += second.Text(x, 0, row.ID, style)
 	for _, each := range badges(row) {
 		ink := on(theme.Muted)
 		if each.warn {
 			ink = on(theme.Error)
 		}
 		x += 2
-		x += left.Text(x, 0, each.text, ink)
+		x += second.Text(x, 0, each.text, ink)
 	}
 
+	// the third line: the prompt's $ and the install command, Copy at the right
+	third := painter.Area(ui.Rect{Y: 2, Width: max(min(thisRef.copyStart, width)-1, 0), Height: 1})
+	x = 2
+	x += third.Text(x, 0, promptGlyph+" ", on(theme.Muted))
+	third.Text(x, 0, installCommand(row.ID), style)
+
 	if thisRef.failed() {
-		line := painter.Area(ui.Rect{Y: 1, Width: max(width-10, 0), Height: 1})
+		line := painter.Area(ui.Rect{Y: rowLines, Width: max(width-10, 0), Height: 1})
 		line.Text(4, 0, failureText(*thisRef.job), theme.Error)
 	}
 }

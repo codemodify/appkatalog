@@ -50,6 +50,9 @@ def smoke_tui(s, home, app_id):
                and re.search(r"2\.0 -> 1\.0 +Update", tui.screen_text()) is not None, timeout=15,
                seen=lambda: tui.screen_text()[-800:])
         s.check("Installed only (1)" in tui.screen_text(), "the update count on Installed only", tui.screen_text()[-600:])
+        s.check(re.search(r"\$ appk install " + re.escape(app_id) + r" +Copy", tui.screen_text()) is not None,
+                "the row's third line: $ appk install <id>, Copy", tui.screen_text()[-800:])
+        s.check("App Katalog" in tui.screen_text(), "the title bar says App Katalog", tui.screen_text()[:300])
         tui.shot("update")
 
     with s.step("TUI: Ctrl+Enter updates, the progress in the row, then the new version pair", timeout=90):

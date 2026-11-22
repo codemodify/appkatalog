@@ -107,7 +107,14 @@ func (thisRef *details) show() {
 	thisRef.appID = widgets.NewLabel(thisRef.id)
 	thisRef.publisher = widgets.NewLabel("")
 	thisRef.publisher.SetTone(widgets.ToneMuted)
-	names := ui.Column(thisRef.appTitle, thisRef.appID, thisRef.publisher)
+	// the install command under the title, as on the row, with Copy
+	command := widgets.NewLabel(promptGlyph + " " + installCommand(thisRef.id))
+	command.SetTextStyle(ui.Style{Attributes: colors.Bold})
+	thisRef.copy = widgets.NewButton("Copy", thisRef.copyCommand)
+	thisRef.view.tips.Set(thisRef.copy, "Copy: "+installCommand(thisRef.id))
+	commandRow := ui.Row(command, thisRef.copy)
+	commandRow.SetGap(2)
+	names := ui.Column(thisRef.appTitle, commandRow, thisRef.appID, thisRef.publisher)
 	names.SetWidth(ui.Fill(1))
 	head := ui.Row(thisRef.iconBox, names)
 	head.SetGap(2)
@@ -327,10 +334,6 @@ func (thisRef *details) buildOverview() ui.Widget {
 	thisRef.links = widgets.NewLabel("")
 	thisRef.links.SetWrap(true)
 	thisRef.idLine = widgets.NewLabel("App ID " + thisRef.id)
-	thisRef.copy = widgets.NewButton("Copy install command", thisRef.copyCommand)
-	thisRef.view.tips.Set(thisRef.copy, installCommand(thisRef.id))
-	idRow := ui.Row(thisRef.idLine, thisRef.copy)
-	idRow.SetGap(2)
 	thisRef.keyLabel = widgets.NewLabel("")
 	thisRef.keyLabel.SetWrap(true)
 	accept := widgets.NewButton("Accept new key", thisRef.acceptKey)
@@ -341,7 +344,7 @@ func (thisRef *details) buildOverview() ui.Widget {
 	thisRef.keyButtons.SetGap(2)
 	thisRef.keyButtons.SetHidden(true)
 	page := ui.Column(thisRef.summary, thisRef.description, thisRef.shots, thisRef.permissions, thisRef.dataLabel,
-		thisRef.links, idRow, thisRef.keyLabel, thisRef.keyButtons)
+		thisRef.links, thisRef.idLine, thisRef.keyLabel, thisRef.keyButtons)
 	page.SetGap(1)
 	page.SetPadding(ui.Symmetric(1, 1))
 	scroll := widgets.NewScrollView(page)
@@ -406,18 +409,8 @@ func (thisRef *details) showOverview() {
 	}
 }
 
-// copyCommand copies the install command (through the terminal, OSC 52,
-// where it takes it) and shows it.
-func (thisRef *details) copyCommand() {
-	command := installCommand(thisRef.id)
-	app := thisRef.view.app
-	app.Clipboard().Copy(command)
-	if app.Terminal().Capabilities.Clipboard {
-		widgets.Notify(app, "Copied: "+command, widgets.Info)
-		return
-	}
-	widgets.Alert(app, "Install command", "This terminal may not take copies. The command:\n\n"+command, nil)
-}
+// copyCommand copies the install command, as the row's Copy does.
+func (thisRef *details) copyCommand() { thisRef.view.copyCommand(thisRef.id) }
 
 // acceptKey accepts the publisher's new key (spec 6.4).
 func (thisRef *details) acceptKey() {

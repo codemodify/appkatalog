@@ -104,7 +104,7 @@ func gui(startToTray bool) error {
 
 	frameless, closeToTray := true, true
 	cfg := desktopweb.Config{
-		Title: "appkatalog", AppID: AppID, Width: 1200, Height: 700,
+		Title: "App Katalog", AppID: AppID, Width: 1200, Height: 700,
 		Frameless: &frameless, PageTitleBar: true,
 		Tray: true, StartToTray: startToTray, CloseToTray: &closeToTray, TrayIcon: icon,
 		SingleInstance: true,

@@ -116,6 +116,11 @@ def release(s, work, version, seq, name="hello", big=0):
         source["media"]["screenshots"] = shots
         source["description"] = {"en": "# Hello\n\nSays **hello** to whoever runs it.\n\n- one line\n- no dependencies\n\n[Home](https://example.com)"}
         source["permissions"] = ["network", "files-home"]
+        # a changelog for 2.1 and 2.2 alone: Versions shows an info icon
+        # for those two, none for the others (the release's optional notes)
+        (src / "CHANGELOG.md").write_text("# Changelog\n\n## 2.2\n\n- Says hello faster.\n\n## 2.1\n\n- Says hello in **bold**.\n")
+        if version in ("2.1", "2.2"):
+            source["notes"] = {"from": "CHANGELOG.md"}
     (src / "appkatalog-app.json").write_text(json.dumps(source, indent=1))
     packager(s, src, "check", ".")
     packager(s, src, "build", "--version", version, "--seq", str(seq), ".")

@@ -101,7 +101,7 @@ func run(given flags) error {
 		}
 		options.Token = strings.TrimSpace(string(data))
 	}
-	app := ui.New(ui.Options{Mouse: ui.MouseAll, Title: "appkatalog"})
+	app := ui.New(ui.Options{Mouse: ui.MouseAll, Title: "App Katalog"})
 	view := newView(app, themeFile())
 	owntheme.Apply(app, view.themePath) // Light until Dark is picked
 	root := view.build()

@@ -66,11 +66,21 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
         hello = text_of(page, APP)
         s.check("2.1" in hello and "2.0" in hello, "hello's version pair, 2.1 -> 2.0", hello)
         s.check(page.eval(f"!!{row(APP)}.querySelector('.installed.old')"), "the installed version red")
-        s.check(page.eval(f"[...{row(APP)}.querySelectorAll('button')].some(b => b.textContent === 'Update')"), "a labelled Update")
+        s.check(page.eval(f"{row(APP)}.querySelector('button.update')?.getAttribute('aria-label') === 'Update Hello'"), "the update icon, named Update")
+        # the owner's row (2026-11-22): Title (summary), the ID, the install command; icons run, download/update, copy, info
+        s.check("Hello (Says hello)" in hello and APP in hello and f"appk install {APP}" in hello, "hello's three lines", hello)
+        names = page.eval(f"[...{row(APP)}.querySelectorAll('.actions button')].map(b => b.getAttribute('aria-label')).join('|')")
+        s.check(names == "Start Hello|Update Hello|Copy the install command|Details", "the row's icons in order, named", names)
         greet = text_of(page, GREET)
-        s.check("not installed" in greet and "Install 8 MB" in greet, "greet: not installed, Install with the size", greet)
+        tip = page.eval(f"{row(GREET)}.querySelector('button.download')?.title ?? ''")
+        s.check("not installed" in greet and "download 8 MB" in tip, "greet: not installed, the download icon's tip with the size", f"{greet} / {tip}")
+        s.check(page.eval(f"{row(GREET)}.querySelector('button.run').disabled"), "no run before it is installed")
         s.check(page.eval("document.getElementById('installed-label').textContent") == "Installed only (1)", "the update count")
-        s.check(not page.eval("document.getElementById('update-all').hidden"), "Update all while an update waits")
+        s.check(not page.eval("document.getElementById('update-all').hidden") and page.eval("document.getElementById('update-count').textContent") == "1",
+                "Update all, its count 1, while an update waits")
+        s.check(page.eval("document.title") == "App Katalog (1)", "the page's title", page.eval("document.title"))
+        page.click(f"#copy-{APP.replace('.', '_').replace('/', '_')}")
+        page.wait("copied", f"document.getElementById('toast')?.textContent?.endsWith('appk install {APP}')", timeout=5)
         s.check("Apps " in page.eval("document.getElementById('storage-text').textContent"), "the storage footer")
         page.wait("the icons", f"{row(APP)}.querySelector('img.icon')?.naturalWidth > 0", timeout=15)
         page.shot("list")
@@ -78,7 +88,7 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
 
     with s.step("WUI: Install shows live progress in the row, then the version pair, no reload", timeout=120):
         marker = page.eval(WATCH)
-        page.click(f".row[data-id=\"{GREET}\"] button.primary")
+        page.click(f".row[data-id=\"{GREET}\"] button.download")
         # its first install asks: the file type ticked, starting at login not
         page.wait("the first install's questions", "document.getElementById('first-install').open && !!document.getElementById('ask-defaults') && !!document.getElementById('ask-autostart')", timeout=10)
         s.check("Open Greetings (.greet) with Greet by default" in page.eval("document.getElementById('first-install').innerText"), "the question in words")
@@ -106,7 +116,7 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
     with s.step("WUI: F5 refreshes, Update all (2) updates both", timeout=180):
         publish(release(s, work, "2.2", 4), release(s, work, "1.1", 2, name="greet", big=8_000_000))
         page.key("F5", code="F5")
-        page.wait("Update all (2)", "document.getElementById('update-all').textContent === 'Update all (2)' && !document.getElementById('update-all').hidden", timeout=30)
+        page.wait("Update all (2)", "document.getElementById('update-all').getAttribute('aria-label') === 'Update all (2)' && document.getElementById('update-count').textContent === '2' && !document.getElementById('update-all').hidden", timeout=30)
         page.shot("updates")
         page.key("U", modifiers=2 | 8, code="KeyU")  # Ctrl+Shift+U
         page.wait("both updated", f"{row(APP)}.querySelector('.installed')?.textContent === '2.2' && {row(GREET)}.querySelector('.installed')?.textContent === '1.1'", timeout=120)
@@ -118,8 +128,11 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
         page.wait("the details", "document.getElementById('details').open && document.getElementById('details-title').textContent === 'Hello'", timeout=15)
         page.wait("the screenshots", "[...document.querySelectorAll('.strip-shots img')].length === 3 && [...document.querySelectorAll('.strip-shots img')].every(i => i.naturalWidth === 480)", timeout=20)
         body = page.eval("document.getElementById('details').innerText")
-        for words in ("Overview", "Versions", "Asks for: network", "Copy install command", "App ID example.com/hello", "Says hello"):
+        for words in ("Overview", "Versions", "Asks for: network", "appk install example.com/hello", "App ID example.com/hello", "Says hello"):
             s.check(words in body, f"the details say {words!r}", body[:800])
+        heads = page.eval("[...document.querySelectorAll('#details .dialog-head button')].map(b => b.getAttribute('aria-label')).join('|')")
+        s.check(heads == "Start Hello|Remove…|Close", "the details' title bar: run, remove, close as icons", heads)
+        s.check(page.eval("document.querySelector('#details .head-command')?.previousElementSibling?.classList.contains('dialog-head')"), "the install command under the title")
         s.check(page.eval("!!document.querySelector('.description strong')"), "the description's markdown as HTML")
         page.shot("details-overview")
         page.click(".strip-shots button")
@@ -135,6 +148,13 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
         page.key("ArrowRight")
         page.wait("Versions", "document.getElementById('tab-versions').getAttribute('aria-selected') === 'true' && !!document.getElementById('active-1_0')", timeout=10)
         page.shot("details-versions")
+        folder = page.eval("document.querySelector('.version .folder')?.textContent ?? ''")
+        s.check(folder.endswith("/.appkatalog/apps/example.com/hello/2.2"), "the install folder under 2.2", folder)
+        s.check(page.eval("!!document.getElementById('notes-2_2') && !document.getElementById('notes-1_0') && !document.getElementById('notes-2_0')"),
+                "an info icon for the versions with a changelog alone")
+        page.click("#notes-2_2")
+        page.wait("2.2's changelog", "document.getElementById('changelog-2_2')?.textContent.includes('Says hello faster')", timeout=5)
+        page.shot("details-versions-changelog")
         page.click("#active-1_0")
         s.wait("the shim runs 1.0", lambda: shim() == "hello 1.0", timeout=15, seen=shim)
         page.wait("held at 1.0", "document.getElementById('policy-hold')?.checked === true", timeout=10)

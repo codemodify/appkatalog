@@ -2,7 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Job, Row } from "./akapi.ts";
-import { allowedChannels, badges, failureText, installTip, mainAction, managed, ofText, permissionsText, phaseText, progressOf, sizeText, sortRows, storageText } from "./words.ts";
+import { gradientOf, gradients, initialsOf } from "./dom.ts";
+import { allowedChannels, badges, failureText, installCommand, installTip, mainAction, managed, ofText, permissionsText, phaseText, progressOf, sizeText, sortRows, storageText } from "./words.ts";
 
 const row = (fields: Partial<Row>): Row => ({ id: "example.com/x", title: "X", summary: "", publisher: "example.com", ...fields });
 const job = (fields: Partial<Job>): Job => ({ id: "1", app: "example.com/x", kind: "install", phase: "queued", ...fields });
@@ -57,4 +58,20 @@ test("an app installed for everyone: its badge, not removable", () => {
 	assert.equal(managed(row({ marks: ["system"] })), true);
 	assert.equal(managed(row({ marks: ["required"] })), true);
 	assert.equal(managed(row({ marks: [] })), false);
+});
+
+test("the install command uses appk, the short name", () => {
+	assert.equal(installCommand("example.com/hello"), "appk install example.com/hello");
+});
+
+test("an app with no icon: two initials on a gradient its ID picks", () => {
+	assert.equal(initialsOf("Search CLI"), "SC");
+	assert.equal(initialsOf("hello"), "HE");
+	assert.equal(initialsOf("x"), "XX");
+	assert.equal(initialsOf("media-player-image"), "MP");
+	assert.equal(initialsOf("  "), "??");
+	assert.equal(gradientOf("example.com/hello"), gradientOf("example.com/hello"));
+	assert.ok(gradients.includes(gradientOf("example.com/hello")));
+	const picked = new Set(["a/1", "a/2", "a/3", "a/4", "a/5", "a/6", "b/1", "b/2"].map(gradientOf));
+	assert.ok(picked.size > 2, "different IDs, different gradients");
 });

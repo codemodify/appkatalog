@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>appkatalog</title>
+  <title>App Katalog</title>
   <link rel="stylesheet" href="/fonts/fonts.css">
   <style>
     /* Light (the default) and Dark, the suite's two for a page; the
@@ -73,22 +73,47 @@
 
     #list { flex: 1; overflow-y: auto; background: var(--view); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); outline: none; }
     #empty { padding: 30px; text-align: center; color: var(--muted); }
-    .row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 4px 12px; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+    .row { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; grid-template-rows: auto auto auto; gap: 1px 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); align-items: center; }
     .row.selected { background: var(--select); }
     #list:focus-visible .row.selected { outline: 2px solid var(--focus); outline-offset: -2px; }
-    .icon { width: 40px; height: 40px; border-radius: 8px; grid-row: span 3; object-fit: contain; }
-    .tile { display: grid; place-items: center; background: var(--accent); color: var(--accent-text); font-weight: 700; font-size: 18px; }
-    .row .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .row .id, .row .summary { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* the icon centred on the three lines */
+    .icon { width: 44px; height: 44px; border-radius: 9px; grid-row: 1 / span 3; grid-column: 1; align-self: center; object-fit: contain; }
+    /* no icon: two initials on a gradient picked from the app ID, on a dark inset (agoratool's appIcon) */
+    .tile { position: relative; display: block; flex: none; }
+    .tile::after { content: ""; position: absolute; inset: 16%; background: #161617; border-radius: 22%; }
+    .tile .mono { position: absolute; inset: 16%; z-index: 1; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 15px; letter-spacing: -0.02em; }
+    .row .title { grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .row .title .name { font-weight: 600; }
+    .row .title .summary { color: var(--muted); }
+    .row .id { grid-column: 2; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .command { grid-column: 2; display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); }
+    .command code { font-family: "GoFramework Code", ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+    .command .glyph { width: 16px; height: 16px; flex: none; }
     .row .side { grid-column: 3; grid-row: 1 / span 3; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; justify-content: center; }
-    .pair { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .under { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+    .pair { display: flex; align-items: center; gap: 5px; white-space: nowrap; font-family: "GoFramework Code", ui-monospace, monospace; font-size: 13px; }
     .pair svg { width: 15px; height: 15px; stroke: var(--muted); fill: none; stroke-width: 1.6; vertical-align: -2px; }
     .pair .old { color: var(--danger); font-weight: 600; }
+    /* icons: line drawings in the text's colour */
+    .glyph { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    .glyph-run { fill: currentColor; stroke-width: 1.2; }
+    button.icon-btn { display: inline-grid; place-items: center; width: 30px; height: 28px; padding: 0; border: 1px solid transparent; background: transparent; border-radius: 5px; color: var(--muted); position: relative; }
+    button.icon-btn:hover:not(:disabled) { background: var(--button-hover); color: var(--text); border-color: var(--button-border); }
+    button.icon-btn:disabled { opacity: .35; }
+    button.icon-btn.update { color: var(--danger); }
+    button.icon-btn.update .glyph { stroke-width: 2.2; }
+    button.icon-btn.danger { color: var(--danger); }
+    button.icon-btn.copied { color: var(--ok); }
+    button.icon-btn.busy .glyph { animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #titlebar button.tool { width: 32px; height: 28px; color: var(--titlebar-text); }
+    #titlebar button.update-all { color: var(--danger); }
+    .count { position: absolute; top: -2px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--danger); color: #fff; font-size: 10.5px; font-weight: 700; line-height: 16px; text-align: center; }
     .muted { color: var(--muted); }
     .chips { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
     .chip { background: var(--chip); color: var(--chip-text); border-radius: 9px; padding: 0 8px; font-size: 12px; white-space: nowrap; }
     .chip.warn { background: var(--danger-bg); color: var(--danger); font-weight: 600; }
-    .actions { display: flex; gap: 6px; }
+    .actions { display: flex; gap: 2px; }
     .progress { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
     .bar { width: 140px; height: 8px; border-radius: 4px; background: var(--bar-bg); overflow: hidden; }
     .bar > div { height: 100%; background: var(--bar); transition: width .2s; }
@@ -108,6 +133,11 @@
     #details[open], #settings[open] { display: flex; flex-direction: column; }
     #details .dialog-body, #settings .dialog-body { flex: 1; }
     #settings { width: min(820px, calc(100vw - 40px)); height: min(640px, calc(100vh - 40px)); }
+    .icon-small { width: 26px; height: 26px; border-radius: 6px; object-fit: contain; flex: none; }
+    .icon-small.tile .mono { font-size: 9px; }
+    .head-icons { display: flex; gap: 2px; align-items: center; }
+    .head-command { padding: 8px 16px 0; }
+    .head-command code { font-size: 14px; }
     .head-line { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 16px 0; }
     .head-actions { display: flex; gap: 8px; padding: 8px 16px; flex-wrap: wrap; align-items: center; }
     [role=tablist] { display: flex; gap: 4px; padding: 0 16px; border-bottom: 1px solid var(--line); }
@@ -124,7 +154,12 @@
     .policy { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
     .version { border-top: 1px solid var(--line); padding: 6px 0; }
     .version .line { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-    .version .line .v { font-weight: 600; min-width: 110px; }
+    .version .line .v { min-width: 110px; max-width: 46%; }
+    .version .line .v .number { font-weight: 600; font-family: "GoFramework Code", ui-monospace, monospace; }
+    .version .line .v .folder { color: var(--muted); font-size: 12px; font-family: "GoFramework Code", ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .version-icons { display: flex; gap: 2px; }
+    button.icon-btn.on { color: var(--accent); background: var(--select); }
+    .version .notes { margin: 4px 0 4px 12px; padding: 4px 10px; border-left: 3px solid var(--line); }
     .version .line .grow { flex: 1; }
     .version details { margin: 2px 0 0 0; color: var(--muted); }
     #viewer { max-width: calc(100vw - 40px); max-height: calc(100vh - 40px); }
@@ -139,19 +174,20 @@
     .form label { display: flex; align-items: center; gap: 4px; }
     .toast { position: fixed; bottom: 46px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--view); padding: 6px 14px; border-radius: 6px; box-shadow: var(--shadow); max-width: 80vw; }
     @media (max-width: 700px) {
-      .row { grid-template-columns: 44px minmax(0, 1fr); }
+      .row { grid-template-columns: 48px minmax(0, 1fr); }
       .row .side { grid-column: 2; grid-row: auto; align-items: flex-start; }
+      .under { justify-content: flex-start; }
       .bar { width: 90px; }
     }
   </style>
 </head>
 <body>
   <header id="titlebar">
-    <span class="brand"><img src="/favicon.svg" alt=""><span id="brand-name">appkatalog</span></span>
+    <span class="brand"><img src="/favicon.svg" alt=""><span id="brand-name">App Katalog</span></span>
     <span class="spacer"></span>
-    <button id="update-all" type="button" class="update" hidden title="Update every app with an update (Ctrl+Shift+U)">Update all</button>
-    <button id="refresh" type="button" title="Refresh the registries (F5)">Refresh</button>
-    <button id="settings-button" type="button" title="Settings: appearance, registries, updates, storage, trust (Ctrl+,)">Settings</button>
+    <button id="update-all" type="button" class="icon-btn tool update-all" hidden aria-label="Update all (0)" title="Update every app with an update (Ctrl+Shift+U)"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 16.5v-9M8.5 11 12 7.5l3.5 3.5"/></svg><span id="update-count" class="count" aria-hidden="true">0</span></button>
+    <button id="refresh" type="button" class="icon-btn tool" aria-label="Refresh" title="Refresh the registries (F5)"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/></svg></button>
+    <button id="settings-button" type="button" class="icon-btn tool" aria-label="Settings" title="Settings: appearance, registries, updates, storage, trust (Ctrl+,)"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
     <span class="window-buttons" id="window-buttons" hidden>
       <button type="button" id="win-min" title="Minimize" aria-label="Minimize"><svg viewBox="0 0 12 12"><path d="M2 6.5h8"/></svg></button>
       <button type="button" id="win-max" title="Maximize" aria-label="Maximize" data-desktop-web-app-region="maximize"><svg viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8"/></svg></button>

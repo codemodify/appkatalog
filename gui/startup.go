@@ -72,7 +72,7 @@ func (thisRef *startupSetting) change(on bool) error {
 			return err
 		}
 		quoted := `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "`", "\\`", "$", `\$`).Replace(exe) + `"`
-		text := fmt.Sprintf("[Desktop Entry]\nType=Application\nName=appkatalog\nComment=Apps from signed registries, in the tray\nExec=%s --start-to-tray\nIcon=appkatalog\nTerminal=false\nX-GNOME-Autostart-enabled=true\n", quoted)
+		text := fmt.Sprintf("[Desktop Entry]\nType=Application\nName=App Katalog\nComment=Apps from signed registries, in the tray\nExec=%s --start-to-tray\nIcon=appkatalog\nTerminal=false\nX-GNOME-Autostart-enabled=true\n", quoted)
 		if err := os.MkdirAll(filepath.Dir(entry), 0o755); err != nil {
 			return err
 		}

@@ -88,7 +88,7 @@ func placesFor(format string) places {
 
 // Appkatalog lays out appkatalog's package from a build folder.
 func Appkatalog(options AppkatalogOptions) (Package, error) {
-	title := format.Text{"en": "appkatalog"}
+	title := format.Text{"en": "App Katalog"}
 	if options.Brand != "" {
 		brand, err := readBrand(options.Brand)
 		if err != nil {

@@ -366,10 +366,16 @@ type VersionInfo struct {
 	Size     int64  `json:"size,omitempty"`
 	// Runs is whether it has a build for this platform and this OS is new
 	// enough.
-	Runs  bool   `json:"runs"`
+	Runs bool `json:"runs"`
+	// Notes are the version's changelog (the signed release's optional
+	// notes, which the packager takes from the developer's CHANGELOG
+	// section or notes folder), "" when it has none.
 	Notes string `json:"notes,omitempty"`
 	// NotesHTML is Notes as safe HTML.
 	NotesHTML string `json:"notes_html,omitempty"`
+	// Folder is where an installed version is, on the daemon's machine;
+	// "" when it is not installed.
+	Folder string `json:"folder,omitempty"`
 }
 
 // InstallRequest asks for an install.

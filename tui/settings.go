@@ -170,7 +170,7 @@ func (thisRef *settingsView) show() {
 
 	thisRef.about = widgets.NewLabel("")
 	thisRef.about.SetWrap(true)
-	thisRef.credit = widgets.NewLabel("Powered by appkatalog")
+	thisRef.credit = widgets.NewLabel("Powered by App Katalog")
 	thisRef.credit.SetTone(widgets.ToneMuted)
 	thisRef.ownOnly = widgets.NewLabel("This edition adds only its own registries.")
 	thisRef.ownOnly.SetTone(widgets.ToneMuted)
@@ -209,7 +209,7 @@ func (thisRef *settingsView) show() {
 // add registries; its locked registries without Remove.
 func (thisRef *settingsView) showBrand() {
 	brand := thisRef.view.brand
-	about := "appkatalog: apps from signed registries."
+	about := "App Katalog: apps from signed registries."
 	if brand.ID != "" {
 		about = brand.About
 		if about == "" {

@@ -113,8 +113,8 @@ function draw(): void {
 			part("Storage", h("p", {}, h("label", {}, "Cache cap ", cache, " MB")), h("p", { class: "muted" }, "The totals and Clear cache are in the footer; each app's sizes in its details.")),
 			part("Trust", ...trustPart()),
 			fleet?.managed ? part("Organisation", ...organisationPart(fleet)) : null,
-			part("About", h("p", { id: "about" }, state.brand?.id ? (state.brand.about || state.brand.name) : "appkatalog: apps from signed registries."),
-				state.brand?.powered_by === false ? null : h("p", { class: "muted" }, "Powered by appkatalog")),
+			part("About", h("p", { id: "about" }, state.brand?.id ? (state.brand.about || state.brand.name) : "App Katalog: apps from signed registries."),
+				state.brand?.powered_by === false ? null : h("p", { class: "muted" }, "Powered by App Katalog")),
 		));
 	if (focused) document.getElementById(focused)?.focus();
 }

@@ -43,10 +43,10 @@ func (thisRef *notices) tray() {
 	}
 	count := thisRef.updates
 	updateAll := "Update all"
-	tip := "appkatalog"
+	tip := "App Katalog"
 	if count > 0 {
 		updateAll = fmt.Sprintf("Update all (%d)", count)
-		tip = fmt.Sprintf("appkatalog: %d update", count)
+		tip = fmt.Sprintf("App Katalog: %d update", count)
 		if count > 1 {
 			tip += "s"
 		}

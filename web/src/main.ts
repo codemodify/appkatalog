@@ -7,12 +7,12 @@
 
 import { connect, type Link, type Status } from "app-client-typescript";
 import { katalogStates, newKatalog, type Row } from "./akapi.ts";
-import { button, h, icon, picture } from "./dom.ts";
+import { button, glyph, h, icon, iconButton, picture } from "./dom.ts";
 import { openDetails, refreshDetails, detailsOpen } from "./details.ts";
 import { openRemove } from "./remove.ts";
 import { openSettings, refreshSettings } from "./settings.ts";
-import { cancel, call, guiCall, install, jobFor, onCatalogue, onJobs, openApp, registryName, retry, running, state, tellCatalogue, tellJobs, update, updateAll } from "./store.ts";
-import { badges, failureText, installTip, isInstalled, mainAction, managed, over, phaseText, progressOf, sizeText, sortRows, storageText, titleOf } from "./words.ts";
+import { cancel, call, copyButton, guiCall, install, jobFor, onCatalogue, onJobs, openApp, registryName, retry, running, state, tellCatalogue, tellJobs, update, updateAll } from "./store.ts";
+import { badges, failureText, installCommand, installTip, isInstalled, mainAction, managed, over, phaseText, progressOf, sortRows, storageText, titleOf } from "./words.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const list = $("list");
@@ -21,7 +21,7 @@ const installedOnly = $<HTMLInputElement>("installed-only");
 const registryFilter = $<HTMLSelectElement>("registry-filter");
 
 let selected = ""; // the selected row's app ID
-let baseTitle = "appkatalog"; // the brand's name in a branded edition
+let baseTitle = "App Katalog"; // the brand's name in a branded edition
 const rowElements = new Map<string, HTMLElement>();
 let fetchedRevision = -1;
 let fetching = false;
@@ -176,7 +176,10 @@ function showRows(): void {
 	empty.textContent = state.registries.length === 0 ? "No apps yet: add a registry in Settings." : "No app matches.";
 }
 
-// drawRow draws a row anew in its element (kept, so the list never jumps).
+// drawRow draws a row anew in its element (kept, so the list never jumps):
+// the icon centred on three lines, "Title (summary)", the app ID, the
+// install command; at the right the actions as icons (run, download or
+// update, copy, details), the version pair and the registry's chip.
 function drawRow(row: Row): HTMLElement {
 	let element = rowElements.get(row.id);
 	if (!element) {
@@ -197,31 +200,31 @@ function drawRow(row: Row): HTMLElement {
 		const bar = h("div", { class: "bar", role: "progressbar", "aria-label": phaseText(live), "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": Math.round(progressOf(live) * 100) },
 			h("div", { style: `width: ${Math.round(progressOf(live) * 100)}%` }));
 		side.append(h("div", { class: "progress" }, h("span", { class: "phase" }, phaseText(live)), bar,
-			button("Cancel", () => cancel(live.id), { title: `Cancel (Ctrl+.)` })));
+			iconButton("stop", "Cancel", () => cancel(live.id), { id: "cancel-" + cssID(row.id) }, "Cancel (Ctrl+.)")));
 	} else {
-		side.append(versionPair(row), actionsOf(row));
+		side.append(actionsOf(row));
 	}
-	const chips = h("div", { class: "chips" });
+	const under = h("div", { class: "under" }, versionPair(row));
 	const names = row.registries ?? [];
 	if (names.length) {
 		const extra = names.length > 1 ? ` +${names.length - 1}` : "";
-		chips.append(h("span", { class: "chip", title: "Listed by " + names.map(registryName).join(", ") }, registryName(names[0]) + extra));
+		under.append(h("span", { class: "chip", title: "Listed by " + names.map(registryName).join(", ") }, registryName(names[0]) + extra));
 	}
-	for (const badge of badges(row)) chips.append(h("span", { class: badge.warn ? "chip warn" : "chip" }, badge.text));
-	side.append(chips);
+	for (const badge of badges(row)) under.append(h("span", { class: badge.warn ? "chip warn" : "chip" }, badge.text));
+	side.append(under);
 
+	const command = installCommand(row.id);
 	element.replaceChildren(
-		picture(row.icon, title, "icon"),
-		h("div", { class: "title" }, title),
+		picture(row.icon, title, "icon", row.id),
+		h("div", { class: "title", title: row.summary ? `${title} (${row.summary})` : title },
+			h("span", { class: "name" }, title), row.summary ? h("span", { class: "summary" }, ` (${row.summary})`) : null),
 		h("div", { class: "id", title: publisher }, row.id),
-		h("div", { class: "summary" }, row.summary),
+		h("div", { class: "command" }, glyph("terminal"), h("code", {}, command)),
 		side,
 	);
-	// spec 6.2's grid: the side spans the three text lines
 	if (failed) {
 		element.append(h("div", { class: "failure", role: "alert" }, h("span", { title: failureText(failed) }, failureText(failed)),
-			failed.kind !== "remove" ? button("Retry", () => retry(failed)) : null,
-			button("Details", () => openDetails(row.id))));
+			failed.kind !== "remove" ? button("Retry", () => retry(failed)) : null));
 	}
 	element.classList.toggle("selected", row.id === selected);
 	element.setAttribute("aria-selected", String(row.id === selected));
@@ -245,20 +248,30 @@ function versionPair(row: Row): HTMLElement {
 	return pair;
 }
 
+// actionsOf are the row's actions as icons, always in the same four
+// places: run (installed apps with a menu entry), download or update
+// (disabled while the active version is the newest: the icons keep their
+// columns from row to row), copy the install command, details.
 function actionsOf(row: Row): HTMLElement {
 	const actions = h("div", { class: "actions" });
-	switch (mainAction(row, running(row.id))) {
-		case "install":
-			actions.append(button(row.size ? `Install ${sizeText(row.size)}` : "Install", () => install(row.id), { class: "primary", title: installTip(row) + " (Ctrl+Enter)" }));
-			break;
-		case "update":
-			actions.append(button("Update", () => update(row.id), { class: "update", title: `Update ${titleOf(row)} to ${row.latest} (Ctrl+Enter)` }));
-			break;
-		case "open":
-			actions.append(button("Open", () => openApp(row), { title: `Start ${titleOf(row)} (Ctrl+Enter)` }));
-			break;
+	const id = cssID(row.id);
+	const installed = isInstalled(row);
+	const canRun = installed && row.menu;
+	actions.append(iconButton("run", `Start ${titleOf(row)}`, () => openApp(row), { id: "run-" + id, class: "icon-btn run", disabled: !canRun },
+		canRun ? `Start ${titleOf(row)}` + (mainAction(row, undefined) === "open" ? " (Ctrl+Enter)" : "")
+			: installed ? `${titleOf(row)} has no menu entry: run ${row.command || "it"} from a terminal` : "Not installed"));
+	if (installed && row.update) {
+		actions.append(iconButton("update", `Update ${titleOf(row)}`, () => update(row.id), { id: "update-" + id, class: "icon-btn update" }, `Update ${titleOf(row)} to ${row.latest} (Ctrl+Enter)`));
+	} else if (!installed && row.latest) {
+		actions.append(iconButton("download", `Install ${titleOf(row)}`, () => install(row.id), { id: "install-" + id, class: "icon-btn download" },
+			installTip(row) + " (Ctrl+Enter)"));
+	} else {
+		actions.append(iconButton("download", installed ? `${titleOf(row)} is up to date` : "Nothing to install", () => undefined,
+			{ id: "install-" + id, class: "icon-btn download", disabled: true },
+			installed ? `${titleOf(row)} ${row.active ?? ""} is the newest`.replace("  ", " ") : "No version of it runs here"));
 	}
-	actions.append(button("Details", () => openDetails(row.id), { title: "Details (Enter)" }));
+	actions.append(copyButton(installCommand(row.id), { id: "copy-" + id }));
+	actions.append(iconButton("info", "Details", () => openDetails(row.id), { id: "info-" + id }, "Details (Enter)"));
 	return actions;
 }
 
@@ -399,10 +412,12 @@ export async function refreshNow(): Promise<void> {
 	if (refreshing) return;
 	refreshing = true;
 	const refresh = $<HTMLButtonElement>("refresh");
-	refresh.textContent = "Refreshing…";
+	refresh.classList.add("busy");
+	refresh.setAttribute("aria-label", "Refreshing the registries");
 	refresh.disabled = true;
 	await call((k) => k.Refresh(""));
-	refresh.textContent = "Refresh";
+	refresh.classList.remove("busy");
+	refresh.setAttribute("aria-label", "Refresh");
 	refresh.disabled = false;
 	refreshing = false;
 	fetchRows();
@@ -413,7 +428,9 @@ function showCounts(): void {
 	$("installed-label").textContent = `Installed only (${count})`;
 	const updateAllButton = $("update-all");
 	updateAllButton.hidden = count === 0;
-	updateAllButton.textContent = `Update all (${count})`;
+	updateAllButton.setAttribute("aria-label", `Update all (${count})`);
+	updateAllButton.title = `Update every app with an update: ${count} (Ctrl+Shift+U)`;
+	$("update-count").textContent = count > 99 ? "99+" : String(count);
 	document.title = count ? `${baseTitle} (${count})` : baseTitle;
 }
 

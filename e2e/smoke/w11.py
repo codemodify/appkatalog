@@ -235,7 +235,7 @@ $run = Start-Process msiexec.exe -ArgumentList '/i', $msi.FullName, '/qn', '/l*v
 $home_ = "$env:LOCALAPPDATA\\Programs\\appkatalog\\bin"
 foreach ($p in 'appkatalog.exe', 'appk.exe', 'appkatalogd.exe', 'appkatalog-gui.exe') {{ if (Test-Path "$home_\\$p") {{ 'has:' + $p }} }}
 'version:' + (& "$home_\\appkatalog.exe" --version)
-$lnk = Get-ChildItem "$env:APPDATA\\Microsoft\\Windows\\Start Menu\\Programs" -Recurse -Filter *.lnk -ErrorAction SilentlyContinue | Where-Object {{ $_.Name -like 'appkatalog*' }}
+$lnk = Get-ChildItem "$env:APPDATA\\Microsoft\\Windows\\Start Menu\\Programs" -Recurse -Filter *.lnk -ErrorAction SilentlyContinue | Where-Object {{ $_.Name -like 'App Katalog*' }}
 'shortcut:' + ($lnk.Name -join ',')
 $run = Start-Process msiexec.exe -ArgumentList '/x', $msi.FullName, '/qn' -Wait -PassThru
 'uninstall:' + $run.ExitCode
@@ -245,5 +245,5 @@ $run = Start-Process msiexec.exe -ArgumentList '/x', $msi.FullName, '/qn' -Wait 
         s.check(all(f"has:{p}" in made for p in ("appkatalog.exe", "appk.exe", "appkatalogd.exe", "appkatalog-gui.exe")),
                 "the programs in %LocalAppData%\\Programs\\appkatalog\\bin, appk.exe too", made[-800:])
         s.check("version:appkatalog 0.1.0" in made or "version:appkatalog " in made, "the installed CLI runs", made[-800:])
-        s.check("shortcut:appkatalog" in made, "the GUI's Start menu shortcut", made[-800:])
+        s.check("shortcut:App Katalog.lnk" in made, "the GUI's Start menu shortcut (App Katalog)", made[-800:])
         s.check("uninstall:0" in made and "left:False" in made, "msiexec /x: 0, nothing left", made[-800:])

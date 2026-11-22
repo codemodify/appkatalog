@@ -36,7 +36,7 @@ type fakeKatalog struct {
 func newFake() *fakeKatalog {
 	return &fakeKatalog{
 		rows: []akapi.Row{
-			{ID: "example.com/zeta", Title: "Zeta", Latest: "1.4.0", Size: 3_100_000, Registries: []string{"test.example"}},
+			{ID: "example.com/zeta", Title: "Zeta", Summary: "Searches files", Latest: "1.4.0", Size: 3_100_000, Registries: []string{"test.example"}},
 			{ID: "codemodify.net/commander", Title: "Commander", Latest: "2026.11.18", Installed: []string{"2026.11.01"}, Active: "2026.11.01",
 				Update: true, Approved: true, Registries: []string{"test.example"}, Command: "commander", Menu: true, Icon: "icon1"},
 			{ID: "example.com/hello", Title: "Hello", Publisher: "example.com", PublisherName: "Example", Latest: "2.0", Installed: []string{"1.0", "2.0"}, Active: "2.0", Registries: []string{"test.example"},

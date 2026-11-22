@@ -4,6 +4,7 @@
 import { NotConnectedError } from "app-client-typescript";
 import type { Asks, BrandInfo, CatalogueState, Job, Katalog, Registry, Row, Storage } from "./akapi.ts";
 import { over } from "./words.ts";
+import { glyph, iconButton, type Attrs } from "./dom.ts";
 
 export const state = {
 	katalog: undefined as Katalog | undefined,
@@ -202,12 +203,47 @@ export async function openApp(row: Row): Promise<void> {
 	}
 }
 
-// copy puts text on the clipboard.
-export async function copy(text: string, what: string): Promise<void> {
+// copy puts text on the clipboard (through a selected text area where
+// the browser keeps the clipboard API from the page) and says so: true
+// once copied, else the text is shown to copy by hand.
+export async function copy(text: string, what: string): Promise<boolean> {
+	let done = false;
 	try {
 		await navigator.clipboard.writeText(text);
-		toast(`${what} copied`);
+		done = true;
 	} catch {
-		toast(text);
+		const area = document.createElement("textarea");
+		area.value = text;
+		area.setAttribute("readonly", "");
+		area.style.position = "fixed";
+		area.style.opacity = "0";
+		document.body.append(area);
+		area.select();
+		try {
+			done = document.execCommand("copy");
+		} catch {
+			done = false;
+		}
+		area.remove();
 	}
+	toast(done ? `${what} copied: ${text}` : text);
+	return done;
+}
+
+// copyButton is the copy icon of an install line: it copies exactly text
+// and shows a check for a moment ("Copied").
+export function copyButton(text: string, attrs: Attrs = {}): HTMLButtonElement {
+	const tip = `Copy: ${text}`;
+	const made = iconButton("copy", "Copy the install command", async () => {
+		if (!(await copy(text, "The install command"))) return;
+		made.classList.add("copied");
+		made.replaceChildren(glyph("check"));
+		made.title = "Copied";
+		window.setTimeout(() => {
+			made.classList.remove("copied");
+			made.replaceChildren(glyph("copy"));
+			made.title = tip;
+		}, 1200);
+	}, attrs, tip);
+	return made;
 }

@@ -74,7 +74,7 @@ func TestTrayAndNotifications(t *testing.T) {
 	tell.catalogue(akapi.CatalogueState{Updates: 1})
 	tell.jobs(akapi.JobsState{Jobs: []akapi.Job{{ID: "old", App: "example.com/x", Kind: "update", Phase: akapi.PhaseFailed}}})
 	tell.start(session)
-	if len(session.menu) != 4 || session.menu[1].Text != "Update all (1)" || session.menu[1].Disabled || session.badge != 1 || session.tip != "appkatalog: 1 update" {
+	if len(session.menu) != 4 || session.menu[1].Text != "Update all (1)" || session.menu[1].Disabled || session.badge != 1 || session.tip != "App Katalog: 1 update" {
 		t.Fatalf("the tray: %+v %q %d", session.menu, session.tip, session.badge)
 	}
 	session.menu[1].OnClick()
