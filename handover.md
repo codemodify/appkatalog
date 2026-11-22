@@ -283,6 +283,65 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   desk and w11 (781 s, gate6). The owner's try on Plasma is next (try/ is
   the coordinator's to rebuild).
 
+- **2026-11-22: the owner's tweaks** (161b03d, 49b67ef):
+  - Rows (page: GUI and WUI): the icon centred on three lines, "Title
+    (summary)", the app ID, a terminal glyph and `appk install <id>` in
+    monospace; the actions as icons in four fixed places: run (an
+    installed app with a menu entry), download, or the update arrow in
+    red while an update waits, copy (exactly that line; a check and
+    "copied" for 1.2 s, and a toast), info. **Choice:** when installed and
+    current the download icon is shown **disabled** (not hidden), so the
+    icons keep their columns from row to row; run is disabled the same
+    way before an install or for a command-line app (its tip says why).
+    The version pair and the registry chip stay, under the icons.
+  - Title bar: Update all as an icon with a red count badge (only while
+    updates wait), refresh (spins while it refreshes), gear.
+  - No icon: two initials on a gradient picked from the app ID
+    (agoratool's palette and dark inset; FNV-1a of the ID).
+  - Details: run, install/update, remove (trash) and close (x) icons in
+    the title bar (**choice:** install/update kept there too, between run
+    and remove, as on the row: the owner named run and remove; without it
+    the details had no install), the install line and copy under the
+    title; Versions: check (make active), trash, download, info (the
+    version's changelog, opened inline; no info icon without one), each
+    installed version's folder under its number (akapi
+    `VersionInfo.Folder`, the daemon's layout).
+  - **Changelog:** no new field: the signed release already has an
+    optional `notes` (the authoring file's `notes.from`: a CHANGELOG's
+    section or a notes folder, spec 2), shown per version.
+  - TUI (what translates): rows of three lines (the version pair and
+    action on the title line; ID and badges; `$ appk install <id>` with
+    a Copy button), the details' install line and Copy under the title
+    (in place of the ID's own line, which kept Versions' rows above the
+    fold in the gate's 80x25 terminal; f54ab6f).
+    No new keys (decisions.md 21): Copy is a button.
+  - The name: **App Katalog** in the GUI window title, the page's title
+    and title bar, the TUI header, the tray tooltip, the Linux menu
+    entry's Name, the MSI's Start menu shortcut and product name, the
+    autostart entry, Settings' About and credit. Program names, the CLI
+    and `appk` unchanged; the Start menu folder of installed apps stays
+    "appkatalog".
+  - **The blurry tray icon:** desktop-web resamples every tray icon to 32
+    px and puts one under 60% visible (the old 64 px mark: 52%) on a light
+    32 px tile at 24 px, which the tray scales again (one IconPixmap).
+    Now gui/icon.go draws the mark from an SVG at exactly 32 px,
+    pixel-aligned, 70% visible: desktop-web keeps it untouched
+    (TestTrayIconSharp). Before/after as a 22 px tray draws them:
+    scratchpad tray/before-22.png and tray/after-22.png. Framework rows
+    for the next release: **R394** (several pixmap sizes, the Windows
+    tray's size per DPI, no tile for a program's own icon) and **R395**
+    (the Windows tray never makes an HICON from the icon: w11 shows the
+    generic application icon; no app-side fix possible).
+  - Checked: `go test -race ./...`, vet on linux, windows, darwin,
+    freebsd clean; `node --test src/`; **pretry.py appkatalog --steps all
+    PASS on desk and w11** (scratchpad ak-tweaks2, 388 s; the first run,
+    ak-tweaks1, failed the TUI's Versions fold, fixed in f54ab6f). The
+    desk KWin step now reads the tray's IconPixmap off the bus (32x32,
+    clear corner; gui-tray-pixmap.png, gui-tray-22.png). Sway's tray is
+    off in the gate (GOFRAMEWORK_DESKTOP_UI_TRAY=off) and desk has no
+    plasmashell: no picture of a real tray panel; w11's tray shows the
+    generic icon (R395). try/appkatalog rebuilt.
+
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS
 packages". Built or changed since: see "Where it stands"; what remains,
@@ -355,6 +414,8 @@ the daemon's own numeric parts today).
   folder and link is written at the published time; a zip holds hard
   links as copies.
 - R318: closed in the app (tar.NoAbsolute, 2026-11-20).
+- R394 (tray icon sizes; app side: the 32 px vector mark, gui/icon.go) and
+  R395 (the Windows tray shows no program icon), 2026-11-22, next release.
 
 ## Next steps
 0. For the next release (the owner, 2026-11-21): system requirements
@@ -386,5 +447,8 @@ the daemon's own numeric parts today).
    app bundle for the GUI and a launchd plist are not made yet.
 4. R179 (the fonts): appkatalog has no goldens of its own (its screenshots
    are the gate's, not kept in the repository): nothing to re-record.
-5. Waiting on the owner: the Mac check of desktop entries (the Mac
+5. Next release: adopt R394 (give the tray every size it takes, from
+   trayMark) and R395 (check the icon in w11's tray), then drop the
+   32 px-only drawing's comment.
+6. Waiting on the owner: the Mac check of desktop entries (the Mac
    unreachable since 2026-11-19), code signing (open question 18).
