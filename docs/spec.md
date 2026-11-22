@@ -115,7 +115,9 @@ Rules every program keeps:
   deb|rpm|freebsd --programs DIR [--runtime DIR] --version V --arch
   amd64|arm64 --out DIR [--brand DIR] [--icons DIR] [--name]
   [--maintainer]` (internal/ospkg lays the package out; goframework's
-  packaging-deb, packaging-rpm and packaging-freebsd-pkg write it, R330). --programs holds appkatalogd, appkatalog,
+  packaging-deb, packaging-rpm and packaging-freebsd-pkg write it, R330;
+  `--format msi` and `--format macos` with packaging-msi and
+  packaging-macos-pkg, R380: below). --programs holds appkatalogd, appkatalog,
   appkatalog-shim, appkatalog-tui, appkatalog-wui, optionally
   appkatalog-gui (and brand build's appk and icons/), nothing else (an
   unknown file is an error); the fat GUI's runtime comes with --runtime
@@ -141,8 +143,14 @@ Rules every program keeps:
   <packages@appkatalog.com>`. Reproducible (SOURCE_DATE_EPOCH, else
   2026-01-01). Checked with dpkg, rpm 4.20 and pkg 15.1 in the VMs (the rpm
   dependencies' names not resolved on Fedora or RHEL: no VM). MSI and the
-  macOS .pkg are not built (R330): Windows and macOS install from the
-  signed archive and `appkatalog setup`.
+  macOS .pkg (R380): Windows, an MSI installed per user, no elevation, in
+  %LocalAppData%\Programs\<name>\bin (appk.exe a copy), the thin GUI's
+  Start menu shortcut, an UpgradeCode from the package's name (a newer
+  version replaces an older); macOS, an unsigned flat package into
+  /usr/local/bin (a brand's edition in /usr/local/lib/<name>), the thin
+  GUI a program beside the others (no app bundle, no launchd plist yet;
+  not checked on a Mac). Nothing runs at install on either: `appkatalog
+  setup` or the GUI's first start does the rest.
 - **Self-update** (internal/selfupdate, internal/service/self.go): the
   edition's own app is `appkatalog.net/appkatalog`, a brand's `self_app`
   (brand.json; none: the edition does not update itself, never to

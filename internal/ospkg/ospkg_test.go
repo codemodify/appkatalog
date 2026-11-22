@@ -217,7 +217,7 @@ func TestFreeBSD(t *testing.T) {
 // TestReproducible: the same files give the same bytes, whatever their
 // times on disk.
 func TestReproducible(t *testing.T) {
-	for _, format := range Formats {
+	for _, format := range linuxFormats {
 		programs, runtimeDir := buildFolder(t, format == FreeBSD, true, format != FreeBSD)
 		first, _ := build(t, format, programs, runtimeDir)
 		later := time.Now().Add(time.Hour)
@@ -239,7 +239,7 @@ func has(p Package, path string, kind packaging.Kind) bool {
 // TestDependencies: none without a GUI; WebKitGTK for the thin one; the
 // fat one's ELF needs, less what the package holds.
 func TestDependencies(t *testing.T) {
-	for _, format := range Formats {
+	for _, format := range linuxFormats {
 		programs, _ := buildFolder(t, format == FreeBSD, false, false)
 		if _, p := build(t, format, programs, ""); p.Depends != nil || p.Requires != nil || p.PkgDeps != nil {
 			t.Errorf("%s without a GUI: %v %v %v", format, p.Depends, p.Requires, p.PkgDeps)
@@ -315,7 +315,7 @@ func TestBrand(t *testing.T) {
 	if _, err := readBrand(brand); err != nil {
 		t.Fatal(err)
 	}
-	for _, pkgFormat := range Formats {
+	for _, pkgFormat := range linuxFormats {
 		programs, runtimeDir := buildFolder(t, pkgFormat == FreeBSD, true, pkgFormat != FreeBSD)
 		o := options(pkgFormat, programs, runtimeDir)
 		o.Brand = brand
@@ -443,3 +443,106 @@ func TestBrandIcons(t *testing.T) {
 		t.Error("an empty icons folder")
 	}
 }
+
+// windowsProgram is a fake Windows program: an MZ stub pointing at a PE
+// header for the machine, then its name.
+func windowsProgram(name string, machine uint16) []byte {
+	data := make([]byte, 70)
+	copy(data, "MZ")
+	binary.LittleEndian.PutUint32(data[60:], 64)
+	copy(data[64:], "PE\x00\x00")
+	binary.LittleEndian.PutUint16(data[68:], machine)
+	return append(data, []byte("program "+name+"\n")...)
+}
+
+// macProgram is a fake macOS program: a 64-bit Mach-O header for the CPU.
+func macProgram(name string, cpu uint32) []byte {
+	data := make([]byte, 32)
+	binary.LittleEndian.PutUint32(data, 0xfeedfacf)
+	binary.LittleEndian.PutUint32(data[4:], cpu)
+	return append(data, []byte("program "+name+"\n")...)
+}
+
+// TestWindows: the MSI (goframework R380): the programs in bin\, appk.exe a
+// copy of appkatalog.exe, the GUI's Start menu shortcut, an UpgradeCode of
+// the package's name; Linux programs and a runtime refused.
+func TestWindows(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range append(Programs, GUI) {
+		write(t, filepath.Join(dir, name+".exe"), windowsProgram(name, 0x8664), 0o755)
+	}
+	data, p := buildWith(t, AppkatalogOptions{Format: MSI, Programs: dir, Version: "0.1.0", Arch: "amd64",
+		Maintainer: "appkatalog <packages@appkatalog.com>", Time: when})
+	if !bytes.HasPrefix(data, []byte{0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1}) {
+		t.Fatal("not a compound file (an MSI)")
+	}
+	for _, want := range []string{"/bin/appkatalogd.exe", "/bin/appkatalog.exe", "/bin/appkatalog-gui.exe"} {
+		if file(p, want).Path == "" {
+			t.Errorf("no %s", want)
+		}
+	}
+	if appk := file(p, "/bin/appk.exe"); appk.Kind != HardLink || appk.Target != "/bin/appkatalog.exe" {
+		t.Errorf("appk.exe %+v", appk)
+	}
+	if len(p.Shortcuts) != 1 || p.Shortcuts[0].Target != "/bin/appkatalog-gui.exe" || p.Shortcuts[0].Name != "appkatalog" {
+		t.Errorf("shortcuts %+v", p.Shortcuts)
+	}
+	if p.UpgradeCode != upgradeCode("appkatalog") || p.UpgradeCode == upgradeCode("acme-apps") || len(p.UpgradeCode) != 38 {
+		t.Errorf("the upgrade code %q", p.UpgradeCode)
+	}
+	if name, _ := FileName(MSI, p); name != "appkatalog-0.1.0-x64.msi" {
+		t.Errorf("file name %s", name)
+	}
+	if _, err := Appkatalog(AppkatalogOptions{Format: MSI, Programs: dir, Version: "0.1.0", Arch: "arm64", Maintainer: "m"}); err == nil || !strings.Contains(err.Error(), "not an arm64 program") {
+		t.Errorf("amd64 programs in an arm64 MSI: %v", err)
+	}
+	if _, err := Appkatalog(AppkatalogOptions{Format: MSI, Programs: dir, Runtime: t.TempDir(), Version: "0.1.0", Arch: "amd64", Maintainer: "m"}); err == nil {
+		t.Error("a runtime in an MSI")
+	}
+	linux, _ := buildFolder(t, false, false, false)
+	if _, err := Appkatalog(AppkatalogOptions{Format: MSI, Programs: linux, Version: "0.1.0", Arch: "amd64", Maintainer: "m"}); err == nil {
+		t.Error("Linux programs in an MSI")
+	}
+}
+
+// TestMacOS: the macOS package (goframework R380): the programs and the
+// GUI in /usr/local/bin, appk a hard link, the identifier; a brand's
+// edition in /usr/local/lib/<name> with its CLI linked; Linux programs
+// refused.
+func TestMacOS(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range append(Programs, GUI) {
+		write(t, filepath.Join(dir, name), macProgram(name, 0x0100000c), 0o755)
+	}
+	data, p := buildWith(t, AppkatalogOptions{Format: MacOS, Programs: dir, Version: "0.1.0-rc1", Arch: "arm64",
+		Maintainer: "appkatalog <packages@appkatalog.com>", Time: when})
+	if !bytes.HasPrefix(data, []byte("xar!")) {
+		t.Fatal("not a xar archive (a flat package)")
+	}
+	for _, want := range []string{"/usr/local/bin/appkatalogd", "/usr/local/bin/appkatalog", "/usr/local/bin/appkatalog-gui"} {
+		if file(p, want).Path == "" {
+			t.Errorf("no %s", want)
+		}
+	}
+	if appk := file(p, "/usr/local/bin/appk"); appk.Kind != HardLink || appk.Target != "/usr/local/bin/appkatalog" {
+		t.Errorf("appk %+v", appk)
+	}
+	if p.Identifier != "net.appkatalog.pkg.appkatalog" {
+		t.Errorf("identifier %q", p.Identifier)
+	}
+	if name, _ := FileName(MacOS, p); name != "appkatalog-0.1.0-rc1.pkg" {
+		t.Errorf("file name %s", name)
+	}
+	_, p = buildWith(t, AppkatalogOptions{Format: MacOS, Programs: dir, Name: "acme-apps", Version: "1.0", Arch: "arm64", Maintainer: "m <m@x>", Time: when})
+	if file(p, "/usr/local/lib/acme-apps/appkatalogd").Path == "" || file(p, "/usr/local/bin/acme-apps").Kind != Symlink || file(p, "/usr/local/bin/appkatalog").Path != "" {
+		t.Errorf("the edition's layout: %+v", p.Files)
+	}
+	linux, _ := buildFolder(t, false, false, false)
+	if _, err := Appkatalog(AppkatalogOptions{Format: MacOS, Programs: linux, Version: "0.1.0", Arch: "amd64", Maintainer: "m"}); err == nil {
+		t.Error("Linux programs in a macOS package")
+	}
+}
+
+// linuxFormats are the formats of the Linux and FreeBSD layout
+// (appkatalog.go); MSI and MacOS have their own tests.
+var linuxFormats = []string{Deb, RPM, FreeBSD}

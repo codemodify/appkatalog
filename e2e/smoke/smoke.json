@@ -104,6 +104,9 @@
       "appkatalogd",
       "appkatalog",
       "appkatalog-shim",
+      "appkatalog-packager",
+      "appkatalog-wui",
+      "appkatalog-tui",
       {
         "name": "appkatalog-gui",
         "tags": "thin"

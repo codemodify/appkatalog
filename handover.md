@@ -375,9 +375,11 @@ the daemon's own numeric parts today).
    records them. Sizes on 1.27.4: appkatalogd 12.89 MB, appkatalog 9.20,
    -shim 1.51, -tui 10.58, -wui 10.94, -gui 11.36, -packager 11.24,
    -registry 13.95, -fleet 10.28.
-3. MSI and the macOS .pkg: not in the framework (packaging-deb, -rpm,
-   -freebsd-pkg only; R330 left them after 0.0.1); filed as R380
-   (2026-11-21). Adopt when built: a format in ospkg.go, a layout per OS.
+3. MSI and the macOS .pkg: adopted (R380, 2026-11-22): os-package
+   --format msi|macos (internal/ospkg/windows_macos.go); the MSI checked
+   in w11 by the gate (install per user, run, uninstall). The .pkg is not
+   checked on a Mac (none reachable): pkgutil/installer there first; an
+   app bundle for the GUI and a launchd plist are not made yet.
 4. R179 (the fonts): appkatalog has no goldens of its own (its screenshots
    are the gate's, not kept in the repository): nothing to re-record.
 5. Waiting on the owner: the Mac check of desktop entries (the Mac

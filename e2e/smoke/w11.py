@@ -218,3 +218,32 @@ if (Test-Path 'HKCU:\\Software\\goframework.io\\desktop-entries\\{ENTRY}') {{ $f
 if (Test-Path "$env:USERPROFILE\\.appkatalog\\bin\\aknote.exe") {{ $found += 'shim' }}
 'left:' + ($found -join ',')""")
         s.check(left.strip() == "left:", "nothing left", left)
+
+    # appkatalog itself as a Windows Installer package (goframework R380,
+    # packaging-msi): made here by the Windows packager from the round's
+    # programs, installed for the SSH user (per user, no elevation), run,
+    # removed
+    with s.step("appkatalog's MSI (os-package --format msi): installs per user, runs, uninstalls leaving nothing (R380)", timeout=300):
+        made = s.ps(f"""$ErrorActionPreference = 'Stop'
+$programs = '{s.win}\\msi-programs'; $out = '{s.win}\\msi-out'
+New-Item -ItemType Directory -Force $programs, $out | Out-Null
+foreach ($p in 'appkatalogd', 'appkatalog', 'appkatalog-shim', 'appkatalog-tui', 'appkatalog-wui', 'appkatalog-gui') {{ Copy-Item "{s.bins}\\$p.exe" $programs }}
+& "{s.bins}\\appkatalog-packager.exe" os-package --format msi --programs $programs --version 0.1.0 --arch amd64 --out $out 2>&1
+$msi = Get-ChildItem $out -Filter *.msi | Select-Object -First 1
+$run = Start-Process msiexec.exe -ArgumentList '/i', $msi.FullName, '/qn', '/l*v', '{s.win}\\out\\msi-install.log' -Wait -PassThru
+'install:' + $run.ExitCode
+$home_ = "$env:LOCALAPPDATA\\Programs\\appkatalog\\bin"
+foreach ($p in 'appkatalog.exe', 'appk.exe', 'appkatalogd.exe', 'appkatalog-gui.exe') {{ if (Test-Path "$home_\\$p") {{ 'has:' + $p }} }}
+'version:' + (& "$home_\\appkatalog.exe" --version)
+$lnk = Get-ChildItem "$env:APPDATA\\Microsoft\\Windows\\Start Menu\\Programs" -Recurse -Filter *.lnk -ErrorAction SilentlyContinue | Where-Object {{ $_.Name -like 'appkatalog*' }}
+'shortcut:' + ($lnk.Name -join ',')
+$run = Start-Process msiexec.exe -ArgumentList '/x', $msi.FullName, '/qn' -Wait -PassThru
+'uninstall:' + $run.ExitCode
+'left:' + (Test-Path "$env:LOCALAPPDATA\\Programs\\appkatalog")""", timeout=280)
+        s.note(made[-1500:])
+        s.check("install:0" in made, "msiexec /i: 0", made[-800:])
+        s.check(all(f"has:{p}" in made for p in ("appkatalog.exe", "appk.exe", "appkatalogd.exe", "appkatalog-gui.exe")),
+                "the programs in %LocalAppData%\\Programs\\appkatalog\\bin, appk.exe too", made[-800:])
+        s.check("version:appkatalog 0.1.0" in made or "version:appkatalog " in made, "the installed CLI runs", made[-800:])
+        s.check("shortcut:appkatalog" in made, "the GUI's Start menu shortcut", made[-800:])
+        s.check("uninstall:0" in made and "left:False" in made, "msiexec /x: 0, nothing left", made[-800:])
