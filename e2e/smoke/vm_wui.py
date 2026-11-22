@@ -83,6 +83,8 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
         page.wait("copied", f"document.getElementById('toast')?.textContent?.endsWith('appk install {APP}')", timeout=5)
         s.check("Apps " in page.eval("document.getElementById('storage-text').textContent"), "the storage footer")
         page.wait("the icons", f"{row(APP)}.querySelector('img.icon')?.naturalWidth > 0", timeout=15)
+        s.check(page.eval(f"{row(GREET)}.querySelector('.icon.tile .mono')?.textContent") == "GR", "greet, with no icon: its initials on a gradient",
+                page.eval(f"{row(GREET)}.querySelector('.icon')?.outerHTML ?? ''"))
         page.shot("list")
         page.check_errors("the list")
 

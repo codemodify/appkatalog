@@ -108,6 +108,9 @@ def release(s, work, version, seq, name="hello", big=0):
         source["commands"][0]["opens"] = {"file_types": [{"mime": "application/x-greet", "extensions": ["greet"],
                                                           "description": {"en": "Greetings"}, "default": "ask"}]}
         source["commands"][0]["autostart"] = {"args": ["--quiet"], "ask": True}
+        # no icon: the UIs draw its initials on a gradient its ID picks
+        del source["media"]["icon"]
+        del source["commands"][0]["menu"]["icon"]
     if name == "hello":
         shots = []
         for index, shade in enumerate((70, 150, 210)):

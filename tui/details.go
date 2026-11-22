@@ -33,7 +33,6 @@ type details struct {
 	tile      *widgets.Label // the letter tile while the icon loads, or when there is none
 	iconBox   *ui.Flex
 	appTitle  *widgets.Label
-	appID     *widgets.Label
 	publisher *widgets.Label
 	main      *widgets.Button // Install <size>, Update to <v>
 	open      *widgets.Button
@@ -104,17 +103,17 @@ func (thisRef *details) show() {
 	thisRef.iconBox.SetWidth(ui.Cells(6))
 	thisRef.appTitle = widgets.NewLabel(titleOf(thisRef.data.Row))
 	thisRef.appTitle.SetTextStyle(ui.Style{Attributes: colors.Bold})
-	thisRef.appID = widgets.NewLabel(thisRef.id)
 	thisRef.publisher = widgets.NewLabel("")
 	thisRef.publisher.SetTone(widgets.ToneMuted)
-	// the install command under the title, as on the row, with Copy
+	// the install command under the title, as on the row, with Copy (it
+	// holds the full ID: no line of its own, so the head keeps its height)
 	command := widgets.NewLabel(promptGlyph + " " + installCommand(thisRef.id))
 	command.SetTextStyle(ui.Style{Attributes: colors.Bold})
 	thisRef.copy = widgets.NewButton("Copy", thisRef.copyCommand)
 	thisRef.view.tips.Set(thisRef.copy, "Copy: "+installCommand(thisRef.id))
 	commandRow := ui.Row(command, thisRef.copy)
 	commandRow.SetGap(2)
-	names := ui.Column(thisRef.appTitle, commandRow, thisRef.appID, thisRef.publisher)
+	names := ui.Column(thisRef.appTitle, commandRow, thisRef.publisher)
 	names.SetWidth(ui.Fill(1))
 	head := ui.Row(thisRef.iconBox, names)
 	head.SetGap(2)
