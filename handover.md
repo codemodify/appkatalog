@@ -273,6 +273,15 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   appkatalog itself (its command names are reserved for it), office-shared
   (a library). try/appkatalog-test-registry.sh fixed for R144's command line.
 
+- **2026-11-21: R384 checked** (desktop-web 08f5756, the fat GUI dying at
+  its start on KDE Plasma's Wayland): d3dce03, a gate step under KWin's
+  virtual Wayland with Xwayland and Plasma's variables, no
+  CWV_OZONE_PLATFORM (appkatalog never set it): the GUI built against the
+  workspace runs after 25 s, no X error, its window an X client 1200x700
+  with _MOTIF_WM_HINTS decorations 0 (no frame of KWin's). Gate PASS on
+  desk and w11 (781 s, gate6). The owner's try on Plasma is next (try/ is
+  the coordinator's to rebuild).
+
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS
 packages". Built or changed since: see "Where it stands"; what remains,
