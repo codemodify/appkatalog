@@ -328,8 +328,20 @@ the daemon's own numeric parts today).
 
 ## Next steps
 1. The owner tries M1/M2 (CLI, TUI, WUI) and answers the decisions above.
-2. tools/footprint-apps.json: add appkatalog's four programs (the
-   framework's tool; its baseline file had someone else's edits).
-3. MSI and the macOS .pkg once R330 has them; the Mac check of desktop
-   entries (the Mac was unreachable 2026-11-19); adopt R333 (window
-   placement): done, checked in w11 2026-11-20; code signing (open question 18).
+2. Footprint: appkatalog's nine release programs (appkatalogd, appkatalog,
+   -shim, -tui, -wui, -gui (tags fat), -packager, -registry, -fleet; dev
+   ./e2e/smoke/testca) are listed in goframework's
+   tools/footprint-apps.json (2026-11-21, staged there, not committed).
+   Their baselines are not recorded: the baseline is of go1.27.3 and the
+   host's Go is 1.27.4, and footprint-apps.py refuses a partial --update
+   across a toolchain change; the next full --update (the framework's)
+   records them. Sizes on 1.27.4: appkatalogd 12.89 MB, appkatalog 9.20,
+   -shim 1.51, -tui 10.58, -wui 10.94, -gui 11.36, -packager 11.24,
+   -registry 13.95, -fleet 10.28.
+3. MSI and the macOS .pkg: not in the framework (packaging-deb, -rpm,
+   -freebsd-pkg only; R330 left them after 0.0.1); filed as R380
+   (2026-11-21). Adopt when built: a format in ospkg.go, a layout per OS.
+4. R179 (the fonts): appkatalog has no goldens of its own (its screenshots
+   are the gate's, not kept in the repository): nothing to re-record.
+5. Waiting on the owner: the Mac check of desktop entries (the Mac
+   unreachable since 2026-11-19), code signing (open question 18).
