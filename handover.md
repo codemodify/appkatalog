@@ -253,6 +253,24 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   it?" question in appkatalog. The gate's TUI Versions step retries Right
   after a dropped key. Gate PASS on desk and w11 (854 s).
 
+- **2026-11-21: the suite in a local registry** (the owner: publish the
+  suite to a local appkatalog registry and browse and install it). Each app
+  has its release manifest, appkatalog-app.json with art/appkatalog/ (icon,
+  screenshots from its gates), committed in its own repository: publisher
+  codemodify.net, IDs codemodify.net/<app>, commander one app (in the
+  commander repo), linux/amd64, no version (the owner decides releases).
+  try/appkatalog-suite-registry.sh builds every app from its repository,
+  packages it (draft version 0.0.0-local), signs with throwaway keys and
+  makes the file:// registry suite.local in try/appkatalog-suite-*/, with a
+  throwaway home (see try/appkatalog-TRY.txt). Checked in desk
+  (scratchpad suite/deskapps/suite-check, pretry with GOFRAMEWORK_APPS and
+  --bins, PASS 2490 s): every app listed, icons and screenshots, each
+  details page in the fat GUI, each installed with --defaults (menu
+  entries, file types in mimeapps.list), each main program started through
+  its shim. The four office apps wait on their new icons. Not packaged:
+  appkatalog itself (its command names are reserved for it), office-shared
+  (a library). try/appkatalog-test-registry.sh fixed for R144's command line.
+
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS
 packages". Built or changed since: see "Where it stands"; what remains,
