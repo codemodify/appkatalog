@@ -1,9 +1,6 @@
 package main
 
 import (
-	"encoding/json"
-	"os"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -151,6 +148,18 @@ func dangerous(row akapi.Row) bool {
 	return false
 }
 
+// group is a row's place in the order: installed with an update first,
+// then installed, then the rest (spec 6.2).
+func group(row akapi.Row) int {
+	switch {
+	case len(row.Installed) > 0 && row.Update:
+		return 0
+	case len(row.Installed) > 0:
+		return 1
+	}
+	return 2
+}
+
 // matchOf is how well a row matches the words searched: the title
 // beginning with them first, then the title holding them, then the ID.
 func matchOf(row akapi.Row, words string) int {
@@ -173,59 +182,20 @@ func matchOf(row akapi.Row, words string) int {
 // sortRows orders the rows as the list shows them: by match quality while
 // searching, then by group, each by title (then ID: two apps of one name
 // from two publishers).
-func sortRows(rows []akapi.Row, words, by string) {
+func sortRows(rows []akapi.Row, words string) {
 	sort.SliceStable(rows, func(i, j int) bool {
 		a, b := rows[i], rows[j]
 		if ma, mb := matchOf(a, words), matchOf(b, words); ma != mb {
 			return ma < mb
 		}
-		ta, tb := strings.ToLower(titleOf(a)), strings.ToLower(titleOf(b))
-		if by == "id" && a.ID != b.ID {
-			return a.ID < b.ID
+		if ga, gb := group(a), group(b); ga != gb {
+			return ga < gb
 		}
-		if ta != tb {
+		if ta, tb := strings.ToLower(titleOf(a)), strings.ToLower(titleOf(b)); ta != tb {
 			return ta < tb
 		}
 		return a.ID < b.ID
 	})
-}
-
-// The sorts (the owner, 2026-11-23): the app's name, or its package name
-// (the app ID).
-var (
-	sortKeys   = []string{"name", "id"}
-	sortTitles = []string{"Sort: name", "Sort: package"}
-)
-
-// loadSort is the sort kept at path, "name" when none is.
-func loadSort(path string) string {
-	if path == "" {
-		return "name"
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return "name"
-	}
-	var prefs struct {
-		Sort string `json:"sort"`
-	}
-	if json.Unmarshal(data, &prefs) != nil || prefs.Sort != "id" {
-		return "name"
-	}
-	return "id"
-}
-
-// saveSort keeps the sort at path ("" keeps nothing).
-func saveSort(path, by string) {
-	if path == "" {
-		return
-	}
-	data, _ := json.Marshal(struct {
-		Sort string `json:"sort"`
-	}{by})
-	if os.MkdirAll(filepath.Dir(path), 0o700) == nil {
-		_ = os.WriteFile(path, data, 0o600)
-	}
 }
 
 // titleOf is a row's title, its ID where it has none.

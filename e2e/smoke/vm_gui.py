@@ -139,9 +139,7 @@ def smoke_gui(s, home, work, publish, release, run, offline):
         s.check(not (home.folder / ".config/autostart/appkatalog-gui.desktop").exists(), "no autostart entry after no")
         listed = settle(s, gui, "list")
 
-    with s.step("GUI: Down selects hello (sorted by name: Greet, Hello), Ctrl+Enter updates it", timeout=120):
-        gui.key("Down")
-        listed = settle(s, gui, "list-hello", unlike=listed)
+    with s.step("GUI: Ctrl+Enter updates the selected app (hello, its update first in the list)", timeout=120):
         gui.key("Return", mods=["ctrl"])
         s.wait("the shim runs 2.3", lambda: shim() == "hello 2.3", timeout=90, seen=shim)
         # the update changes under 1% of the picture (a version, a red
@@ -187,16 +185,16 @@ def smoke_gui(s, home, work, publish, release, run, offline):
             s.note("gui: the list after Settings differs from before it (a focus ring or a toast); see gui-settings-closed.png")
         s.check(gui.alive(), "the GUI runs")
 
-    with s.step("GUI: the main window at full width (1366x768), at 340 px with the selected row, and the size kept"):
+    with s.step("GUI: the main window at full width (1366x768), at 320 px with the selected row, and the size kept"):
         wide = gui.resize(1366, 768)
         settle(s, gui, "list-wide")
         s.note(f"gui: wide at {wide[0]}x{wide[1]}")
-        narrow = gui.resize(340, 640)
-        settle(s, gui, "list-340-selected")
+        narrow = gui.resize(320, 640)
+        settle(s, gui, "list-320-selected")
         s.note(f"gui: narrow at {narrow[0]}x{narrow[1]}")
         # desktop-web's RememberWindow (R397) keeps it, looked at every 2 s
         kept = home.folder / ".data/desktop-web/appkatalog.invalid/desktop-web-window.json"
-        s.wait("the size kept (desktop-web-window.json)", lambda: kept.exists() and "340" in kept.read_text(), timeout=10,
+        s.wait("the size kept (desktop-web-window.json)", lambda: kept.exists() and "320" in kept.read_text(), timeout=10,
                seen=lambda: kept.read_text() if kept.exists() else "none")
         gui.resize(440, 640)
         settle(s, gui, "list-440")

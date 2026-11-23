@@ -88,8 +88,10 @@
     .window-buttons button.close:hover { background: var(--danger); color: #fff; }
     .window-buttons svg { width: 12px; height: 12px; stroke: currentColor; fill: none; stroke-width: 1.4; }
 
-    .filters { display: flex; align-items: center; gap: 8px 14px; padding: 8px 12px; flex: none; flex-wrap: wrap; }
-    .filters #search { flex: 1; min-width: 180px; }
+    /* one line at every width (the owner, 2026-11-23): the registries, installed, the search filling the rest */
+    .filters { display: flex; align-items: center; gap: 10px; padding: 8px 12px; flex: none; flex-wrap: nowrap; }
+    .filters #registry-filter { flex: 0 1 auto; min-width: 0; max-width: 160px; }
+    .filters #search { flex: 1 1 0; min-width: 60px; }
     .filters label { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
 
     #strip { flex: none; }
@@ -98,7 +100,7 @@
 
     #list { flex: 1; overflow-y: auto; background: var(--view); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); outline: none; }
     #empty { padding: 30px; text-align: center; color: var(--muted); }
-    .row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 128px; grid-template-rows: auto auto; gap: 2px 10px; padding: 8px 10px; border-bottom: 1px solid var(--line); align-items: center; }
+    .row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; grid-template-rows: auto auto; gap: 2px 10px; padding: 8px 10px; border-bottom: 1px solid var(--line); align-items: center; }
     .row.selected { background: var(--select); }
     #list:focus-visible .row.selected { outline: 2px solid var(--focus); outline-offset: -2px; }
     /* the icon centred on the two lines */
@@ -107,17 +109,20 @@
     .tile { position: relative; display: block; flex: none; }
     .tile::after { content: ""; position: absolute; inset: 16%; background: #161617; border-radius: 22%; }
     .tile .mono { position: absolute; inset: 16%; z-index: 1; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 15px; letter-spacing: -0.02em; }
-    .row .title { grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* line 1: the title, then the versions right after it (the title gives way), the icons at the right */
+    .row .head { grid-column: 2; grid-row: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .row .title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .row .title .name { font-weight: 600; }
-    .command { grid-column: 2; display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); }
+    /* line 2: the install command, the row's full width, under the icons too */
+    .command { grid-column: 2 / span 2; grid-row: 2; display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); }
     .command code { font-family: "GoFramework Code", ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace; font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
     .command .glyph { width: 12px; height: 12px; flex: none; }
     /* the row's second and third lines smaller than its title (the owner, 2026-11-22) */
     .row .command, .row .versions { font-size: 10.5px; line-height: 1.25; }
-    .row .versions { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; justify-content: flex-end; color: var(--muted); max-width: 100%; overflow: hidden; }
+    .row .versions { flex: none; display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; color: var(--muted); }
     .row .versions .chip { font-size: 10px; }
-    /* the right column: fixed, the icons and under them the versions; never wraps */
-    .row .side { grid-column: 3; grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; justify-content: center; min-width: 0; overflow: hidden; }
+    /* the icons at the right of line 1 */
+    .row .side { grid-column: 3; grid-row: 1; display: flex; align-items: center; justify-content: flex-end; }
     .pair { display: flex; align-items: center; gap: 3px; white-space: nowrap; font-family: "GoFramework Code", ui-monospace, monospace; font-size: 10.5px; color: var(--muted); }
     .pair svg { width: 12px; height: 12px; stroke: var(--muted); fill: none; stroke-width: 1.6; vertical-align: -2px; }
     .pair .latest, .pair .installed { color: var(--text); }
@@ -272,9 +277,8 @@
     /* narrow (the owner, 2026-11-23: a Toolbox-like window): the toolbar
        on two lines, the search alone on the second; rows never wrap */
     @media (max-width: 760px) {
-      .filters { gap: 6px 10px; }
-      .filters #search { flex: 1 1 100%; order: 9; }
-      .filters select { max-width: 130px; }
+      .filters { gap: 6px; padding: 8px; }
+      .filters #registry-filter { max-width: 132px; }
       .bar { width: 60px; }
     }
     /* below about 360 px the primary action alone, the others on hover or
@@ -283,9 +287,9 @@
       .row:not(:hover):not(.selected) .actions[data-primary="install"] button:not(.download),
       .row:not(:hover):not(.selected) .actions[data-primary="update"] button:not(.update),
       .row:not(:hover):not(.selected) .actions[data-primary="open"] button:not(.run),
-      .row:not(:hover):not(.selected) .actions[data-primary=""] button:not([id^="info-"]) { visibility: hidden; }
-      .filters { gap: 6px; padding: 8px; font-size: 13px; }
-      .filters select { max-width: 112px; padding: 2px 3px; }
+      .row:not(:hover):not(.selected) .actions[data-primary=""] button:not([id^="info-"]) { display: none; }
+      .filters { font-size: 12px; }
+      .filters #registry-filter { max-width: 108px; padding: 2px 2px; }
       #titlebar .brand span { display: none; }
     }
   </style>
@@ -305,8 +309,7 @@
   </header>
   <div class="filters">
     <select id="registry-filter" aria-label="Registries" title="Show one registry's apps, or all"><option value="">All registries</option></select>
-    <label title="Show installed apps only (Ctrl+I)"><input id="installed-only" type="checkbox"> <span id="installed-label">Installed (0)</span></label>
-    <select id="sort" aria-label="Sort" title="Sort by the app's name or its package name (Ctrl+Shift+S)"><option value="name">By name</option><option value="id">By package</option></select>
+    <label title="Show installed apps only (Ctrl+I)"><input id="installed-only" type="checkbox"> <span id="installed-label">installed</span></label>
     <input id="search" type="search" placeholder="Search apps" aria-label="Search apps (Ctrl+F)" title="Search apps (Ctrl+F)" autocomplete="off">
   </div>
   <div id="strip"></div>

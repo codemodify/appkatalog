@@ -77,23 +77,22 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
         tip = page.eval(f"{row(GREET)}.querySelector('button.download')?.title ?? ''")
         s.check(page.eval(f"{row(GREET)}.querySelectorAll('.not-installed svg.cross').length") == 3 and "download 8 MB" in tip,
                 "greet: not installed as agoratool's three red crosses, the download icon's tip with the size", f"{greet} / {tip}")
-        # the owner's rows (2026-11-23): title / install line at the left, the versions under the icons
+        # the owner's rows (2026-11-23): line 1 the title, the versions after it, the icons at the right; line 2 the install line, full width
         lines = page.eval(f"[...{row(APP)}.children].map(c => c.className).join('|')")
-        s.check(lines.startswith(("icon|title|command|side", "icon tile|title|command|side")) and page.eval(f"!!{row(APP)}.querySelector('.side .actions + .versions')"),
-                "hello's lines: title, install line; the versions under the icons", lines)
+        s.check(lines.startswith(("icon|head|side|command", "icon tile|head|side|command")) and page.eval(f"!!{row(APP)}.querySelector('.head .title + .versions')"),
+                "hello's lines: the title and the versions, then the install line", lines)
+        s.check(page.eval(f"{row(APP)}.querySelector('.command').getBoundingClientRect().right >= {row(APP)}.querySelector('.side').getBoundingClientRect().right - 2"),
+                "the install line runs under the icons, the row's full width")
         sizes = page.eval(f"[getComputedStyle({row(APP)}.querySelector('.title .name')).fontSize, getComputedStyle({row(APP)}.querySelector('.command code')).fontSize, getComputedStyle({row(APP)}.querySelector('.pair')).fontSize].join('|')")
         title_px, command_px, pair_px = (float(x.rstrip("px")) for x in sizes.split("|"))
         s.check(command_px <= title_px * 0.8 and pair_px <= title_px * 0.8, "the lines under the title clearly smaller", sizes)
-        # the toolbar: Registries, Installed, Sort, then the search; Ctrl+Shift+S sorts by package and back
+        # the toolbar (2026-11-23): the registries, installed, the search; no sort
         order = page.eval("[...document.querySelector('.filters').children].map(c => c.id || c.querySelector('select,input')?.id).join('|')")
-        s.check(order == "registry-filter|installed-only|sort|search", "the toolbar's order", order)
-        s.check(page.eval("document.getElementById('sort').value") == "name", "sorted by name by default")
-        page.key("S", modifiers=10, code="KeyS")  # Ctrl+Shift
-        page.wait("sorted by package", "document.getElementById('sort').value === 'id' && localStorage.getItem('appkatalog-sort') === 'id'", timeout=5)
-        page.key("S", modifiers=10, code="KeyS")
-        page.wait("sorted by name again", "document.getElementById('sort').value === 'name'", timeout=5)
+        s.check(order == "registry-filter|installed-only|search" and not page.eval("!!document.getElementById('sort')"), "the toolbar's order, no sort", order)
+        s.check(page.eval(f"[...document.querySelectorAll('#list .row')].map(r => r.dataset.id).join('|')") == f"{APP}|{GREET}",
+                "the order: the update waiting first, then the rest")
         s.check(page.eval(f"{row(GREET)}.querySelector('button.run').disabled"), "no run before it is installed")
-        s.check(page.eval("document.getElementById('installed-label').textContent") == "Installed (1)", "the update count")
+        s.check(page.eval("document.getElementById('installed-label').textContent") == "installed", "the checkbox says installed, no count")
         s.check(not page.eval("document.getElementById('update-all').hidden") and page.eval("document.getElementById('update-count').textContent") == "1",
                 "Update all, its count 1, while an update waits")
         s.check(page.eval("document.title") == "App Katalog (1)", "the page's title", page.eval("document.title"))
@@ -104,24 +103,24 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
         s.check(page.eval(f"{row(GREET)}.querySelector('.icon.tile .mono')?.textContent") == "GR", "greet, with no icon: its initials on a gradient",
                 page.eval(f"{row(GREET)}.querySelector('.icon')?.outerHTML ?? ''"))
         page.shot("list")
-        # the owner (2026-11-23): narrow, Toolbox-like; rows never wrap; the toolbar on two lines
-        for width, height, name in ((440, 640, "list-440"), (340, 640, "list-340-selected")):
+        # the owner (2026-11-23): narrow, Toolbox-like; rows never wrap; the toolbar on one line at every width
+        oneline = "Math.abs(document.getElementById('search').getBoundingClientRect().top - document.getElementById('registry-filter').getBoundingClientRect().top) < 8"
+        for width, height, name in ((440, 640, "list-440"), (320, 640, "list-320-selected")):
             page.send("Emulation.setDeviceMetricsOverride", {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": False})
             page.eval(f"document.getElementById('list').focus(); {row(APP)}.click()")
             page.wait(f"{width} px laid out", f"innerWidth === {width}", timeout=5)
             heights = page.eval("[...document.querySelectorAll('#list .row')].map(r => Math.round(r.getBoundingClientRect().height)).join('|')")
             s.check(len(set(heights.split("|"))) == 1 and int(heights.split("|")[0]) < 70, f"{width} px: the rows on one height, unwrapped", heights)
-            s.check(page.eval("document.getElementById('search').getBoundingClientRect().top > document.getElementById('sort').getBoundingClientRect().bottom"),
-                    f"{width} px: the search on the toolbar's second line")
+            s.check(page.eval(oneline) and page.eval("document.getElementById('search').getBoundingClientRect().width >= 60"),
+                    f"{width} px: the toolbar on one line, the search usable", page.eval("document.getElementById('search').getBoundingClientRect().width"))
             page.shot(name)
-        s.check(page.eval(f"getComputedStyle({row(GREET)}.querySelector('button.copy, [id^=copy-]')).visibility") == "hidden" and
-                page.eval(f"getComputedStyle({row(GREET)}.querySelector('button.download')).visibility") == "visible" and
-                page.eval(f"getComputedStyle({row(APP)}.querySelector('[id^=copy-]')).visibility") == "visible",
-                "340 px: greet's primary action alone, the selected hello's every icon")
+        s.check(page.eval(f"getComputedStyle({row(GREET)}.querySelector('[id^=copy-]')).display") == "none" and
+                page.eval(f"getComputedStyle({row(GREET)}.querySelector('button.download')).display") != "none" and
+                page.eval(f"getComputedStyle({row(APP)}.querySelector('[id^=copy-]')).display") != "none",
+                "320 px: greet's primary action alone, the selected hello's every icon")
         page.send("Emulation.setDeviceMetricsOverride", {"width": 1366, "height": 768, "deviceScaleFactor": 1, "mobile": False})
         page.wait("1366 px again", "innerWidth === 1366", timeout=5)
-        s.check(page.eval("Math.abs(document.getElementById('search').getBoundingClientRect().top - document.getElementById('sort').getBoundingClientRect().top) < 8"),
-                "1366 px: the toolbar on one line")
+        s.check(page.eval(oneline), "1366 px: the toolbar on one line")
         page.check_errors("the list")
 
     with s.step("WUI: Install shows live progress in the row, then the version pair, no reload", timeout=120):

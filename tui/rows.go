@@ -1,8 +1,6 @@
 package main
 
 import (
-	"slices"
-
 	"github.com/codemodify/appkatalog/akapi"
 	colors "goframework.io/terminal-colors"
 	ui "goframework.io/terminal-ui"
@@ -45,12 +43,13 @@ func mainOf(row akapi.Row, job *akapi.Job) action {
 	return actionNone
 }
 
-// appRow is a row of the list (spec 6.9; three lines, the owner,
-// 2026-11-22): the title with, at the right, the version pair or
-// the job's progress and the row's action button; the full app ID and the
-// badges; the install command after a prompt's $, with Copy at the right.
-// A failed job's error under them, in red, with Retry. It takes the focus:
-// the row with it is the selected one.
+// appRow is a row of the list (spec 6.9; two lines, the owner,
+// 2026-11-23): the title, bold, the version pair (agoratool's ×·×·× in red
+// where none is installed) or the job's phase and the badges right after
+// it, the job's bar and the row's action button at the right; the install
+// command after a prompt's $, faint, with Copy at the right. A failed
+// job's error under them, in red, with Retry. It takes the focus: the row
+// with it is the selected one.
 type appRow struct {
 	ui.Node
 	view   *view
@@ -60,8 +59,8 @@ type appRow struct {
 	copy   *widgets.Button // copies the install command
 	retry  *widgets.Button
 	bar    *widgets.ProgressBar
-	// statusEnd is where the title ends, left of the bar and the button,
-	// as Arrange placed them; copyStart where Copy starts, on the second
+	// statusEnd is where the title and the versions end, left of the bar
+	// and the button, as Arrange placed them; copyStart where Copy starts, on the second
 	// line
 	statusEnd int
 	copyStart int
@@ -169,8 +168,8 @@ func (thisRef *appRow) failed() bool {
 	return thisRef.job != nil && thisRef.job.Phase == akapi.PhaseFailed
 }
 
-// rowLines are a row's lines: the title, the install command, the versions.
-const rowLines = 3
+// rowLines are a row's lines: the title and the versions, the install command.
+const rowLines = 2
 
 func (thisRef *appRow) Measure(constraints ui.Constraints) ui.Size {
 	height := rowLines
@@ -242,28 +241,7 @@ func (thisRef *appRow) Paint(painter *ui.Painter) {
 	}
 	row := thisRef.row
 
-	// the first line: the title, bold
-	left := painter.Area(ui.Rect{Width: max(min(thisRef.statusEnd, width)-1, 0), Height: 1})
-	marker := "  "
-	if selected {
-		marker = "> "
-	}
-	x := left.Text(0, 0, marker, style)
-	title := on(theme.Text)
-	title.Attributes |= colors.Bold
-	if style.Attributes&colors.Reverse != 0 {
-		title = style
-	}
-	model := painter.Model()
-	left.Text(x, 0, model.Truncate(titleOf(row), max(thisRef.statusEnd-1-x, 0), "…"), title)
-
-	// the second line: the prompt's $ and the install command, Copy at the right
-	second := painter.Area(ui.Rect{Y: 1, Width: max(min(thisRef.copyStart, width)-1, 0), Height: 1})
-	x = 2
-	x += second.Text(x, 0, promptGlyph+" ", on(theme.Muted))
-	second.Text(x, 0, installCommand(row.ID), on(theme.Muted)) // fainter than the title (the owner, 2026-11-22)
-
-	// the third line: the job's phase, or the version pair; the badges
+	// the version pair or the job's phase, then the badges
 	var status []ui.Span
 	missing := "×·×·×"       // agoratool's three crosses: no version there
 	faint := on(theme.Muted) // fainter than the title (the owner, 2026-11-22)
@@ -290,24 +268,49 @@ func (thisRef *appRow) Paint(painter *ui.Painter) {
 	default:
 		status = []ui.Span{{Text: missing + " -> ", Style: on(theme.Muted)}, {Text: missing, Style: on(theme.Error)}}
 	}
-	// right-aligned under the buttons (the owner, 2026-11-23): the badges,
-	// then the version pair or the phase
-	for _, each := range slices.Backward(badges(row)) {
+	for _, each := range badges(row) {
 		ink := on(theme.Muted)
 		if each.warn {
 			ink = on(theme.Error)
 		}
-		status = append([]ui.Span{{Text: each.text + "  ", Style: ink}}, status...)
+		status = append(status, ui.Span{Text: "  " + each.text, Style: ink})
 	}
-	total := 0
+	statusWidth := 0
 	for _, span := range status {
-		total += painter.Width(span.Text)
+		statusWidth += painter.Width(span.Text)
 	}
-	third := painter.Area(ui.Rect{Y: 2, Width: width, Height: 1})
-	x = max(width-total-1, 2) // the buttons' text ends a column short of the edge
+
+	// the first line (the owner, 2026-11-23): the title, bold, the version
+	// pair and the badges right after it, the button at the right; the
+	// title gives way first
+	room := max(min(thisRef.statusEnd, width)-1, 0)
+	first := painter.Area(ui.Rect{Width: room, Height: 1})
+	marker := "  "
+	if selected {
+		marker = "> "
+	}
+	x := first.Text(0, 0, marker, style)
+	title := on(theme.Text)
+	title.Attributes |= colors.Bold
+	if style.Attributes&colors.Reverse != 0 {
+		title = style
+	}
+	model := painter.Model()
+	name := titleOf(row)
+	if fits := room - x - 2 - statusWidth; painter.Width(name) > fits {
+		name = model.Truncate(name, max(fits, 1), "…")
+	}
+	x += first.Text(x, 0, name, title)
+	x += 2
 	for _, span := range status {
-		x += third.Text(x, 0, span.Text, span.Style)
+		x += first.Text(x, 0, span.Text, span.Style)
 	}
+
+	// the second line: the prompt's $ and the install command, Copy at the right
+	second := painter.Area(ui.Rect{Y: 1, Width: max(min(thisRef.copyStart, width)-1, 0), Height: 1})
+	x = 2
+	x += second.Text(x, 0, promptGlyph+" ", on(theme.Muted))
+	second.Text(x, 0, installCommand(row.ID), on(theme.Muted)) // fainter than the title (the owner, 2026-11-22)
 
 	if thisRef.failed() {
 		line := painter.Area(ui.Rect{Y: rowLines, Width: max(width-10, 0), Height: 1})
