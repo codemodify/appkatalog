@@ -54,6 +54,16 @@ let fetchAgain = false;
 
 restore();
 
+// --- the GUI's window: its size kept as the person leaves it (gui/window.go) ------
+
+{
+	let sizeTimer = 0;
+	window.addEventListener("resize", () => {
+		clearTimeout(sizeTimer);
+		sizeTimer = window.setTimeout(() => void guiCall<void>("windowSize", window.innerWidth, window.innerHeight)?.catch(() => undefined), 600);
+	});
+}
+
 // --- the window's own title bar in the GUI (desktop-web, the page draws it) ---------
 
 interface DesktopWeb {
@@ -163,7 +173,7 @@ registryFilter.addEventListener("change", fetchRows);
 
 function showRegistries(): void {
 	const chosen = registryFilter.value;
-	const options = [h("option", { value: "" }, "All")];
+	const options = [h("option", { value: "" }, "All registries")];
 	for (const registry of state.registries) options.push(h("option", { value: registry.id }, registry.name || registry.id));
 	registryFilter.replaceChildren(...options);
 	registryFilter.value = state.registries.some((r) => r.id === chosen) ? chosen : "";
@@ -231,7 +241,7 @@ function drawRow(row: Row): HTMLElement {
 	element.replaceChildren(
 		picture(row.icon, title, "icon", row.id),
 		h("div", { class: "title", title: `${title}, by ${publisher}` }, h("span", { class: "name" }, title)),
-		h("div", { class: "command" }, glyph("terminal"), h("code", {}, command)),
+		h("div", { class: "command", title: command }, glyph("terminal"), h("code", {}, command)),
 		side,
 	);
 	if (failed) {
@@ -276,6 +286,7 @@ function versionPair(row: Row): HTMLElement {
 // columns from row to row), copy the install command, details.
 function actionsOf(row: Row): HTMLElement {
 	const actions = h("div", { class: "actions" });
+	actions.dataset.primary = mainAction(row, undefined); // a narrow window shows this one alone (index.html)
 	const id = cssID(row.id);
 	const installed = isInstalled(row);
 	const canRun = installed && row.menu;

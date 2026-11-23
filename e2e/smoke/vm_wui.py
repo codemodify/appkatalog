@@ -104,6 +104,24 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
         s.check(page.eval(f"{row(GREET)}.querySelector('.icon.tile .mono')?.textContent") == "GR", "greet, with no icon: its initials on a gradient",
                 page.eval(f"{row(GREET)}.querySelector('.icon')?.outerHTML ?? ''"))
         page.shot("list")
+        # the owner (2026-11-23): narrow, Toolbox-like; rows never wrap; the toolbar on two lines
+        for width, height, name in ((440, 640, "list-440"), (340, 640, "list-340-selected")):
+            page.send("Emulation.setDeviceMetricsOverride", {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": False})
+            page.eval(f"document.getElementById('list').focus(); {row(APP)}.click()")
+            page.wait(f"{width} px laid out", f"innerWidth === {width}", timeout=5)
+            heights = page.eval("[...document.querySelectorAll('#list .row')].map(r => Math.round(r.getBoundingClientRect().height)).join('|')")
+            s.check(len(set(heights.split("|"))) == 1 and int(heights.split("|")[0]) < 70, f"{width} px: the rows on one height, unwrapped", heights)
+            s.check(page.eval("document.getElementById('search').getBoundingClientRect().top > document.getElementById('sort').getBoundingClientRect().bottom"),
+                    f"{width} px: the search on the toolbar's second line")
+            page.shot(name)
+        s.check(page.eval(f"getComputedStyle({row(GREET)}.querySelector('button.copy, [id^=copy-]')).visibility") == "hidden" and
+                page.eval(f"getComputedStyle({row(GREET)}.querySelector('button.download')).visibility") == "visible" and
+                page.eval(f"getComputedStyle({row(APP)}.querySelector('[id^=copy-]')).visibility") == "visible",
+                "340 px: greet's primary action alone, the selected hello's every icon")
+        page.send("Emulation.setDeviceMetricsOverride", {"width": 1366, "height": 768, "deviceScaleFactor": 1, "mobile": False})
+        page.wait("1366 px again", "innerWidth === 1366", timeout=5)
+        s.check(page.eval("Math.abs(document.getElementById('search').getBoundingClientRect().top - document.getElementById('sort').getBoundingClientRect().top) < 8"),
+                "1366 px: the toolbar on one line")
         page.check_errors("the list")
 
     with s.step("WUI: Install shows live progress in the row, then the version pair, no reload", timeout=120):

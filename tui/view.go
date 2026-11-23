@@ -155,12 +155,10 @@ func (thisRef *view) build() ui.Widget {
 	thisRef.registryIDs = []string{""}
 	thisRef.registry.OnChange(func(any) { thisRef.fetch() })
 	registriesLabel := widgets.NewLabel("Registries:")
-	filters := ui.Row(registriesLabel, thisRef.registry, thisRef.installed, thisRef.sortField, thisRef.search)
-	filters.SetGap(1)
-	filters.SetHeight(ui.Cells(1))
-	ui.NodeOf(thisRef.installed).SetMargin(ui.Edges{Left: 1})
-	ui.NodeOf(thisRef.sortField).SetMargin(ui.Edges{Left: 1})
-	ui.NodeOf(thisRef.search).SetMargin(ui.Edges{Left: 1})
+	registriesLabel.SetWidth(ui.Cells(len("Registries:"))) // the select gives way, not the label
+	choices := ui.Row(registriesLabel, thisRef.registry, thisRef.installed, thisRef.sortField)
+	choices.SetGap(1)
+	filters := newToolbar(choices, thisRef.search)
 
 	// the problems, while they last (spec 6.6)
 	thisRef.strip = ui.Column()
@@ -723,6 +721,45 @@ func (thisRef *view) current() (akapi.Row, bool) {
 		return thisRef.rows[index], true
 	}
 	return akapi.Row{}, false
+}
+
+// toolbar is the filters (the owner, 2026-11-23): Registries, Installed,
+// Sort and the search on one line where the terminal is wide, the search
+// alone on a second line where it is not.
+type toolbar struct {
+	ui.Node
+	choices *ui.Flex
+	search  ui.Widget
+}
+
+// toolbarOneLine is the width from which the toolbar takes one line.
+const toolbarOneLine = 110
+
+func newToolbar(choices *ui.Flex, search ui.Widget) *toolbar {
+	made := &toolbar{choices: choices, search: search}
+	made.Add(choices, search)
+	return made
+}
+
+func (thisRef *toolbar) Measure(constraints ui.Constraints) ui.Size {
+	height := 2
+	if constraints.Max.Width >= toolbarOneLine {
+		height = 1
+	}
+	return constraints.Constrain(ui.Size{Width: constraints.Max.Width, Height: height})
+}
+
+func (thisRef *toolbar) Paint(*ui.Painter) {}
+
+func (thisRef *toolbar) Arrange(content ui.Rect) {
+	if content.Width >= toolbarOneLine {
+		width := min(ui.Measure(thisRef.choices, ui.Loose(ui.Size{Width: content.Width, Height: 1})).Width, content.Width)
+		ui.Place(thisRef.choices, ui.Rect{X: content.X, Y: content.Y, Width: width, Height: 1})
+		ui.Place(thisRef.search, ui.Rect{X: content.X + width + 2, Y: content.Y, Width: max(content.Width-width-2, 0), Height: 1})
+		return
+	}
+	ui.Place(thisRef.choices, ui.Rect{X: content.X, Y: content.Y, Width: content.Width, Height: 1})
+	ui.Place(thisRef.search, ui.Rect{X: content.X, Y: content.Y + 1, Width: content.Width, Height: 1})
 }
 
 // toggleSort turns the sort from the app's name to its package name and

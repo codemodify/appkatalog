@@ -97,6 +97,8 @@ func gui(startToTray bool) error {
 	// R309): its socket, no port and no WebSocket for it
 	daemonSocket := filepath.Join(places.Runtime, akapi.SocketName)
 	startup := &startupSetting{places: places}
+	window := &windowSetting{places: places}
+	opening := window.size()
 	icon, err := trayIcon(places.Runtime)
 	if err != nil {
 		return err
@@ -104,7 +106,7 @@ func gui(startToTray bool) error {
 
 	frameless, closeToTray := true, true
 	cfg := desktopweb.Config{
-		Title: "App Katalog", AppID: AppID, Width: 1200, Height: 700,
+		Title: "App Katalog", AppID: AppID, Width: opening.Width, Height: opening.Height,
 		Frameless: &frameless, PageTitleBar: true,
 		Tray: true, StartToTray: startToTray, CloseToTray: &closeToTray, TrayIcon: icon,
 		SingleInstance: true,
@@ -124,6 +126,10 @@ func gui(startToTray bool) error {
 		Setup: func(session desktopweb.EmbeddedSession) error {
 			// Open and the start at login: bound calls from the page
 			if err := session.Bind("open", func(ctx context.Context, id string) error { return openApp(ctx, backend.Katalog, id) }); err != nil {
+				return err
+			}
+			// the window's size as the person left it (window.go)
+			if err := session.Bind("windowSize", func(width, height int) error { return window.keep(width, height) }); err != nil {
 				return err
 			}
 			if err := session.Bind("startup", func() startupState { return startup.state() }); err != nil {

@@ -806,3 +806,26 @@ func TestSort(t *testing.T) {
 	driver.Press("ctrl+shift+s")
 	driver.Wait(func() bool { return thisRef.sortBy == "name" && strings.Contains(driver.Screen(), "Sort: name") })
 }
+
+// TestSixtyColumns: at 60 columns the toolbar takes two lines (Registries,
+// Installed, Sort; the search under them) and the rows keep their lines
+// (the owner, 2026-11-23).
+func TestSixtyColumns(t *testing.T) {
+	fake := newFake()
+	driver := uitest.NewDriver(t, uitest.Size(60, 20), uitest.WithOptions(ui.Options{Mouse: ui.MouseAll}))
+	thisRef := newView(driver.App, "")
+	owntheme.Apply(driver.App, "")
+	driver.Start(thisRef.build())
+	driver.App.Do(func() {
+		thisRef.connected(fake)
+		thisRef.catalogueState(akapi.CatalogueState{Revision: 1, Updates: 1})
+	})
+	driver.Wait(func() bool { return strings.Contains(driver.Screen(), "appk install example.com/zeta") })
+	lines := driver.Lines()
+	if !inOrder(lines[1], "Registries:", "[ ] Installed (1)", "Sort: name") || !strings.Contains(lines[2], "Search apps") {
+		t.Fatalf("the toolbar at 60 columns:\n%s", driver.Screen())
+	}
+	if _, command, versions, _ := rowOf(driver, "example.com/zeta"); !strings.Contains(command, "Copy") || !strings.Contains(versions, "1.4.0 -> ×·×·×") {
+		t.Fatalf("a row at 60 columns:\n%s", driver.Screen())
+	}
+}

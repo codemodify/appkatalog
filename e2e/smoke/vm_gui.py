@@ -113,6 +113,8 @@ def smoke_gui(s, home, work, publish, release, run, offline):
         gui = s.gui("gui", str(program), home=home, env=offline)
         width, height = gui.first
         s.check(width <= 1366 and height <= 768, "the first window fits 1366x768", f"{width}x{height}")
+        # the owner (2026-11-23): narrow, Toolbox-like, about 440x640 at first
+        s.check(400 <= width <= 480 and 600 <= height <= 680, "the first window about 440x640", f"{width}x{height}")
         # the page holding still (it may be there at once); the next step's
         # answer, kept by the page's server, says it is the page
         settle(s, gui, "first-start", timeout=40)
@@ -183,6 +185,19 @@ def smoke_gui(s, home, work, publish, release, run, offline):
         if not alike(closed, updated):
             s.note("gui: the list after Settings differs from before it (a focus ring or a toast); see gui-settings-closed.png")
         s.check(gui.alive(), "the GUI runs")
+
+    with s.step("GUI: the main window at full width (1366x768), at 340 px with the selected row, and the size kept"):
+        wide = gui.resize(1366, 768)
+        settle(s, gui, "list-wide")
+        s.note(f"gui: wide at {wide[0]}x{wide[1]}")
+        narrow = gui.resize(340, 640)
+        settle(s, gui, "list-340-selected")
+        s.note(f"gui: narrow at {narrow[0]}x{narrow[1]}")
+        kept = home.folder / ".config/appkatalog/appkatalog-gui-window.json"
+        s.wait("the size kept", lambda: kept.exists() and '"width":3' in kept.read_text().replace(" ", ""), timeout=10,
+               seen=lambda: kept.read_text() if kept.exists() else "none")
+        gui.resize(440, 640)
+        settle(s, gui, "list-440")
 
     return "2.3"
 
