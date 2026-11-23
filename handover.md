@@ -341,6 +341,34 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
     off in the gate (GOFRAMEWORK_DESKTOP_UI_TRAY=off) and desk has no
     plasmashell: no picture of a real tray panel; w11's tray shows the
     generic icon (R395). try/appkatalog rebuilt.
+- **2026-11-22, the owner's second round** (60766ec, 2d64632):
+  - Rows (GUI, WUI, TUI): the title alone on the first line (no summary)
+    and no registry anywhere on the row (the chip under the icons gone;
+    the cloud's tip "Latest on <channel>"); the details keep the
+    registries. Still three lines, the icon centred.
+  - **Decision (the owner, 2026-11-22), GUI and WUI:** Settings in
+    agoratool's look: "Settings" and an x, groups with a title bar (UI:
+    Theme, Corners, Language; Registries: + add row, refresh/up/down/trash
+    icons per entry; Updates; Startup; Storage; Trust; Organisation;
+    About), credit left in the footer, Close and Save. Staged: the theme
+    and corners preview live; Save keeps (look per browser in
+    localStorage appkatalog-theme/appkatalog-rounded, daemon settings,
+    start at login); Close/x/Escape revert. Theme: agoratool's four, Light
+    (= Breeze light, default), Light HC, Dark (= Breeze dark), Dark HC
+    (agoratool's colours); Corners: Square (default) or Rounded (14/10 px,
+    agoratool's), across every control. Pickers preview their option in
+    agoratool's colours, the picked one ringed blue; arrows move in a
+    picker (the GUI gate drives it so). **Choices:** a registry's own
+    buttons still act at once (not staged); the default corners are
+    Square, per the owner's later word (the earlier "current corners" were
+    4-8 px). The TUI keeps Light/Dark, its Settings now in the same groups
+    (a title bar each). web/src/appearance.ts holds the look.
+  - Checked: race tests, vet linux/windows/darwin/freebsd, node tests;
+    **gate PASS desk and w11** (scratchpad ak-rows3, 371 s; ak-rows1 failed
+    only w11's list step, which waited for the registry on the row, fixed;
+    ak-rows2 failed the GUI's corners step, the change under 1% of the
+    picture, fixed). Screenshots: vm/{gui,wui}-settings-<theme>-<corners>.png.
+    try/appkatalog rebuilt.
 
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS
