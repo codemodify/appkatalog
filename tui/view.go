@@ -12,6 +12,7 @@ import (
 	"github.com/codemodify/appkatalog/akapi"
 	"github.com/codemodify/appkatalog/internal/launch"
 	"github.com/codemodify/appkatalog/internal/open"
+	sysopen "goframework.io/system-open"
 	colors "goframework.io/terminal-colors"
 	ui "goframework.io/terminal-ui"
 	widgets "goframework.io/terminal-ui-widgets"
@@ -68,11 +69,15 @@ type view struct {
 	// openCommand starts an installed app's main command (Open); tests
 	// stand in for it.
 	openCommand func(command string) error
+	// openURL opens a web address in the system's browser (system-open:
+	// the framework's opener for a terminal UI's link); tests stand in.
+	openURL func(url string) error
 }
 
 func newView(app *ui.App, themePath string) *view {
 	return &view{app: app, themePath: themePath, brand: akapi.BrandInfo{Name: "App Katalog", PoweredBy: true, UserRegistries: true}, rowsByID: map[string]*appRow{}, media: map[string]image.Image{},
-		mediaWaiting: map[string][]func(image.Image){}, openCommand: openShim}
+		mediaWaiting: map[string][]func(image.Image){}, openCommand: openShim,
+		openURL: func(url string) error { return sysopen.URI(url, "https", "http") }}
 }
 
 // openShim starts command through its shim in the user's ~/.appkatalog.
@@ -780,6 +785,13 @@ func (thisRef *view) openApp(row akapi.Row) {
 		return
 	}
 	widgets.Notify(thisRef.app, "Opened "+titleOf(row), widgets.Info)
+}
+
+// openLink opens a URL the details show in the system's browser.
+func (thisRef *view) openLink(url string) {
+	if err := thisRef.openURL(url); err != nil {
+		widgets.Notify(thisRef.app, "Could not open "+url+": "+err.Error(), widgets.Failure)
+	}
 }
 
 // cancel cancels a job.

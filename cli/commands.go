@@ -361,7 +361,7 @@ func info(inv *cliflags.Invocation) error {
 			fmt.Fprintf(w, "marks      %s\n", strings.Join(details.Marks, ", "))
 		}
 		if details.License != "" {
-			fmt.Fprintf(w, "license    %s\n", details.License)
+			fmt.Fprintf(w, "license    %s\n", strings.TrimSpace(details.License+" "+details.LicenseURL))
 		}
 		for _, pin := range details.Pins {
 			fmt.Fprintf(w, "pinned     %s in %s\n", pin.Version, pin.Dir)

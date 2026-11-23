@@ -390,6 +390,7 @@ func (thisRef *Service) App(_ context.Context, id string) (akapi.Details, error)
 		details.Trust = publisherRow(row.Publisher, pin)
 	} else {
 		details.Trust = akapi.Publisher{Keys: []akapi.Key{}}
+		details.Trust.Proof, _ = format.ProofURL(row.Publisher)
 	}
 	app := thisRef.installed.Apps[id]
 	seen := map[string]bool{}
@@ -398,7 +399,7 @@ func (thisRef *Service) App(_ context.Context, id string) (akapi.Details, error)
 		details.Description, details.Links, details.Channels = record.Description.In(lang), record.Links, record.Channels
 		details.DescriptionHTML = pictureHTML(details.Description)
 		if record.License != nil {
-			details.License = strings.TrimSpace(record.License.SPDX + " " + record.License.URL)
+			details.License, details.LicenseURL = record.License.SPDX, record.License.URL
 		}
 		body := source.registry.verified.Body
 		for i, release := range source.parsed.Releases {

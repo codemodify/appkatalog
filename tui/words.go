@@ -306,16 +306,49 @@ func shortDate(text string) string {
 	return text
 }
 
-// keyText is the publisher key's state in words (spec 6.4).
-func keyText(details akapi.Details) string {
-	trust := details.Trust
-	switch {
-	case details.Key == "changed" || trust.Changed != nil:
-		return "The publisher's key changed without a signed rotation: updates stop until you accept the new key."
-	case trust.ID == "":
-		return "Key not pinned yet: pinned at the first install."
-	case trust.Vouched != "":
-		return "Key vouched by " + trust.Vouched + ", pinned " + shortDate(trust.Pinned)
+// licenceName is a licence as people read it: a LicenseRef-* identifier
+// without its prefix, its dashes as spaces; SPDX-listed IDs and
+// expressions as they are (as the page's licenceName).
+func licenceName(spdx string) string {
+	words := strings.Fields(spdx)
+	for index, word := range words {
+		if name, ok := strings.CutPrefix(word, "LicenseRef-"); ok {
+			words[index] = strings.ReplaceAll(name, "-", " ")
+		}
 	}
-	return "Key verified at " + details.Publisher + ", pinned " + shortDate(trust.Pinned)
+	return strings.Join(words, " ")
+}
+
+// keyShort is a key ID's short form (its first 8 characters).
+func keyShort(id string) string {
+	if len([]rune(id)) > 10 {
+		return string([]rune(id)[:8]) + "…"
+	}
+	return id
+}
+
+// proven is whether the publisher's keys were proven by its proof
+// location: pinned from it, no key change waiting, no key revoked.
+func proven(details akapi.Details) bool {
+	trust := details.Trust
+	if trust.ID == "" || trust.Vouched != "" || trust.Checked == "" || trust.Changed != nil || details.Key == "changed" {
+		return false
+	}
+	for _, key := range trust.Keys {
+		if key.Revoked != "" {
+			return false
+		}
+	}
+	return true
+}
+
+// proofResult is what reading the proof location gave.
+func proofResult(details akapi.Details) string {
+	switch trust := details.Trust; {
+	case trust.Checked != "" && trust.ProofError == "":
+		return "read " + shortDate(trust.Checked)
+	case trust.ProofError != "":
+		return "unreachable: " + trust.ProofError
+	}
+	return "not read"
 }

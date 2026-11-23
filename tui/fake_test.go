@@ -49,7 +49,8 @@ func newFake() *fakeKatalog {
 				Channels: []string{"stable", "beta"}, Key: "pinned", Data: []string{"~/.config/hello"}, DataSize: 12_000_000,
 				Screenshots: []akapi.Picture{{Media: "shot1", Caption: "Screen 1"}, {Media: "shot2", Caption: "Screen 2"}},
 				Permissions: []string{"network", "files-home"},
-				Trust:       akapi.Publisher{ID: "example.com", Pinned: "2026-11-01T10:00:00Z", Vouched: "test.example"},
+				Trust: akapi.Publisher{ID: "example.com", Pinned: "2026-11-01T10:00:00Z", Vouched: "test.example", Keys: []akapi.Key{{ID: "c381b7bf54214131"}},
+					Proof: "https://example.com/.well-known/appkatalog.json", ProofError: "no such host", VouchedChecked: "2026-10-30T09:00:00Z"},
 				Versions: []akapi.VersionInfo{
 					{Version: "1.0", Seq: 1, Channels: []string{"stable"}, State: "installed", Runs: true, Size: 1000, Notes: "the first"},
 					{Version: "2.0", Seq: 2, Channels: []string{"stable"}, State: "active", Runs: true, Size: 2000},

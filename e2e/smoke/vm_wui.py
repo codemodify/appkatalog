@@ -137,14 +137,25 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
         page.wait("the details", "document.getElementById('details').open && document.getElementById('details-title').textContent === 'Hello'", timeout=15)
         page.wait("the screenshots", "[...document.querySelectorAll('.strip-shots img')].length === 3 && [...document.querySelectorAll('.strip-shots img')].every(i => i.naturalWidth === 480)", timeout=20)
         body = page.eval("document.getElementById('details').innerText")
-        for words in ("Overview", "Versions", "Asks for", "network", "appk install example.com/hello", "App ID example.com/hello", "Says hello", "Registry", "Test registry"):
+        for words in ("Overview", "Versions", "Asks for", "network", "Hello (example.com/hello)", "Says hello", "Registry", "Test registry",
+                      "Publisher", "Proof", "https://example.com/.well-known/appkatalog.json", "Vouched by", "test.example", "Key", "pinned ",
+                      "Licence", "The Free License", "https://example.com/license", "Source", "https://example.com/src/hello"):
             s.check(words in body, f"the details say {words!r}", body[:800])
         heads = page.eval("[...document.querySelectorAll('#details .dialog-head button')].map(b => b.getAttribute('aria-label')).join('|')")
         s.check(heads == "Close", "the details' header: no run, no remove (the row's run, Versions' trash), close", heads)
         s.check(page.eval("document.getElementById('details-by')?.textContent") == "by Example", "the header: by the publisher", page.eval("document.getElementById('details-by')?.textContent ?? ''"))
-        s.check(page.eval("document.querySelector('#details .head-command')?.previousElementSibling?.classList.contains('dialog-head')"), "the install command under the header")
+        s.check(not page.eval("!!document.querySelector('#details .head-command')") and "appk install" not in body, "no install line in the details (the row has it)")
+        s.check(page.eval("document.getElementById('publisher-status')?.classList.contains('warn')"), "vouched for by a registry: the amber warning")
+        proof = page.eval("(() => { const a = document.getElementById('open-proof'); return a ? a.getAttribute('href') + '|' + a.getAttribute('target') : '' })()")
+        s.check(proof == "https://example.com/.well-known/appkatalog.json|_blank", "Proof's open button: the URL, a new window", proof)
+        s.check(page.eval("document.getElementById('open-licence')?.getAttribute('href')") == "https://example.com/license", "the licence's open button")
+        s.check(page.eval("document.getElementById('proof-result')?.textContent.startsWith('unreachable: ')"), "Proof: unreachable in the VM (no network)",
+                page.eval("document.getElementById('proof-result')?.textContent ?? ''"))
         s.check(page.eval("!!document.querySelector('.description strong')"), "the description's markdown as HTML")
         page.shot("details-overview")
+        page.eval("document.querySelector('#details .panel-publisher').scrollIntoView()")
+        page.shot("details-publisher")
+        page.eval("document.querySelector('#details .details-body').scrollTop = 0")
         page.click(".strip-shots button")
         page.wait("the large picture", "document.getElementById('viewer').open && document.querySelector('#viewer img').naturalWidth === 480", timeout=10)
         page.key("ArrowRight")

@@ -34,6 +34,12 @@ func startWith(t *testing.T, fake *fakeKatalog, options ...uitest.Option) (*uite
 		fake.note("open %s", command)
 		return nil
 	}
+	thisRef.openURL = func(url string) error {
+		fake.lock.Lock()
+		defer fake.lock.Unlock()
+		fake.note("open %s", url)
+		return nil
+	}
 	driver.Start(thisRef.build())
 	driver.App.Do(func() {
 		thisRef.connected(fake)
@@ -316,8 +322,8 @@ func TestDetails(t *testing.T) {
 	driver.Wait(func() bool { return driver.Terminal.Images() >= 2 })
 	screen := driver.Screen()
 	for _, want := range []string{"Hello", "example.com/hello", "Overview", "Versions", "Asks for: network, your home folder's files",
-		"Data: ~/.config/hello (12 MB)", "Licence MIT", "App ID example.com/hello", "$ appk install example.com/hello   Copy",
-		"Key vouched by test.example, pinned 2026-11-01", "Screen 1", "Screen 2", "by ", "Registry "} {
+		"Data: ~/.config/hello (12 MB)", "Licence", "MIT", "App", "Hello (example.com/hello)", "Publisher", "! Example example.com",
+		"Proof", "https://example.com/.well-known/appkatalog.json  Open  unreachable: no such host", "Vouched by", "Key", "pinned 2026-11-01", "Screen 1", "Screen 2", "by Example", "Registry "} {
 		if !strings.Contains(screen, want) {
 			t.Errorf("%q not in the details:\n%s", want, screen)
 		}
@@ -328,11 +334,13 @@ func TestDetails(t *testing.T) {
 		t.Errorf("the description's HTML shows:\n%s", screen)
 	}
 
-	// Copy, under the title: the install command on the clipboard
-	driver.App.Clipboard().Copy("")
-	copyX, copyY := columnOf(driver, "install example.com/hello   Copy") // the details' line, not the list's behind
-	driver.Click(copyX+len("install example.com/hello   "), copyY)
-	driver.Wait(func() bool { return driver.App.Clipboard().Paste() == "appk install example.com/hello" })
+	// no install line in the details (the row has it); a URL's Open opens it in the browser
+	if strings.Contains(screen, "appk install example.com/hello   Copy") {
+		t.Errorf("an install line in the details:\n%s", screen)
+	}
+	openX, openY := columnOf(driver, "appkatalog.json  Open")
+	driver.Click(openX+len("appkatalog.json  "), openY)
+	driver.Wait(func() bool { return fake.called("open https://example.com/.well-known/appkatalog.json") })
 
 	// the large picture, Left and Right
 	thisRef.details.tabs.Focus()
@@ -722,4 +730,34 @@ func TestBrand(t *testing.T) {
 		t.Fatalf("the brand's Settings:\n%s", screen)
 	}
 	screenshot(t, driver, "tui-brand-settings.txt")
+}
+
+// TestLicenceAndProof: the licence's readable name, the key's short ID,
+// the publisher proven or not (as the page's words.test.ts).
+func TestLicenceAndProof(t *testing.T) {
+	for spdx, want := range map[string]string{"LicenseRef-The-Free-License": "The Free License", "MIT": "MIT", "Apache-2.0": "Apache-2.0", "MIT OR LicenseRef-Own-Terms": "MIT OR Own Terms"} {
+		if got := licenceName(spdx); got != want {
+			t.Errorf("licenceName(%q) = %q, want %q", spdx, got, want)
+		}
+	}
+	if got := keyShort("abcdef0123456789"); got != "abcdef01…" {
+		t.Errorf("keyShort: %q", got)
+	}
+	details := func(trust akapi.Publisher, key string) akapi.Details {
+		trust.ID = "example.com"
+		trust.Keys = append(trust.Keys, akapi.Key{ID: "k1"})
+		return akapi.Details{Key: key, Trust: trust}
+	}
+	if !proven(details(akapi.Publisher{Checked: "2026-11-22T10:00:00Z"}, "pinned")) ||
+		proven(details(akapi.Publisher{Checked: "2026-11-22T10:00:00Z", Vouched: "test.example"}, "pinned")) ||
+		proven(details(akapi.Publisher{Checked: "2026-11-22T10:00:00Z"}, "changed")) ||
+		proven(details(akapi.Publisher{Checked: "2026-11-22T10:00:00Z", Keys: []akapi.Key{{ID: "k0", Revoked: "2026-11-01"}}}, "pinned")) {
+		t.Error("proven: a check only for keys proven by the proof location")
+	}
+	if got := proofResult(details(akapi.Publisher{ProofError: "no such host"}, "pinned")); got != "unreachable: no such host" {
+		t.Errorf("proofResult: %q", got)
+	}
+	if got := proofResult(details(akapi.Publisher{Checked: "2026-11-22T10:00:00Z"}, "pinned")); got != "read 2026-11-22" {
+		t.Errorf("proofResult: %q", got)
+	}
 }

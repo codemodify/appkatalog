@@ -87,6 +87,12 @@ type pinnedPublisher struct {
 	Vouched string `json:"vouched,omitempty"`
 	// Checked is when the proof location was last read.
 	Checked string `json:"checked,omitempty"`
+	// ProofError is why the proof location could not be read the last
+	// time it was tried ("" when it was read).
+	ProofError string `json:"proof_error,omitempty"`
+	// VouchedChecked is when the vouching registry checked the keys at the
+	// proof location (its index's word).
+	VouchedChecked string `json:"vouched_checked,omitempty"`
 	// Revoked are keys the publisher revoked.
 	Revoked []format.RevokedOwn `json:"revoked,omitempty"`
 	// Changed is a key the proof shows that no signed rotation reaches.

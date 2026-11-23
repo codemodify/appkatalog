@@ -63,14 +63,15 @@ func (thisRef *Service) trustedKey(ctx context.Context, publisher, keyID string,
 
 	if pin == nil || !known {
 		proof, err := thisRef.fetchProof(ctx, publisher)
-		vouchedBy := ""
+		proofErr := err
+		vouchedBy, vouchedChecked := "", ""
 		vouching := thisRef.vouching() // the user's setting, and the fleet's
 
 		if err != nil && vouching {
 			if entry, listed := vouched(body, publisher); listed {
 				notes = append(notes, fmt.Sprintf("%v; the keys the registry %s vouches for (checked %s) are used", err, body.Registry.ID, entry.Checked))
 				proof = format.Proof{Kind: format.KindProof, Schema: format.Schema, Publisher: publisher, Keys: entry.Keys, Rotations: entry.Rotations}
-				vouchedBy, err = body.Registry.ID, nil
+				vouchedBy, vouchedChecked, err = body.Registry.ID, entry.Checked, nil
 			}
 		}
 		thisRef.lock.Lock()
@@ -105,7 +106,10 @@ func (thisRef *Service) trustedKey(ctx context.Context, publisher, keyID string,
 		if vouchedBy == "" {
 			pin.Checked = thisRef.stamp()
 			pin.Revoked = proof.Revoked
+		} else if pin.Vouched == vouchedBy {
+			pin.VouchedChecked = vouchedChecked
 		}
+		pin.ProofError = shortError(proofErr)
 		retire(pin, proof)
 		if _, ok := findKey(pin.Keys, keyID); !ok {
 			if key, listed := findKey(proof.Keys, keyID); listed {
@@ -154,6 +158,19 @@ func (thisRef *Service) trustedKey(ctx context.Context, publisher, keyID string,
 		}
 	}
 	return public, notes, nil
+}
+
+// shortError is the last part of a proof location's error ("no such
+// host", "connection refused"), "" for none.
+func shortError(err error) string {
+	if err == nil {
+		return ""
+	}
+	text := err.Error()
+	if at := strings.LastIndex(text, ": "); at >= 0 && at+2 < len(text) {
+		text = text[at+2:]
+	}
+	return text
 }
 
 // vouched is the index's entry of a publisher: the keys the registry
@@ -244,7 +261,9 @@ func (thisRef *Service) publisherRows() []akapi.Publisher {
 }
 
 func publisherRow(id string, pin *pinnedPublisher) akapi.Publisher {
-	row := akapi.Publisher{ID: id, Pinned: pin.Pinned, Vouched: pin.Vouched, Keys: []akapi.Key{}}
+	row := akapi.Publisher{ID: id, Pinned: pin.Pinned, Vouched: pin.Vouched, Keys: []akapi.Key{},
+		Checked: pin.Checked, ProofError: pin.ProofError, VouchedChecked: pin.VouchedChecked}
+	row.Proof, _ = format.ProofURL(id)
 	for _, key := range pin.Keys {
 		shown := akapi.Key{ID: key.ID, Public: key.Public, Retired: key.Retired}
 		for _, revoked := range pin.Revoked {

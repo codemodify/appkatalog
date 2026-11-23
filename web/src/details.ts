@@ -10,12 +10,12 @@
 // agoratool has them.
 
 import type { Details, Job, VersionInfo } from "./akapi.ts";
-import { button, glyph, h, iconButton, picture } from "./dom.ts";
+import { button, glyph, h, iconButton, picture, urlText } from "./dom.ts";
 import { openRemove } from "./remove.ts";
-import { call, cancel, copyButton, install, jobFor, onJobs, openApp, registryName, running, toast, update } from "./store.ts";
+import { call, cancel, install, jobFor, onJobs, openApp, registryName, running, state, toast, update } from "./store.ts";
 import {
-	allowedChannels, failureText, installCommand, keyText, over, permissionsText, phaseText, policies, policyWords,
-	progressOf, shortDate, sizeText, titleOf, versionState,
+	allowedChannels, failureText, keyShort, licenceName, over, permissionsText, phaseText, policies, policyWords,
+	progressOf, proofResult, proven, shortDate, sizeText, titleOf, versionState,
 } from "./words.ts";
 
 const dialog = document.getElementById("details") as HTMLDialogElement;
@@ -103,8 +103,8 @@ function showTab(next: "overview" | "versions", focus: boolean): void {
 }
 
 // draw draws the window: the header (the icon, the title over "by" the
-// publisher, install or update and close as icons), the install command
-// under it as on the row, the job's progress, the tabs.
+// publisher, install or update and close as icons), the job's progress,
+// the tabs (the install line is the row's alone: the owner, 2026-11-22).
 function draw(): void {
 	const details = shown!;
 	const title = titleOf(details);
@@ -114,10 +114,6 @@ function draw(): void {
 		h("span", { class: "head-icons", id: "details-actions" }),
 		iconButton("close", "Close", () => dialog.close(), { id: "details-close" }, "Close (Escape)"));
 
-	const command = installCommand(details.id);
-	const commandLine = h("div", { class: "command head-command" }, glyph("terminal"), h("code", { id: "details-command" }, command),
-		copyButton(command, { id: "copy-install" }));
-
 	const progress = h("div", { class: "head-actions", id: "details-progress" });
 	const tabs = h("div", { role: "tablist", "aria-label": "Details" },
 		h("button", { type: "button", role: "tab", id: "tab-overview", "aria-selected": String(tab === "overview"), tabindex: tab === "overview" ? 0 : -1, onclick: () => showTab("overview", true) }, "Overview"),
@@ -125,15 +121,10 @@ function draw(): void {
 	const body = h("div", { class: "dialog-body details-body", role: "tabpanel", "aria-labelledby": "tab-" + tab });
 	if (tab === "overview") overview(body, details);
 	else versions(body, details);
-	dialog.replaceChildren(head, commandLine, progress, tabs, body);
+	dialog.replaceChildren(head, progress, tabs, body);
 	drawProgress();
 }
 
-function keyShort(details: Details): string {
-	if (details.key === "changed") return "key changed";
-	if (!details.trust?.id) return "";
-	return details.trust.vouched ? `key vouched by ${details.trust.vouched}` : "key verified";
-}
 
 // drawProgress draws the header's icon (install, or update while one
 // waits) and, under the title, this app's job's progress, its failure or
@@ -207,27 +198,27 @@ function overview(body: HTMLElement, details: Details): void {
 	}
 	body.append(about);
 
-	const links: (Node | string)[] = [];
-	for (const [name, url] of Object.entries(details.links ?? {})) {
-		if (!/^https?:\/\//i.test(url)) continue;
-		if (links.length) links.push(" · ");
-		links.push(h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, name[0].toUpperCase() + name.slice(1)));
+	body.append(panel("panel-facts panel-publisher", publisherFacts(details)));
+
+	const rows: [string, ...(Node | string | null)[]][] = [["App", `${titleOf(details)} (${details.id})`]];
+	if (details.license || details.license_url) {
+		rows.push(["Licence", details.license ? h("span", { title: details.license }, licenceName(details.license)) : null,
+			details.license && details.license_url ? "  " : null, details.license_url ? urlText(details.license_url, { id: "open-licence" }) : null]);
 	}
-	const rows: [string, ...(Node | string | null)[]][] = [
-		["Publisher", details.publisher_name || details.publisher, " ", h("code", {}, details.publisher), " ", h("span", { class: "muted" }, keyShort(details))],
-		["App", titleOf(details), " ", h("code", {}, "App ID " + details.id)],
-	];
-	if (details.license) rows.push(["Licence", details.license]);
-	if (links.length) rows.push(["Links", ...links]);
+	for (const [name, url] of Object.entries(details.links ?? {})) {
+		rows.push([name[0].toUpperCase() + name.slice(1), urlText(url)]);
+	}
 	rows.push(["Asks for", permissionsText(details.permissions).replace(/^Asks for:? ?/, "") || "nothing"]);
 	if (details.data?.length) rows.push(["Data", `${details.data.join(", ")}${details.data_size ? " (" + sizeText(details.data_size) + ")" : ""}`]);
-	rows.push(["Key", keyText(details)]);
 	body.append(panel("panel-facts", facts(rows)));
 
-	const registries = h("div", { class: "v" });
-	for (const id of details.registries ?? []) registries.append(h("span", { class: "chip" }, registryName(id)), " ");
-	if (details.approved) registries.append(h("span", { class: "chip" }, "Approved"));
-	body.append(panel("panel-facts", facts([["Registry", ...registries.childNodes]])));
+	const registries: [string, ...(Node | string | null)[]][] = [];
+	for (const id of details.registries ?? []) {
+		const registry = state.registries.find((each) => each.id === id);
+		registries.push(["Registry", h("span", {}, registryName(id)), registry?.url ? "  " : null, registry?.url ? urlText(registry.url) : null,
+			details.approved ? h("span", { class: "chip" }, "Approved") : null]);
+	}
+	if (registries.length) body.append(panel("panel-facts", facts(registries)));
 
 	const shots = details.screenshots ?? [];
 	if (shots.length) {
@@ -239,6 +230,42 @@ function overview(body: HTMLElement, details: Details): void {
 		});
 		body.append(panel("panel-screenshots", strip));
 	}
+}
+
+// publisherFacts is the publisher as the owner asked (2026-11-22): a status
+// icon (a green check: its keys proven by its proof location; an amber
+// warning: only vouched for by a registry, changed, revoked or not
+// proven) and its name, then label and value lines: Proof (the location
+// its ID names, its open button, what reading it gave), Vouched by (the
+// registry, its URL, when it checked; only when vouching was used), Key
+// (the short ID, the full one in its tooltip, and when it was pinned).
+function publisherFacts(details: Details): HTMLElement {
+	const trust = details.trust;
+	const ok = proven(details);
+	const status = h("span", { class: ok ? "status ok" : "status warn", id: "publisher-status", role: "img", "aria-label": ok ? "proven" : "not proven", title: ok ? "Keys proven by the proof location" : "Keys not proven by the proof location" },
+		glyph(ok ? "verified" : "warning"));
+	const rows: [string, ...(Node | string | null)[]][] = [
+		["Publisher", status, h("strong", {}, details.publisher_name || details.publisher),
+			details.publisher_name && details.publisher_name !== details.publisher ? "  " : null,
+			details.publisher_name && details.publisher_name !== details.publisher ? h("code", {}, details.publisher) : null],
+	];
+	if (trust?.proof) rows.push(["Proof", urlText(trust.proof, { id: "open-proof" }), "  ", h("span", { class: trust.proof_error && !trust.checked ? "warn-text" : "muted", id: "proof-result" }, proofResult(details))]);
+	if (trust?.vouched) {
+		const registry = state.registries.find((each) => each.id === trust.vouched);
+		rows.push(["Vouched by", h("span", {}, trust.vouched), registry?.url ? "  " : null, registry?.url ? urlText(registry.url) : null,
+			trust.vouched_checked ? h("span", { class: "muted" }, "  checked " + shortDate(trust.vouched_checked)) : null]);
+	}
+	const keys = (trust?.keys ?? []).filter((key) => !key.retired);
+	if (keys.length) {
+		for (const key of keys) {
+			rows.push(["Key", h("code", { title: key.id }, keyShort(key.id)), h("span", { class: "muted" }, "  pinned " + shortDate(trust.pinned)),
+				key.revoked ? h("span", { class: "warn-text" }, "  revoked " + shortDate(key.revoked)) : null]);
+		}
+	} else {
+		rows.push(["Key", h("span", { class: "muted" }, "not pinned")]);
+	}
+	if (trust?.changed) rows.push(["Changed", h("code", { title: trust.changed.id, class: "warn-text" }, keyShort(trust.changed.id))]);
+	return facts(rows);
 }
 
 async function acceptKey(details: Details, key: string): Promise<void> {

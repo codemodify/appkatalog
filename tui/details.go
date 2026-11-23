@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"image"
 	"image/png"
 	"slices"
@@ -55,11 +56,8 @@ type details struct {
 	shotIDs     []string
 	permissions *widgets.Label
 	dataLabel   *widgets.Label
-	links       *widgets.Label
-	origin      *widgets.Label // the publisher, the registries, the badges
-	idLine      *widgets.Label
-	copy        *widgets.Button
-	keyLabel    *widgets.Label
+	facts       *ui.Flex // the publisher, the app, the licence, the links, the registries
+	factsShown  string   // what facts shows, so a refresh keeps its buttons
 	keyButtons  *ui.Flex
 
 	// Versions
@@ -95,7 +93,7 @@ func (thisRef *view) openDetails(id string) *details {
 
 func (thisRef *details) show() {
 	view := thisRef.view
-	// the head: the icon, the title, "by" the publisher, the install line
+	// the head: the icon, the title, "by" the publisher
 	thisRef.tile = widgets.NewLabel(" " + strings.ToUpper(firstLetter(titleOf(thisRef.data.Row))) + " ")
 	thisRef.tile.SetTone(widgets.ToneAccent)
 	thisRef.icon = widgets.NewImage(nil)
@@ -108,15 +106,8 @@ func (thisRef *details) show() {
 	thisRef.appTitle.SetTextStyle(ui.Style{Attributes: colors.Bold})
 	thisRef.publisher = widgets.NewLabel("")
 	thisRef.publisher.SetTone(widgets.ToneMuted)
-	// the install command under the title, as on the row, with Copy (it
-	// holds the full ID: no line of its own, so the head keeps its height)
-	command := widgets.NewLabel(promptGlyph + " " + installCommand(thisRef.id))
-	command.SetTextStyle(ui.Style{Attributes: colors.Bold})
-	thisRef.copy = widgets.NewButton("Copy", thisRef.copyCommand)
-	thisRef.view.tips.Set(thisRef.copy, "Copy: "+installCommand(thisRef.id))
-	commandRow := ui.Row(command, thisRef.copy)
-	commandRow.SetGap(2)
-	names := ui.Column(thisRef.appTitle, thisRef.publisher, commandRow)
+	// (no install line: the row has it; the owner, 2026-11-22)
+	names := ui.Column(thisRef.appTitle, thisRef.publisher)
 	names.SetWidth(ui.Fill(1))
 	// the app's action at the right: Install or Update; its job under the head
 	thisRef.main = widgets.NewButton("Install", thisRef.mainPressed)
@@ -232,26 +223,6 @@ func (thisRef *details) showRow() {
 		publisher = row.Publisher
 	}
 	thisRef.publisher.SetText("by " + publisher)
-	// the publisher's ID, the registries and the badges: Overview's facts
-	var origin []string
-	if row.Publisher != "" && row.Publisher != publisher {
-		origin = append(origin, "Publisher "+publisher+" ("+row.Publisher+")")
-	} else if publisher != "" {
-		origin = append(origin, "Publisher "+publisher)
-	}
-	var registries []string
-	for _, id := range row.Registries {
-		registries = append(registries, view.registryNamed(id))
-	}
-	if len(registries) > 0 {
-		origin = append(origin, "Registry "+strings.Join(registries, ", "))
-	}
-	for _, each := range badges(row) {
-		origin = append(origin, each.text)
-	}
-	if thisRef.origin != nil {
-		thisRef.origin.SetText(strings.Join(origin, " · "))
-	}
 	if row.Icon != "" && thisRef.icon.Source() == nil {
 		view.picture(row.Icon, func(picture image.Image) {
 			thisRef.icon.SetImage(picture)
@@ -320,13 +291,7 @@ func (thisRef *details) buildOverview() ui.Widget {
 	thisRef.permissions.SetWrap(true)
 	thisRef.dataLabel = widgets.NewLabel("")
 	thisRef.dataLabel.SetWrap(true)
-	thisRef.links = widgets.NewLabel("")
-	thisRef.links.SetWrap(true)
-	thisRef.origin = widgets.NewLabel("")
-	thisRef.origin.SetWrap(true)
-	thisRef.idLine = widgets.NewLabel("App ID " + thisRef.id)
-	thisRef.keyLabel = widgets.NewLabel("")
-	thisRef.keyLabel.SetWrap(true)
+	thisRef.facts = ui.Column()
 	accept := widgets.NewButton("Accept new key", thisRef.acceptKey)
 	keep := widgets.NewButton("Keep blocking", func() {
 		widgets.Notify(thisRef.view.app, "Updates from "+thisRef.data.Publisher+" stay stopped.", widgets.Info)
@@ -334,8 +299,7 @@ func (thisRef *details) buildOverview() ui.Widget {
 	thisRef.keyButtons = ui.Row(accept, keep)
 	thisRef.keyButtons.SetGap(2)
 	thisRef.keyButtons.SetHidden(true)
-	page := ui.Column(thisRef.summary, thisRef.description, thisRef.shots, thisRef.permissions, thisRef.dataLabel,
-		thisRef.links, thisRef.origin, thisRef.idLine, thisRef.keyLabel, thisRef.keyButtons)
+	page := ui.Column(thisRef.summary, thisRef.description, thisRef.facts, thisRef.keyButtons, thisRef.permissions, thisRef.dataLabel, thisRef.shots)
 	page.SetGap(1)
 	page.SetPadding(ui.Symmetric(1, 1))
 	scroll := widgets.NewScrollView(page)
@@ -366,21 +330,7 @@ func (thisRef *details) showOverview() {
 	} else {
 		thisRef.dataLabel.SetText("Data: none declared")
 	}
-	var links []string
-	if data.License != "" {
-		links = append(links, "Licence "+data.License)
-	}
-	keys := make([]string, 0, len(data.Links))
-	for key := range data.Links {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	for _, key := range keys {
-		links = append(links, strings.ToUpper(key[:1])+key[1:]+" "+data.Links[key])
-	}
-	thisRef.links.SetText(strings.Join(links, " · "))
-	thisRef.links.SetHidden(len(links) == 0)
-	thisRef.keyLabel.SetText(keyText(data))
+	thisRef.showFacts()
 	changed := data.Key == "changed" || data.Trust.Changed != nil
 	if thisRef.keyButtons.Hidden() == changed {
 		thisRef.keyButtons.SetHidden(!changed)
@@ -400,8 +350,141 @@ func (thisRef *details) showOverview() {
 	}
 }
 
-// copyCommand copies the install command, as the row's Copy does.
-func (thisRef *details) copyCommand() { thisRef.view.copyCommand(thisRef.id) }
+// fact is a label and value line of Overview's facts; a part that is a
+// URL is its text and an Open button (the system's browser).
+type fact struct {
+	name  string
+	parts []factPart
+}
+
+type factPart struct {
+	text string
+	url  bool
+	tone widgets.LabelTone
+	tip  string
+}
+
+// showFacts draws the facts (the owner, 2026-11-22): the publisher (a
+// status mark, ✓ proven by its proof location or ! not, its name and
+// ID), Proof (its location, Open, what reading it gave), Vouched by (the
+// registry, its URL, when it checked; only when vouching was used), Key
+// (short ID, pinned date), the app (title and ID), the licence (its
+// readable name, its URL), the links, the registries.
+func (thisRef *details) showFacts() {
+	data, view := thisRef.data, thisRef.view
+	trust := data.Trust
+	var facts []fact
+	mark, tone := "!", widgets.ToneWarning
+	if proven(data) {
+		mark, tone = "✓", widgets.ToneSuccess
+	}
+	name := data.PublisherName
+	if name == "" {
+		name = data.Publisher
+	}
+	publisher := []factPart{{text: mark, tone: tone, tip: map[bool]string{true: "Keys proven by the proof location", false: "Keys not proven by the proof location"}[proven(data)]}, {text: name}}
+	if data.Publisher != name {
+		publisher = append(publisher, factPart{text: data.Publisher, tone: widgets.ToneMuted})
+	}
+	facts = append(facts, fact{"Publisher", publisher})
+	if trust.Proof != "" {
+		result := widgets.ToneMuted
+		if trust.ProofError != "" && trust.Checked == "" {
+			result = widgets.ToneWarning
+		}
+		facts = append(facts, fact{"Proof", []factPart{{text: trust.Proof, url: true}, {text: proofResult(data), tone: result}}})
+	}
+	if trust.Vouched != "" {
+		parts := []factPart{{text: trust.Vouched}}
+		for _, registry := range view.registries {
+			if registry.ID == trust.Vouched && registry.URL != "" {
+				parts = append(parts, factPart{text: registry.URL, url: true})
+			}
+		}
+		if trust.VouchedChecked != "" {
+			parts = append(parts, factPart{text: "checked " + shortDate(trust.VouchedChecked), tone: widgets.ToneMuted})
+		}
+		facts = append(facts, fact{"Vouched by", parts})
+	}
+	keys := 0
+	for _, key := range trust.Keys {
+		if key.Retired != "" {
+			continue
+		}
+		keys++
+		parts := []factPart{{text: keyShort(key.ID), tip: key.ID}, {text: "pinned " + shortDate(trust.Pinned), tone: widgets.ToneMuted}}
+		if key.Revoked != "" {
+			parts = append(parts, factPart{text: "revoked " + shortDate(key.Revoked), tone: widgets.ToneWarning})
+		}
+		facts = append(facts, fact{"Key", parts})
+	}
+	if keys == 0 {
+		facts = append(facts, fact{"Key", []factPart{{text: "not pinned", tone: widgets.ToneMuted}}})
+	}
+	if trust.Changed != nil {
+		facts = append(facts, fact{"Changed", []factPart{{text: keyShort(trust.Changed.ID), tone: widgets.ToneWarning, tip: trust.Changed.ID}}})
+	}
+	facts = append(facts, fact{"App", []factPart{{text: titleOf(data.Row) + " (" + data.ID + ")"}}})
+	if data.License != "" || data.LicenseURL != "" {
+		var parts []factPart
+		if data.License != "" {
+			parts = append(parts, factPart{text: licenceName(data.License), tip: data.License})
+		}
+		if data.LicenseURL != "" {
+			parts = append(parts, factPart{text: data.LicenseURL, url: true})
+		}
+		facts = append(facts, fact{"Licence", parts})
+	}
+	keysOf := make([]string, 0, len(data.Links))
+	for key := range data.Links {
+		keysOf = append(keysOf, key)
+	}
+	sort.Strings(keysOf)
+	for _, key := range keysOf {
+		facts = append(facts, fact{strings.ToUpper(key[:1]) + key[1:], []factPart{{text: data.Links[key], url: true}}})
+	}
+	for _, id := range data.Registries {
+		parts := []factPart{{text: view.registryNamed(id)}}
+		for _, registry := range view.registries {
+			if registry.ID == id && registry.URL != "" {
+				parts = append(parts, factPart{text: registry.URL, url: true})
+			}
+		}
+		facts = append(facts, fact{"Registry", parts})
+	}
+
+	shown := fmt.Sprint(facts)
+	if shown == thisRef.factsShown {
+		return
+	}
+	thisRef.factsShown = shown
+	thisRef.facts.Clear()
+	for _, each := range facts {
+		label := widgets.NewLabel(each.name)
+		label.SetTone(widgets.ToneMuted)
+		label.SetWidth(ui.Cells(11))
+		line := ui.Row(label)
+		line.SetGap(1)
+		for _, part := range each.parts {
+			text := widgets.NewLabel(part.text)
+			if part.tone != 0 {
+				text.SetTone(part.tone)
+			}
+			if part.tip != "" {
+				view.tips.Set(text, part.tip)
+			}
+			line.Add(text)
+			if part.url && (strings.HasPrefix(part.text, "https://") || strings.HasPrefix(part.text, "http://")) {
+				url := part.text
+				open := widgets.NewButton("Open", func() { view.openLink(url) })
+				open.SetFlat(true)
+				view.tips.Set(open, "Open "+url+" in the browser")
+				line.Add(open)
+			}
+		}
+		thisRef.facts.Add(line)
+	}
+}
 
 // acceptKey accepts the publisher's new key (spec 6.4).
 func (thisRef *details) acceptKey() {

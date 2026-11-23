@@ -55,6 +55,9 @@ const drawings = {
 	check: "M5 12l5 5L20 7",
 	close: "M6 6l12 12M18 6L6 18",
 	plus: "M12 5v14M5 12h14",
+	external: "M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5",
+	warning: "M12 3 2 20h20zM12 10v4M12 17h.01",
+	verified: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12l3 3 5-6",
 	cross: "M7 7l10 10M17 7L7 17",
 	up: "M12 19V5M6 11l6-6 6 6",
 	down: "M12 5v14M6 13l6 6 6-6",
@@ -99,6 +102,23 @@ export function iconButton(name: IconName, label: string, click: () => void, att
 	made.classList.add("icon-btn");
 	made.append(glyph(name));
 	return made;
+}
+
+// openLink is the small grey "external link" button after a URL's text:
+// a link opening in a new window, which the WUI's browser opens in a tab
+// and the GUI's desktop-web hands to the system's browser (its
+// Permissions.External, platform.OpenURI). Only http and https.
+export function openLink(url: string, attrs: Attrs = {}): HTMLElement | null {
+	if (!/^https?:\/\//i.test(url)) return null;
+	const made = h("a", { class: "icon-btn open-link", href: url, target: "_blank", rel: "noopener noreferrer", "aria-label": "Open " + url, title: "Open " + url, ...attrs });
+	made.addEventListener("click", (event) => event.stopPropagation());
+	made.append(glyph("external"));
+	return made;
+}
+
+// urlText is a URL as plain text, then its open button.
+export function urlText(url: string, attrs: Attrs = {}): HTMLElement {
+	return h("span", { class: "url-text" }, h("span", { class: "url" }, url), openLink(url, attrs));
 }
 
 // tile is the picture of an app with no icon: two initials on a gradient

@@ -318,11 +318,14 @@ type Answers struct {
 // Details is an app's details.
 type Details struct {
 	Row
-	Description string            `json:"description,omitempty"`
-	License     string            `json:"license,omitempty"`
-	Links       map[string]string `json:"links,omitempty"`
-	Channels    []string          `json:"channels,omitempty"`
-	Versions    []VersionInfo     `json:"versions"`
+	Description string `json:"description,omitempty"`
+	// License is the SPDX expression, LicenseURL the licence text's URL
+	// (the manifest's license.spdx and license.url).
+	License    string            `json:"license,omitempty"`
+	LicenseURL string            `json:"license_url,omitempty"`
+	Links      map[string]string `json:"links,omitempty"`
+	Channels   []string          `json:"channels,omitempty"`
+	Versions   []VersionInfo     `json:"versions"`
 	// Key is the publisher key's state: "pinned", "first-install",
 	// "changed" (updates stop until accepted).
 	Key string `json:"key,omitempty"`
@@ -576,6 +579,15 @@ type Publisher struct {
 	// Changed is a key the proof location shows that no signed rotation
 	// reaches: updates stop until it is accepted.
 	Changed *Key `json:"changed,omitempty"`
+	// Proof is the publisher's proof location (spec 3.1), the URL its ID
+	// names; Checked is when it was last read, ProofError why it could not
+	// be read the last time it was tried ("" when it was read).
+	Proof      string `json:"proof,omitempty"`
+	Checked    string `json:"checked,omitempty"`
+	ProofError string `json:"proof_error,omitempty"`
+	// VouchedChecked is when the registry that vouched (Vouched) checked
+	// the keys at the proof location, as its index says.
+	VouchedChecked string `json:"vouched_checked,omitempty"`
 }
 
 // Key is a publisher key.

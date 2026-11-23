@@ -1,9 +1,9 @@
 // node --test src/: the page's words, the same as the terminal UI's.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { Job, Row } from "./akapi.ts";
+import type { Details, Job, Row } from "./akapi.ts";
 import { gradientOf, gradients, initialsOf } from "./dom.ts";
-import { allowedChannels, badges, failureText, installCommand, installTip, mainAction, managed, ofText, permissionsText, phaseText, progressOf, sizeText, sortRows, storageText } from "./words.ts";
+import { allowedChannels, badges, keyShort, licenceName, proofResult, proven, failureText, installCommand, installTip, mainAction, managed, ofText, permissionsText, phaseText, progressOf, sizeText, sortRows, storageText } from "./words.ts";
 
 const row = (fields: Partial<Row>): Row => ({ id: "example.com/x", title: "X", summary: "", publisher: "example.com", ...fields });
 const job = (fields: Partial<Job>): Job => ({ id: "1", app: "example.com/x", kind: "install", phase: "queued", ...fields });
@@ -74,4 +74,25 @@ test("an app with no icon: two initials on a gradient its ID picks", () => {
 	assert.ok(gradients.includes(gradientOf("example.com/hello")));
 	const picked = new Set(["a/1", "a/2", "a/3", "a/4", "a/5", "a/6", "b/1", "b/2"].map(gradientOf));
 	assert.ok(picked.size > 2, "different IDs, different gradients");
+});
+
+test("licences as people read them", () => {
+	assert.equal(licenceName("LicenseRef-The-Free-License"), "The Free License");
+	assert.equal(licenceName("MIT"), "MIT");
+	assert.equal(licenceName("Apache-2.0"), "Apache-2.0");
+	assert.equal(licenceName("MIT OR LicenseRef-Own-Terms"), "MIT OR Own Terms");
+	assert.equal(licenceName(undefined), "");
+});
+
+test("the publisher's proof: proven, vouched, the result", () => {
+	const details = (trust: Partial<Details["trust"]>, key = "pinned"): Details =>
+		({ id: "example.com/x", title: "X", summary: "", publisher: "example.com", versions: [], key, trust: { id: "example.com", keys: [{ id: "abcdef0123456789", public: "x" }], ...trust } }) as Details;
+	assert.equal(proven(details({ checked: "2026-11-22T10:00:00Z" })), true);
+	assert.equal(proven(details({ checked: "2026-11-22T10:00:00Z", vouched: "test.example" })), false);
+	assert.equal(proven(details({ vouched: "test.example" })), false);
+	assert.equal(proven(details({ checked: "2026-11-22T10:00:00Z" }, "changed")), false);
+	assert.equal(proven(details({ checked: "2026-11-22T10:00:00Z", keys: [{ id: "a", public: "x", revoked: "2026-11-01" }] })), false);
+	assert.equal(proofResult(details({ checked: "2026-11-22T10:00:00Z" })), "read 2026-11-22");
+	assert.equal(proofResult(details({ proof_error: "no such host" })), "unreachable: no such host");
+	assert.equal(keyShort("abcdef0123456789"), "abcdef01…");
 });

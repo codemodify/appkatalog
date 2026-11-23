@@ -76,6 +76,7 @@ export interface Details {
 	answers?: Answers | null;
 	description?: string;
 	license?: string;
+	license_url?: string;
 	links?: Record<string, string> | null;
 	channels?: string[] | null;
 	versions: VersionInfo[] | null;
@@ -214,6 +215,10 @@ export interface Publisher {
 	pinned?: string;
 	vouched?: string;
 	changed?: Key | null;
+	proof?: string;
+	checked?: string;
+	proof_error?: string;
+	vouched_checked?: string;
 }
 
 export interface Registry {

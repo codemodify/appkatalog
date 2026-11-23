@@ -215,13 +215,32 @@ export function storageText(apps: number, old: number, cache: number): string {
 	return `Apps ${sizeText(apps)} (old versions ${sizeText(old)}) · Cache ${sizeText(cache)}`;
 }
 
-// keyText is the publisher key's state in words.
-export function keyText(details: Details): string {
+// licenceName is a licence as people read it: a LicenseRef-* identifier
+// without its prefix, its dashes as spaces ("LicenseRef-The-Free-License":
+// "The Free License"); SPDX-listed IDs and expressions as they are.
+export function licenceName(spdx: string | undefined): string {
+	return (spdx ?? "").replace(/LicenseRef-([A-Za-z0-9.-]+)/g, (_, name: string) => name.replaceAll("-", " ")).trim();
+}
+
+// keyShort is a key ID's short form (its first 8 characters).
+export const keyShort = (id: string): string => (id.length > 10 ? id.slice(0, 8) + "…" : id);
+
+// proven is whether the publisher's keys were proven by its proof
+// location: pinned from it (not a registry's word), no key change waiting,
+// no key revoked.
+export function proven(details: Details): boolean {
 	const trust = details.trust;
-	if (details.key === "changed" || trust?.changed) return "The publisher's key changed without a signed rotation: updates stop until you accept the new key.";
-	if (!trust?.id) return "Key not pinned yet: pinned at the first install.";
-	if (trust.vouched) return `Key vouched by ${trust.vouched}, pinned ${shortDate(trust.pinned)}`;
-	return `Key verified at ${details.publisher}, pinned ${shortDate(trust.pinned)}`;
+	if (!trust?.id || trust.vouched || !trust.checked || trust.changed || details.key === "changed") return false;
+	return !(trust.keys ?? []).some((key) => key.revoked);
+}
+
+// proofResult is what reading the proof location gave: "read <date>",
+// "unreachable: <why>", or "not read".
+export function proofResult(details: Details): string {
+	const trust = details.trust;
+	if (trust?.checked && !trust.proof_error) return "read " + shortDate(trust.checked);
+	if (trust?.proof_error) return "unreachable: " + trust.proof_error;
+	return "not read";
 }
 
 // allowedChannels are the channels a subscription takes: it and every

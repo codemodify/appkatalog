@@ -101,8 +101,10 @@ def smoke_tui(s, home, app_id):
         # the strip: its pictures' frames (their captions are the frames'
         # titles, which a small terminal may have scrolled away)
         strip = lambda: "Screen 1" in tui.screen_text() or tui.screen_text().count("╰───") >= 4
+        # the strip comes after the facts' Open buttons (Proof, the
+        # licence, the links): up to six Tabs
         tabs = 0
-        for _ in range(3):  # the first screenshot: the page scrolls to the strip (a busy desk may drop a key)
+        for _ in range(6):  # the first screenshot: the page scrolls to the strip (a busy desk may drop a key)
             tui.key("Tab")
             tabs += 1
             try:
