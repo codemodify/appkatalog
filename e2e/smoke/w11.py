@@ -50,7 +50,33 @@ func main() {
 
 GONE = r"""Get-Process | Where-Object { $_.Path -like "$env:USERPROFILE\.appkatalog\*" } | Stop-Process -Force
 Start-Sleep 1
-Remove-Item -Recurse -Force "$env:USERPROFILE\.appkatalog", "$env:LOCALAPPDATA\appkatalog" -ErrorAction SilentlyContinue"""
+Remove-Item -Recurse -Force "$env:USERPROFILE\.appkatalog", "$env:LOCALAPPDATA\appkatalog" -ErrorAction SilentlyContinue
+Remove-Item -Force "$env:USERPROFILE\.data\desktop-web\appkatalog.invalid\desktop-web-window.json" -ErrorAction SilentlyContinue"""
+
+# The program's notification icon (desktop-ui's message window, class
+# desktop-ui.StatusItem, its icon 1) and its rectangle, as desktop-web's
+# internal/e2e/run-windows.ps1 finds it; and a window moved and sized as a
+# person would (SetWindowPos), in the desktop session (the agent's run).
+TRAY_PS = r"""Add-Type @'
+using System; using System.Runtime.InteropServices;
+public static class AkTray {
+	[StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+	[StructLayout(LayoutKind.Sequential)] public struct NOTIFYICONIDENTIFIER { public int Size; public IntPtr Wnd; public uint ID; public Guid Item; }
+	[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+	[DllImport("shell32.dll")] public static extern int Shell_NotifyIconGetRect(ref NOTIFYICONIDENTIFIER id, out RECT rect);
+	[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+	[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int w, int h, uint flags);
+	public static string Icon() {
+		IntPtr w = FindWindowEx(new IntPtr(-3), IntPtr.Zero, "desktop-ui.StatusItem", null);
+		if (w == IntPtr.Zero) return "none";
+		NOTIFYICONIDENTIFIER id = new NOTIFYICONIDENTIFIER(); id.Size = Marshal.SizeOf(typeof(NOTIFYICONIDENTIFIER)); id.Wnd = w; id.ID = 1;
+		RECT r; if (Shell_NotifyIconGetRect(ref id, out r) != 0) return "none";
+		return r.Left + " " + r.Top + " " + (r.Right - r.Left) + " " + (r.Bottom - r.Top);
+	}
+}
+'@
+[AkTray]::SetProcessDPIAware() | Out-Null
+"""
 
 
 def packager(s, cwd, *args):
@@ -111,6 +137,90 @@ def fixtures(s, work):
     packager(s, work, "registry", "build", str(registry), "--index-key", str(keys / "index.key"))
     s.push(registry, s.win)
     return url, public["root"], publisher_key
+
+
+def tray_rect(s):
+    """The notification icon's rectangle (x, y, w, h), None while there is none."""
+    code, out = s.call("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", TRAY_PS + "[AkTray]::Icon()"], timeout=60)
+    line = out.strip().splitlines()[-1] if out.strip() else "none"
+    return None if line.startswith("none") else tuple(int(v) for v in line.split())
+
+
+def tray_click(s):
+    """A click on the icon's middle; Windows 11 keeps a new icon in the
+    overflow: its rectangle is then the overflow's button, and the icon is
+    clicked again where the flyout shows it (as desktop-web's e2e)."""
+    icon = s.wait("the notification icon", lambda: tray_rect(s), timeout=30, every=2)
+    s.agent.ask({"op": "click", "x": icon[0] + icon[2] // 2, "y": icon[1] + icon[3] // 2, "button": "left"})
+    time.sleep(0.9)
+    moved = tray_rect(s)
+    if moved and moved != icon:
+        s.agent.ask({"op": "click", "x": moved[0] + moved[2] // 2, "y": moved[1] + moved[3] // 2, "button": "left"})
+        time.sleep(0.6)
+        return moved
+    return icon
+
+
+def place(s, hwnd, x, y, width, height):
+    """The window moved and sized as a person would leave it."""
+    s.call("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+                              TRAY_PS + f"[AkTray]::SetWindowPos([IntPtr]{hwnd}, [IntPtr]::Zero, {x}, {y}, {width}, {height}, 0x14) | Out-Null"], timeout=60)
+
+
+def distance(a, b):
+    """The gap between two rectangles (x, y, w, h), 0 when they touch."""
+    dx = max(b[0] - (a[0] + a[2]), a[0] - (b[0] + b[2]), 0)
+    dy = max(b[1] - (a[1] + a[3]), a[1] - (b[1] + b[3]), 0)
+    return max(dx, dy)
+
+
+def tray_and_memory(s, first):
+    """desktop-web's TrayToggleBeside (R396) and RememberWindow (R397) in
+    the GUI with its real tray: a click hides the window in use, the next
+    shows it beside the icon, the next hides it; a size and place the
+    person gives it come back at the next start, the tray's place never."""
+    first.program.stop()
+    tray = {"GOFRAMEWORK_DESKTOP_UI_TRAY": "real"}
+    with s.step("a tray click hides the window, the next shows it beside the icon, the next hides it (R396)", timeout=180):
+        gui = s.gui("gui-tray", "appkatalog-gui", env=tray)
+        s.wait("its window", lambda: gui.window(quiet=True), timeout=60, every=2)
+        shown = lambda: bool(gui.windows())
+        tray_click(s)
+        s.wait("hidden by the click", lambda: not shown(), timeout=15, every=1)
+        icon = tray_click(s)
+        s.wait("shown by the next", shown, timeout=15, every=1)
+        w = gui.window()
+        s.note(f"tray: the icon at {icon}, the window at {w['outer']}, the work area {s.area}")
+        s.check(distance(tuple(w["outer"]), icon) <= 40, "the window beside the icon", f"window {w['outer']}, icon {icon}")
+        ax, ay, aw, ah = s.area
+        x, y, ww, wh = w["outer"]
+        s.check(x >= ax - 8 and y >= ay - 8 and x + ww <= ax + aw + 8 and y + wh <= ay + ah + 8, "inside the work area", f"window {w['outer']}, work area {s.area}")
+        gui.shot("tray-beside")
+        tray_click(s)
+        s.wait("hidden by the third", lambda: not shown(), timeout=15, every=1)
+        gui.program.stop()
+    with s.step("a size and place the person gives the window come back at the next start; the tray's place is not kept (R397)", timeout=240):
+        gui = s.gui("gui-remember", "appkatalog-gui", env=tray)
+        w = s.wait("its window", lambda: gui.window(quiet=True), timeout=60, every=2)
+        place(s, w["hwnd"], 150, 60, 560, 620)
+        s.wait("moved and sized", lambda: abs(gui.window()["outer"][2] - 560) <= 4 and abs(gui.window()["outer"][0] - 150) <= 4, timeout=10, every=1,
+               seen=lambda: gui.window()["outer"])
+        given = tuple(gui.window()["outer"])
+        time.sleep(4)  # desktop-web looks every 2 s
+        tray_click(s)  # in use: hidden
+        s.wait("hidden", lambda: not gui.windows(), timeout=15, every=1)
+        tray_click(s)  # shown beside the icon: a place not to keep
+        s.wait("shown beside the icon", lambda: bool(gui.windows()), timeout=15, every=1)
+        s.note(f"remember: given {given}, beside the tray {gui.window()['outer']}")
+        time.sleep(4)
+        gui.program.stop()
+        again = s.gui("gui-again", "appkatalog-gui", env=tray)
+        w = s.wait("its window at the next start", lambda: again.window(quiet=True), timeout=60, every=2)
+        s.note(f"remember: the next start at {w['outer']}")
+        s.check(abs(w["outer"][2] - given[2]) <= 4 and abs(w["outer"][3] - given[3]) <= 4, "the size given back", f"{w['outer']} after {given}")
+        s.check(abs(w["outer"][0] - given[0]) <= 4 and abs(w["outer"][1] - given[1]) <= 4, "the place given back, not the tray's", f"{w['outer']} after {given}")
+        again.shot("remembered")
+        again.program.stop()
 
 
 def ak(s, *args, ok=True):
@@ -205,6 +315,7 @@ def run(s, progid):
             s.check(details and not off, "the Details buttons on the screen", f"{len(details)} found, off: {off}")
         with s.step("a screenshot of the GUI"):
             gui.shot("main")
+        tray_and_memory(s, gui)
 
     with s.step("remove takes the entry, file type, scheme and shim away", timeout=120):
         ak(s, "remove", APP)

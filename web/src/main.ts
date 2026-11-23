@@ -54,16 +54,6 @@ let fetchAgain = false;
 
 restore();
 
-// --- the GUI's window: its size kept as the person leaves it (gui/window.go) ------
-
-{
-	let sizeTimer = 0;
-	window.addEventListener("resize", () => {
-		clearTimeout(sizeTimer);
-		sizeTimer = window.setTimeout(() => void guiCall<void>("windowSize", window.innerWidth, window.innerHeight)?.catch(() => undefined), 600);
-	});
-}
-
 // --- the window's own title bar in the GUI (desktop-web, the page draws it) ---------
 
 interface DesktopWeb {

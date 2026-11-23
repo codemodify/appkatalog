@@ -193,8 +193,9 @@ def smoke_gui(s, home, work, publish, release, run, offline):
         narrow = gui.resize(340, 640)
         settle(s, gui, "list-340-selected")
         s.note(f"gui: narrow at {narrow[0]}x{narrow[1]}")
-        kept = home.folder / ".config/appkatalog/appkatalog-gui-window.json"
-        s.wait("the size kept", lambda: kept.exists() and '"width":3' in kept.read_text().replace(" ", ""), timeout=10,
+        # desktop-web's RememberWindow (R397) keeps it, looked at every 2 s
+        kept = home.folder / ".data/desktop-web/appkatalog.invalid/desktop-web-window.json"
+        s.wait("the size kept (desktop-web-window.json)", lambda: kept.exists() and "340" in kept.read_text(), timeout=10,
                seen=lambda: kept.read_text() if kept.exists() else "none")
         gui.resize(440, 640)
         settle(s, gui, "list-440")
@@ -231,6 +232,24 @@ name=$(busctl --user list --no-legend 2>/dev/null | awk '/StatusNotifierItem/ {{
 echo "$name" > $out/sni-name
 if [ -n "$name" ]; then
 	busctl --user --json=short get-property "$name" /StatusNotifierItem org.kde.StatusNotifierItem IconPixmap > $out/pixmap.json 2> $out/pixmap.err
+fi
+# the tray's click (StatusNotifierItem's Activate) toggles the window
+# (desktop-web's TrayToggleBeside, R396): on Wayland no place to give it,
+# so it is hidden, then shown where the desktop puts it, then hidden
+viewable() {{
+	for id in $(xwininfo -root -tree 2>/dev/null | awk '/appkatalog/ {{print $1}}'); do
+		xwininfo -id $id 2>/dev/null | awk '/Map State/ {{print $3}}'
+	done | grep -c IsViewable
+}}
+if [ -n "$name" ] && command -v xwininfo >/dev/null; then
+	{{
+		echo "before $(viewable)"
+		for click in 1 2 3; do
+			busctl --user call "$name" /StatusNotifierItem org.kde.StatusNotifierItem Activate ii 0 0 2>&1
+			sleep 3
+			echo "click$click $(viewable)"
+		done
+	}} > $out/toggle.txt 2>&1
 fi
 command -v plasmashell > $out/plasmashell 2>&1
 echo done > $out/done
@@ -315,6 +334,13 @@ def smoke_gui_kwin(s, program):
             s.check((out / "alive").exists(), "the GUI still runs after 25 s", gui_log[-800:])
             s.check("BadWindow" not in gui_log and "X Error" not in gui_log, "no X error", gui_log[-800:])
             tray_icon(s, out)
+            toggle = (out / "toggle.txt").read_text() if (out / "toggle.txt").exists() else ""
+            s.note(f"kwin: the tray's toggle: {toggle.strip()!r}")
+            if toggle:
+                seen = dict(line.split(" ", 1) for line in toggle.strip().splitlines() if " " in line)
+                shown = lambda key: seen.get(key, "0").strip() not in ("", "0")
+                s.check(shown("before") and not shown("click1") and shown("click2") and not shown("click3"),
+                        "a tray click hides the window, the next shows it (where the desktop puts it), the next hides it (R396)", toggle)
             tree = (out / "tree.txt").read_text(errors="replace")
             if "no xwininfo" in tree:
                 s.note("kwin: no xwininfo in desk: the window's server and frame not read")
