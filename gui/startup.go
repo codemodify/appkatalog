@@ -20,6 +20,8 @@ import (
 // GUI's other files, so the question is asked once.
 type startupSetting struct {
 	places disk.Places
+	// goos is the system the entry is for; "" is this one (tests set it)
+	goos string
 }
 
 type startupState struct {
@@ -32,7 +34,11 @@ func (thisRef *startupSetting) answerFile() string {
 }
 
 func (thisRef *startupSetting) entry() (string, error) {
-	switch runtime.GOOS {
+	goos := thisRef.goos
+	if goos == "" {
+		goos = runtime.GOOS
+	}
+	switch goos {
 	case "linux", "freebsd", "openbsd", "netbsd":
 	default:
 		return "", errors.New("starting at login is not built for this system yet (goframework R304)")
@@ -60,11 +66,19 @@ func (thisRef *startupSetting) state() startupState {
 	return state
 }
 
-// change writes or removes the autostart entry and keeps the answer.
+// change writes or removes the autostart entry and keeps the answer,
+// always: where no entry can be made (Windows and macOS until goframework
+// R304) a "no" is kept as any other, and a "yes" is kept as asked (not on)
+// with the error, so the question is never asked again at the next start
+// (it came back at each start on Windows, where the answer was dropped
+// with the entry's error).
 func (thisRef *startupSetting) change(on bool) error {
 	entry, err := thisRef.entry()
 	if err != nil {
-		return err
+		if on {
+			return errors.Join(err, thisRef.keep(startupState{Asked: true}))
+		}
+		return thisRef.keep(startupState{Asked: true})
 	}
 	if on {
 		exe, err := os.Executable()
@@ -82,7 +96,12 @@ func (thisRef *startupSetting) change(on bool) error {
 	} else if err := os.Remove(entry); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	data, _ := json.Marshal(startupState{On: on, Asked: true})
+	return thisRef.keep(startupState{On: on, Asked: true})
+}
+
+// keep writes the answer to gui.json.
+func (thisRef *startupSetting) keep(state startupState) error {
+	data, _ := json.Marshal(state)
 	if err := os.MkdirAll(thisRef.places.Config, 0o700); err != nil {
 		return err
 	}

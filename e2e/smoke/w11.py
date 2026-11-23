@@ -184,6 +184,11 @@ def tray_and_memory(s, first):
     with s.step("a tray click hides the window, the next shows it beside the icon, the next hides it (R396)", timeout=180):
         gui = s.gui("gui-tray", "appkatalog-gui", env=tray)
         s.wait("its window", lambda: gui.window(quiet=True), timeout=60, every=2)
+        # the first start's question was answered (No) by the round's first
+        # GUI: a later start never asks again (it did on Windows, the answer
+        # dropped with the autostart entry's error)
+        s.wait("the list", lambda: "AK Note" in " ".join(gui.texts()), timeout=60, every=2, seen=lambda: gui.texts()[:30])
+        s.check(not gui.find("Start at login", "button"), "the start at login question not asked again", gui.texts()[:30])
         shown = lambda: bool(gui.windows())
         tray_click(s)
         s.wait("hidden by the click", lambda: not shown(), timeout=15, every=1)
@@ -217,6 +222,8 @@ def tray_and_memory(s, first):
         again = s.gui("gui-again", "appkatalog-gui", env=tray)
         w = s.wait("its window at the next start", lambda: again.window(quiet=True), timeout=60, every=2)
         s.note(f"remember: the next start at {w['outer']}")
+        s.wait("the list again", lambda: "AK Note" in " ".join(again.texts()), timeout=60, every=2, seen=lambda: again.texts()[:30])
+        s.check(not again.find("Start at login", "button"), "the start at login question not asked at the next start either", again.texts()[:30])
         s.check(abs(w["outer"][2] - given[2]) <= 4 and abs(w["outer"][3] - given[3]) <= 4, "the size given back", f"{w['outer']} after {given}")
         s.check(abs(w["outer"][0] - given[0]) <= 4 and abs(w["outer"][1] - given[1]) <= 4, "the place given back, not the tray's", f"{w['outer']} after {given}")
         again.shot("remembered")
