@@ -369,6 +369,31 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
     ak-rows2 failed the GUI's corners step, the change under 1% of the
     picture, fixed). Screenshots: vm/{gui,wui}-settings-<theme>-<corners>.png.
     try/appkatalog rebuilt.
+- **2026-11-22, the owner's third round** (e15152d):
+  - Rows (GUI, WUI, TUI): title / install line / versions; no ID line
+    (the install line holds it); the version pair and badges are the third
+    line, actions at the right, icon centred. Not installed: agoratool's
+    three crosses in red (its U+26CC between middle dots; **choice:** drawn
+    as SVG lines in the page, as neither GoFramework font has U+26CC;
+    `×·×·×` in the TUI); none published: the same, muted.
+  - Settings: no "powered by" footer (the TUI keeps its About credit: it
+    has no footer); groups and contents tighter to the dialog's sides.
+  - Details (GUI, WUI): header icon, title, "by" publisher, install/update
+    and close; **run and remove left the header:** run is the row's icon
+    (and Ctrl+Enter), removing is each version's trash in Versions (and
+    Delete), where agoratool has them. Overview in agoratool's panels
+    (summary+description; facts grid: publisher, app ID, licence, links,
+    asks for, data, key; registry; screenshots). Versions: settings panels,
+    then a striped table: number (latest)/(active)/(installed) and folder,
+    "released:", channels and size, then check, trash/download, changelog
+    in fixed places. TUI: head is title, "by" publisher, install line with
+    Install/Update at the right (Open and Remove… gone), publisher and
+    registries in Overview, versions "2.0 (latest) (active)  released: ...".
+  - Checked: race tests, vet ×4, node tests; **gate PASS desk and w11**
+    (scratchpad ak-r3d, 378 s). Earlier tries: ak-r3a (the GUI update step's
+    picture changes under 1% now: fixed), ak-r3c (infra: the WUI's port
+    50140 was taken in desk, left by the run I stopped; passed next run).
+    try/appkatalog rebuilt.
 
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS
