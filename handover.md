@@ -394,6 +394,30 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
     picture changes under 1% now: fixed), ak-r3c (infra: the WUI's port
     50140 was taken in desk, left by the run I stopped; passed next run).
     try/appkatalog rebuilt.
+- **2026-11-22, the owner's fourth round: the details** (af37ee9):
+  - No `appk install` line in the details (the row has it).
+  - URLs: text, then a grey icon-only external-link button. GUI/WUI: an
+    `<a target=_blank>`; the WUI's browser opens a tab, the GUI's
+    desktop-web hands a new-window navigation outside its origin to the
+    system's browser (Permissions.External = ExternalBrowser,
+    platform.OpenURI): the framework's way, nothing hand-rolled. TUI: the
+    URL and an Open button through system-open (sysopen.URI, https/http
+    only; file:// registry URLs get no button).
+  - Publisher: status icon (green check: proven by the proof location,
+    i.e. pinned from it, read, no change, no revoked key; amber warning
+    otherwise), name, then Proof (URL, open, "read <date>" /
+    "unreachable: <why>"), Vouched by (registry, URL, checked date; only
+    when vouching was used), Key (short ID, full in tooltip, pinned date).
+    The daemon now keeps the proof's last error and the vouching index's
+    checked time in trust.json and sends Proof/Checked/ProofError/
+    VouchedChecked in akapi.Publisher.
+  - App "Hello (example.com/hello)"; Licence: LicenseRef-* as words, SPDX
+    as is, the manifest's `license.url` (the format has it) with open;
+    links and registries with their URLs.
+  - Gate PASS desk and w11 (scratchpad ak-r4c, 414 s). The gate shows only
+    the vouched (warning) case: the VM has no network, so no proof
+    location is ever read (a proven case needs an HTTPS proof server the
+    daemon trusts; not in the gate). try/appkatalog rebuilt.
 
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS
