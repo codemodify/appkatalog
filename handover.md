@@ -486,7 +486,16 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   KWin the toggle by the tray's Activate. No 0xC0000005 seen. Ledger: R396
   and R397 closed (goframework 1b5359c). The w11 tray GUI showed the first
   start's question again (gui-tray-tray-beside.png): its answer from the
-  first GUI of the round was not kept there; to look at.
+  first GUI of the round was not kept there; fixed in b1e4120 (below).
+- **2026-11-23, the start-at-login question came back on Windows**
+  (b1e4120): startupSetting.change returned the autostart entry's error
+  (R304: no entry on Windows/macOS yet) before writing gui.json, so "No"
+  was never kept there. The answer is now always kept (a "yes" where no
+  entry can be made: kept as asked, the error returned). gui.json is the
+  only copy (the daemon holds none). TestStartupAnswerKept (Linux and
+  Windows, answer then restart); the w11 gate's later GUI starts check
+  the question is not asked. Gate PASS desk and w11 (ak-r9a, 2071 s, most
+  of it waiting for w11's lock). try/appkatalog rebuilt.
 
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS
