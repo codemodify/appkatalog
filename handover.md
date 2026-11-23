@@ -469,6 +469,24 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   showMain) and windows the app cannot reach (no tray-click hook, no
   Visible/focus query, no placement). The coordinator has the framework
   agent adding a desktop-web option; adopt it when it lands.
+- **2026-11-23, R396 and R397 adopted** (bb839b2): appkatalog-gui sets
+  desktop-web 274f4d4's `TrayClick: desktopweb.TrayToggleBeside` (a tray
+  click hides the window in use, else shows it beside the icon; Wayland:
+  where the desktop puts it) and `RememberWindow: true` (size and, on
+  Windows/X11, place kept in `~/.data/desktop-web/appkatalog.invalid/
+  desktop-web-window.json`, held to the work area; the tray's place never
+  kept); 440x640 is the first start's size. gui/window.go, the windowSize
+  binding and the page's report are gone; an old
+  appkatalog-gui-window.json is ignored. appkatalog's own bounds
+  (320x400..1366x768) cannot be set: desktop-web has no min/max. desk's fat
+  wrapper rebuilt (`vm.py lock --wait 1800 desk -- python3
+  tools/desktop-web-fat.py build`; try/ rebuilds its own when stale). Gate
+  PASS desk and w11 (ak-r8a, 511 s): w11 the toggle beside the icon in the
+  overflow flyout and the memory (the tray's place not kept); desk under
+  KWin the toggle by the tray's Activate. No 0xC0000005 seen. Ledger: R396
+  and R397 closed (goframework 1b5359c). The w11 tray GUI showed the first
+  start's question again (gui-tray-tray-beside.png): its answer from the
+  first GUI of the round was not kept there; to look at.
 
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS
