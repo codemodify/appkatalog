@@ -67,8 +67,10 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
         s.check("2.1" in hello and "2.0" in hello, "hello's version pair, 2.1 -> 2.0", hello)
         s.check(page.eval(f"!!{row(APP)}.querySelector('.installed.old')"), "the installed version red")
         s.check(page.eval(f"{row(APP)}.querySelector('button.update')?.getAttribute('aria-label') === 'Update Hello'"), "the update icon, named Update")
-        # the owner's row (2026-11-22): Title (summary), the ID, the install command; icons run, download/update, copy, info
-        s.check("Hello (Says hello)" in hello and APP in hello and f"appk install {APP}" in hello, "hello's three lines", hello)
+        # the owner's row (2026-11-22): the title alone, the ID, the install command; icons run, download/update, copy, info; no registry
+        s.check(page.eval(f"{row(APP)}.querySelector('.title').textContent") == "Hello" and APP in hello and f"appk install {APP}" in hello, "hello's three lines", hello)
+        s.check("Says hello" not in hello and "Test registry" not in hello and "test.example" not in hello
+                and not page.eval(f"!!{row(APP)}.querySelector('.summary')"), "no summary, no registry on the row", hello)
         names = page.eval(f"[...{row(APP)}.querySelectorAll('.actions button')].map(b => b.getAttribute('aria-label')).join('|')")
         s.check(names == "Start Hello|Update Hello|Copy the install command|Details", "the row's icons in order, named", names)
         greet = text_of(page, GREET)

@@ -44,7 +44,7 @@ func mainOf(row akapi.Row, job *akapi.Job) action {
 }
 
 // appRow is a row of the list (spec 6.9; three lines, the owner,
-// 2026-11-22): "Title (summary)" with, at the right, the version pair or
+// 2026-11-22): the title with, at the right, the version pair or
 // the job's progress and the row's action button; the full app ID and the
 // badges; the install command after a prompt's $, with Copy at the right.
 // A failed job's error under them, in red, with Retry. It takes the focus:
@@ -272,7 +272,7 @@ func (thisRef *appRow) Paint(painter *ui.Painter) {
 	statusX := max(end-statusWidth-1, 0)
 	painter.Area(ui.Rect{X: statusX, Width: max(end-statusX, 0), Height: 1}).Spans(0, 0, status...)
 
-	// the first line: the title, bold, and its summary in parentheses
+	// the first line: the title, bold (the owner, 2026-11-22: the title alone)
 	left := painter.Area(ui.Rect{Width: max(statusX-2, 0), Height: 1})
 	marker := "  "
 	if selected {
@@ -287,10 +287,7 @@ func (thisRef *appRow) Paint(painter *ui.Painter) {
 	model := painter.Model()
 	room := max(statusX-2-x, 0)
 	name := model.Truncate(titleOf(row), room, "…")
-	x += left.Text(x, 0, name, title)
-	if row.Summary != "" && room-painter.Width(name) > 4 {
-		left.Text(x, 0, model.Truncate(" ("+row.Summary+")", room-painter.Width(name), "…)"), on(theme.Muted))
-	}
+	left.Text(x, 0, name, title)
 
 	// the second line: the full ID (never cut while there is room), the badges
 	second := painter.Area(ui.Rect{Y: 1, Width: width, Height: 1})

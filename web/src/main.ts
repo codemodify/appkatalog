@@ -11,7 +11,7 @@ import { button, glyph, h, icon, iconButton, picture } from "./dom.ts";
 import { openDetails, refreshDetails, detailsOpen } from "./details.ts";
 import { openRemove } from "./remove.ts";
 import { openSettings, refreshSettings } from "./settings.ts";
-import { cancel, call, copyButton, guiCall, install, jobFor, onCatalogue, onJobs, openApp, registryName, retry, running, state, tellCatalogue, tellJobs, update, updateAll } from "./store.ts";
+import { cancel, call, copyButton, guiCall, install, jobFor, onCatalogue, onJobs, openApp, retry, running, state, tellCatalogue, tellJobs, update, updateAll } from "./store.ts";
 import { badges, failureText, installCommand, installTip, isInstalled, mainAction, managed, over, phaseText, progressOf, sortRows, storageText, titleOf } from "./words.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -177,9 +177,10 @@ function showRows(): void {
 }
 
 // drawRow draws a row anew in its element (kept, so the list never jumps):
-// the icon centred on three lines, "Title (summary)", the app ID, the
-// install command; at the right the actions as icons (run, download or
-// update, copy, details), the version pair and the registry's chip.
+// the icon centred on three lines, the title, the app ID, the install
+// command; at the right the actions as icons (run, download or update,
+// copy, details), the version pair and the badges (the owner, 2026-11-22:
+// no summary, no registry on the row; the details show them).
 function drawRow(row: Row): HTMLElement {
 	let element = rowElements.get(row.id);
 	if (!element) {
@@ -205,19 +206,13 @@ function drawRow(row: Row): HTMLElement {
 		side.append(actionsOf(row));
 	}
 	const under = h("div", { class: "under" }, versionPair(row));
-	const names = row.registries ?? [];
-	if (names.length) {
-		const extra = names.length > 1 ? ` +${names.length - 1}` : "";
-		under.append(h("span", { class: "chip", title: "Listed by " + names.map(registryName).join(", ") }, registryName(names[0]) + extra));
-	}
 	for (const badge of badges(row)) under.append(h("span", { class: badge.warn ? "chip warn" : "chip" }, badge.text));
 	side.append(under);
 
 	const command = installCommand(row.id);
 	element.replaceChildren(
 		picture(row.icon, title, "icon", row.id),
-		h("div", { class: "title", title: row.summary ? `${title} (${row.summary})` : title },
-			h("span", { class: "name" }, title), row.summary ? h("span", { class: "summary" }, ` (${row.summary})`) : null),
+		h("div", { class: "title", title }, h("span", { class: "name" }, title)),
 		h("div", { class: "id", title: publisher }, row.id),
 		h("div", { class: "command" }, glyph("terminal"), h("code", {}, command)),
 		side,
@@ -236,8 +231,7 @@ function drawRow(row: Row): HTMLElement {
 // while an update waits; "not installed" as plain text.
 function versionPair(row: Row): HTMLElement {
 	const pair = h("div", { class: "pair" });
-	const registry = registryName(row.source || (row.registries ?? [])[0] || "");
-	if (row.latest) pair.append(icon("cloud", `Latest in ${registry} on ${row.channel || "stable"}`), h("span", { class: "latest" }, row.latest));
+	if (row.latest) pair.append(icon("cloud", `Latest on ${row.channel || "stable"}`), h("span", { class: "latest" }, row.latest));
 	if (isInstalled(row)) {
 		if (row.latest) pair.append(h("span", { class: "muted", "aria-hidden": "true" }, "→"));
 		pair.append(icon("pc", row.update ? "Installed and active: an update waits" : "Installed and active"),

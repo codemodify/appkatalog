@@ -176,7 +176,7 @@ def run(s, progid):
         s.check("aknote:hello-from-a-link" in handled, "what it was given", handled)
 
     gui = None
-    with s.step("the GUI (WebView2) shows the daemon's list over the relay (AK Note, Test registry)", timeout=120):
+    with s.step("the GUI (WebView2) shows the daemon's list over the relay (AK Note, its row's icons)", timeout=120):
         gui = s.gui("gui", "appkatalog-gui")
 
         def listed():
@@ -185,9 +185,9 @@ def run(s, progid):
                 s.note("the GUI's first start asked; No")
                 gui.press("No", "button")
             names = " ".join(gui.texts())
-            return "AK Note" in names and "Test registry" in names
+            return "AK Note" in names and "Copy the install command" in names  # the row has no registry since 2026-11-22
         # its loopback server has no /clients: the list can only have come over the relay
-        s.wait("AK Note and Test registry in the window", listed, timeout=90, every=3, seen=lambda: gui.texts()[:40])
+        s.wait("AK Note's row in the window", listed, timeout=90, every=3, seen=lambda: gui.texts()[:40])
         gui.dump("list")
     if gui is not None:
         with s.step("the GUI's window opens centred in the work area, inside it (goframework R333)"):

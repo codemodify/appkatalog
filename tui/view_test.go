@@ -109,9 +109,11 @@ func TestTheList(t *testing.T) {
 	if cell := driver.Cell(x, y); cell.Style.Foreground == driver.Cell(x-5, y).Style.Foreground {
 		t.Errorf("the installed version waiting for an update is not in its own colour (red): %+v", cell.Style)
 	}
-	if zeta, ids, command, _ := rowOf(driver, "example.com/zeta"); !inOrder(zeta, "Zeta (Searches files)", "1.4.0", "not installed", "Install 3.1 MB") ||
+	if zeta, ids, command, _ := rowOf(driver, "example.com/zeta"); !inOrder(zeta, "Zeta", "1.4.0", "not installed", "Install 3.1 MB") ||
 		!strings.Contains(ids, "example.com/zeta") || !inOrder(command, "$ appk install example.com/zeta", "Copy") {
 		t.Fatalf("the row not installed:\n%s\n%s\n%s", zeta, ids, command)
+	} else if row := zeta + ids + command; strings.Contains(row, "Searches files") || strings.Contains(row, "test.example") {
+		t.Fatalf("the row shows the summary or the registry (the owner, 2026-11-22: the title alone, no registry):\n%s\n%s\n%s", zeta, ids, command)
 	}
 	if hello, _, _, _ := rowOf(driver, "example.com/hello"); !inOrder(hello, "Hello", "2.0 -> 2.0", "Open") || strings.Contains(hello, "Update") {
 		t.Fatalf("the installed row: %q", hello)
