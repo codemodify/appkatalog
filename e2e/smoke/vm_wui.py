@@ -77,12 +77,23 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
         tip = page.eval(f"{row(GREET)}.querySelector('button.download')?.title ?? ''")
         s.check(page.eval(f"{row(GREET)}.querySelectorAll('.not-installed svg.cross').length") == 3 and "download 8 MB" in tip,
                 "greet: not installed as agoratool's three red crosses, the download icon's tip with the size", f"{greet} / {tip}")
-        # the owner's rows (2026-11-22, round 3): title / install line / versions; no ID line
+        # the owner's rows (2026-11-23): title / install line at the left, the versions under the icons
         lines = page.eval(f"[...{row(APP)}.children].map(c => c.className).join('|')")
-        s.check(lines.startswith(("icon|title|command|versions|side", "icon tile|title|command|versions|side")) and not page.eval(f"!!{row(APP)}.querySelector('.id')"),
-                "hello's lines: title, install line, versions; no ID line", lines)
+        s.check(lines.startswith(("icon|title|command|side", "icon tile|title|command|side")) and page.eval(f"!!{row(APP)}.querySelector('.side .actions + .versions')"),
+                "hello's lines: title, install line; the versions under the icons", lines)
+        sizes = page.eval(f"[getComputedStyle({row(APP)}.querySelector('.title .name')).fontSize, getComputedStyle({row(APP)}.querySelector('.command code')).fontSize, getComputedStyle({row(APP)}.querySelector('.pair')).fontSize].join('|')")
+        title_px, command_px, pair_px = (float(x.rstrip("px")) for x in sizes.split("|"))
+        s.check(command_px <= title_px * 0.8 and pair_px <= title_px * 0.8, "the lines under the title clearly smaller", sizes)
+        # the toolbar: Registries, Installed, Sort, then the search; Ctrl+Shift+S sorts by package and back
+        order = page.eval("[...document.querySelector('.filters').children].map(c => c.id || c.querySelector('select,input')?.id).join('|')")
+        s.check(order == "registry-filter|installed-only|sort|search", "the toolbar's order", order)
+        s.check(page.eval("document.getElementById('sort').value") == "name", "sorted by name by default")
+        page.key("S", modifiers=10, code="KeyS")  # Ctrl+Shift
+        page.wait("sorted by package", "document.getElementById('sort').value === 'id' && localStorage.getItem('appkatalog-sort') === 'id'", timeout=5)
+        page.key("S", modifiers=10, code="KeyS")
+        page.wait("sorted by name again", "document.getElementById('sort').value === 'name'", timeout=5)
         s.check(page.eval(f"{row(GREET)}.querySelector('button.run').disabled"), "no run before it is installed")
-        s.check(page.eval("document.getElementById('installed-label').textContent") == "Installed only (1)", "the update count")
+        s.check(page.eval("document.getElementById('installed-label').textContent") == "Installed (1)", "the update count")
         s.check(not page.eval("document.getElementById('update-all').hidden") and page.eval("document.getElementById('update-count').textContent") == "1",
                 "Update all, its count 1, while an update waits")
         s.check(page.eval("document.title") == "App Katalog (1)", "the page's title", page.eval("document.title"))

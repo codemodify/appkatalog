@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"image"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -69,6 +70,11 @@ type view struct {
 	// openCommand starts an installed app's main command (Open); tests
 	// stand in for it.
 	openCommand func(command string) error
+	// sortBy is the list's order, "name" or "id" (the package name),
+	// sortField its choice in the toolbar; lastWords the search shown
+	sortBy    string
+	sortField *widgets.SelectField
+	lastWords string
 	// openURL opens a web address in the system's browser (system-open:
 	// the framework's opener for a terminal UI's link); tests stand in.
 	openURL func(url string) error
@@ -94,7 +100,8 @@ func openShim(command string) error {
 var pageKeys = []struct{ name, title, key string }{
 	{"page.search", "Search", "ctrl+f"},
 	{"page.main", "Install, Update or Open", "ctrl+enter"},
-	{"page.installed", "Installed only", "ctrl+i"},
+	{"page.installed", "Installed", "ctrl+i"},
+	{"page.sort", "Sort by name or package", "ctrl+shift+s"},
 	{"page.updateAll", "Update all", "ctrl+shift+u"},
 	{"page.refresh", "Refresh", "f5"},
 	{"page.settings", "Settings", "ctrl+,"},
@@ -124,7 +131,8 @@ func (thisRef *view) build() ui.Widget {
 	top.SetGap(2)
 	top.SetHeight(ui.Cells(1))
 
-	// Search, Installed only (N), Registries
+	// Registries, Installed (N), Sort, Search filling the rest (the
+	// owner, 2026-11-23)
 	thisRef.search = widgets.NewInput("Search apps")
 	thisRef.search.SetWidth(ui.Fill(1))
 	thisRef.search.OnChange(func(string) { thisRef.searchSoon() })
@@ -133,18 +141,26 @@ func (thisRef *view) build() ui.Widget {
 			thisRef.openDetails(row.ID)
 		}
 	})
-	thisRef.installed = widgets.NewCheckbox("Installed only (0)", false, func(bool) { thisRef.fetch() })
+	thisRef.installed = widgets.NewCheckbox("Installed (0)", false, func(bool) { thisRef.fetch() })
+	thisRef.sortField = widgets.NewSelectField(sortTitles...)
+	thisRef.sortBy = loadSort(thisRef.prefsPath())
+	thisRef.sortField.SetValue(slices.Index(sortKeys, thisRef.sortBy))
+	thisRef.sortField.OnChange(func(any) {
+		if index := thisRef.sortField.Index(); index >= 0 && sortKeys[index] != thisRef.sortBy {
+			thisRef.setSort(sortKeys[index])
+		}
+	})
 	thisRef.registry = widgets.NewSelectField("All")
 	thisRef.registry.SetValue(0)
 	thisRef.registryIDs = []string{""}
 	thisRef.registry.OnChange(func(any) { thisRef.fetch() })
-	searchLabel := widgets.NewLabel("Search:")
 	registriesLabel := widgets.NewLabel("Registries:")
-	filters := ui.Row(searchLabel, thisRef.search, thisRef.installed, registriesLabel, thisRef.registry)
+	filters := ui.Row(registriesLabel, thisRef.registry, thisRef.installed, thisRef.sortField, thisRef.search)
 	filters.SetGap(1)
 	filters.SetHeight(ui.Cells(1))
-	ui.NodeOf(registriesLabel).SetMargin(ui.Edges{Left: 2})
-	ui.NodeOf(thisRef.installed).SetMargin(ui.Edges{Left: 2})
+	ui.NodeOf(thisRef.installed).SetMargin(ui.Edges{Left: 1})
+	ui.NodeOf(thisRef.sortField).SetMargin(ui.Edges{Left: 1})
+	ui.NodeOf(thisRef.search).SetMargin(ui.Edges{Left: 1})
 
 	// the problems, while they last (spec 6.6)
 	thisRef.strip = ui.Column()
@@ -184,6 +200,7 @@ func (thisRef *view) build() ui.Widget {
 		"page.search":    func() { thisRef.search.Focus() },
 		"page.main":      func() { thisRef.mainAction() },
 		"page.installed": thisRef.toggleInstalled,
+		"page.sort":      thisRef.toggleSort,
 		"page.updateAll": thisRef.updateAllNow,
 		"page.refresh":   thisRef.refreshNow,
 		"page.settings":  func() { thisRef.openSettings() },
@@ -527,14 +544,14 @@ func (thisRef *view) jobFor(id string) *akapi.Job {
 }
 
 // showCounts shows the updates waiting: Update all (N), only while some
-// do, and the count on Installed only (spec 6.2).
+// do, and the count on Installed (spec 6.2).
 func (thisRef *view) showCounts() {
 	count := thisRef.catalogue.Updates
 	thisRef.updateAll.SetTitle("Update all (" + strconv.Itoa(count) + ")")
 	if thisRef.updateAll.Hidden() != (count == 0) {
 		thisRef.updateAll.SetHidden(count == 0)
 	}
-	if title := "Installed only (" + strconv.Itoa(count) + ")"; thisRef.installed.Title() != title {
+	if title := "Installed (" + strconv.Itoa(count) + ")"; thisRef.installed.Title() != title {
 		thisRef.installed.SetTitle(title) // the count in the box's own title (goframework R319)
 	}
 }
@@ -612,7 +629,8 @@ func (thisRef *view) registryNamed(id string) string {
 // showRows shows the rows in the list's order, each row's widget kept and
 // patched in place, the selection and the focus kept on their app.
 func (thisRef *view) showRows(rows []akapi.Row, words string) {
-	sortRows(rows, words)
+	thisRef.lastWords = words
+	sortRows(rows, words, thisRef.sortBy)
 	focusedRow := thisRef.focusedRow()
 	thisRef.rows = rows
 	seen := map[string]bool{}
@@ -707,7 +725,35 @@ func (thisRef *view) current() (akapi.Row, bool) {
 	return akapi.Row{}, false
 }
 
-// toggleInstalled turns Installed only (Ctrl+I).
+// toggleSort turns the sort from the app's name to its package name and
+// back (Ctrl+Shift+S, the same key in the GUI and the WUI).
+func (thisRef *view) toggleSort() {
+	next := "id"
+	if thisRef.sortBy == "id" {
+		next = "name"
+	}
+	thisRef.sortField.SetValue(slices.Index(sortKeys, next))
+	thisRef.setSort(next)
+}
+
+// setSort orders the list again and keeps the choice (this TUI's own, as
+// its theme is).
+func (thisRef *view) setSort(by string) {
+	thisRef.sortBy = by
+	saveSort(thisRef.prefsPath(), by)
+	thisRef.showRows(slices.Clone(thisRef.rows), thisRef.lastWords)
+}
+
+// prefsPath is the file this TUI's own choices are kept in, beside its
+// theme's; "" when the theme's is not known (tests).
+func (thisRef *view) prefsPath() string {
+	if thisRef.themePath == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(thisRef.themePath), "appkatalog-tui.json")
+}
+
+// toggleInstalled turns Installed (Ctrl+I).
 func (thisRef *view) toggleInstalled() {
 	thisRef.installed.SetChecked(!thisRef.installed.Checked())
 	thisRef.fetch()

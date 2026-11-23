@@ -286,7 +286,7 @@ func TestTUI(t *testing.T) {
 	tui := startTUI(t, "tui", tuiProgram(t), u.env())
 
 	// the list: the app not installed, Install with its size
-	tui.waitFor(t, "list", "App Katalog", "Refresh", "Settings", "Installed only (0)", "App hello", id, "$ appk install "+id, "Copy", "1.0 -> ×·×·×", "Install ", "Apps ", "Clear cache")
+	tui.waitFor(t, "list", "App Katalog", "Refresh", "Settings", "Installed (0)", "App hello", id, "$ appk install "+id, "Copy", "1.0 -> ×·×·×", "Install ", "Apps ", "Clear cache")
 	if strings.Contains(tui.text(), "Update all") {
 		t.Fatalf("Update all with no update waiting:\n%s", tui.text())
 	}
@@ -311,7 +311,7 @@ func TestTUI(t *testing.T) {
 	w.now = w.now.Add(time.Minute)
 	w.publish(w.release(app{name: "hello", version: "2.0", seq: 2, menu: true, shots: true}))
 	tui.send(t, tuiF5)
-	tui.waitFor(t, "update waits", "2.0 -> 1.0", "Update", "Update all (1)", "Installed only (1)")
+	tui.waitFor(t, "update waits", "2.0 -> 1.0", "Update", "Update all (1)", "Installed (1)")
 	column, row, _ := tui.where("2.0 -> 1.0")
 	if installed, latest := tui.cell(column+7, row), tui.cell(column, row); installed.Style.Foreground == latest.Style.Foreground {
 		t.Errorf("the installed version is not in its own colour (red): %+v", installed.Style)

@@ -19,7 +19,7 @@
 // The keys are the GUI's (spec 6.8, the owner's answer 21): Ctrl+F
 // Search, Escape clears it or closes a dialog, Up, Down, Page Up, Page
 // Down, Home and End move in the list, Enter opens the details,
-// Ctrl+Enter the row's main action, Ctrl+I Installed only, Ctrl+Shift+U
+// Ctrl+Enter the row's main action, Ctrl+I Installed, Ctrl+Shift+S sort by name or package, Ctrl+Shift+U
 // Update all, F5 Refresh, Ctrl+, Settings, Delete Remove... (it asks),
 // Ctrl+. cancels the row's job, Left and Right switch the details' tabs
 // (the tab strip focused) and the large picture's screenshots, Alt+X

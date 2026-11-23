@@ -136,7 +136,9 @@ def smoke_gui(s, home, work, publish, release, run, offline):
         s.check(not (home.folder / ".config/autostart/appkatalog-gui.desktop").exists(), "no autostart entry after no")
         listed = settle(s, gui, "list")
 
-    with s.step("GUI: Ctrl+Enter updates the selected app (hello, its update first in the list)", timeout=120):
+    with s.step("GUI: Down selects hello (sorted by name: Greet, Hello), Ctrl+Enter updates it", timeout=120):
+        gui.key("Down")
+        listed = settle(s, gui, "list-hello", unlike=listed)
         gui.key("Return", mods=["ctrl"])
         s.wait("the shim runs 2.3", lambda: shim() == "hello 2.3", timeout=90, seen=shim)
         # the update changes under 1% of the picture (a version, a red

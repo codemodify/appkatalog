@@ -89,7 +89,7 @@
     .window-buttons svg { width: 12px; height: 12px; stroke: currentColor; fill: none; stroke-width: 1.4; }
 
     .filters { display: flex; align-items: center; gap: 14px; padding: 8px 12px; flex: none; flex-wrap: wrap; }
-    .filters #search { flex: 1; min-width: 180px; max-width: 520px; }
+    .filters #search { flex: 1; min-width: 180px; }
     .filters label { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
 
     #strip { flex: none; }
@@ -98,11 +98,11 @@
 
     #list { flex: 1; overflow-y: auto; background: var(--view); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); outline: none; }
     #empty { padding: 30px; text-align: center; color: var(--muted); }
-    .row { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; grid-template-rows: auto auto auto; gap: 1px 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); align-items: center; }
+    .row { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; grid-template-rows: auto auto; gap: 2px 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); align-items: center; }
     .row.selected { background: var(--select); }
     #list:focus-visible .row.selected { outline: 2px solid var(--focus); outline-offset: -2px; }
-    /* the icon centred on the three lines */
-    .icon { width: 44px; height: 44px; border-radius: 9px; grid-row: 1 / span 3; grid-column: 1; align-self: center; object-fit: contain; }
+    /* the icon centred on the two lines */
+    .icon { width: 44px; height: 44px; border-radius: 9px; grid-row: 1 / span 2; grid-column: 1; align-self: center; object-fit: contain; }
     /* no icon: two initials on a gradient picked from the app ID, on a dark inset (agoratool's appIcon) */
     .tile { position: relative; display: block; flex: none; }
     .tile::after { content: ""; position: absolute; inset: 16%; background: #161617; border-radius: 22%; }
@@ -110,20 +110,21 @@
     .row .title { grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .row .title .name { font-weight: 600; }
     .command { grid-column: 2; display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); }
-    .command code { font-family: "GoFramework Code", ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
-    .command .glyph { width: 14px; height: 14px; flex: none; }
+    .command code { font-family: "GoFramework Code", ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace; font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+    .command .glyph { width: 12px; height: 12px; flex: none; }
     /* the row's second and third lines smaller than its title (the owner, 2026-11-22) */
-    .row .command, .row .versions { font-size: 12px; line-height: 1.3; }
-    .row .versions { grid-column: 2; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; color: var(--muted); }
-    .row .side { grid-column: 3; grid-row: 1 / span 3; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; justify-content: center; }
-    .pair { display: flex; align-items: center; gap: 3px; white-space: nowrap; font-family: "GoFramework Code", ui-monospace, monospace; font-size: 11.5px; color: var(--muted); }
-    .pair svg { width: 13px; height: 13px; stroke: var(--muted); fill: none; stroke-width: 1.6; vertical-align: -2px; }
+    .row .command, .row .versions { font-size: 10.5px; line-height: 1.25; }
+    .row .versions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; color: var(--muted); }
+    .row .versions .chip { font-size: 10px; }
+    .row .side { grid-column: 3; grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; justify-content: center; }
+    .pair { display: flex; align-items: center; gap: 3px; white-space: nowrap; font-family: "GoFramework Code", ui-monospace, monospace; font-size: 10.5px; color: var(--muted); }
+    .pair svg { width: 12px; height: 12px; stroke: var(--muted); fill: none; stroke-width: 1.6; vertical-align: -2px; }
     .pair .latest, .pair .installed { color: var(--text); }
     .pair .sep { margin: 0 4px; opacity: .55; }
     .pair .old, .pair .old.installed { color: var(--danger); font-weight: 600; }
     /* agoratool's three crosses: not installed (red), none published (muted) */
     .none { display: inline-flex; align-items: center; gap: 1px; }
-    .pair .none svg.cross { width: 10px; height: 10px; stroke: currentColor; stroke-width: 2; }
+    .pair .none svg.cross { width: 9px; height: 9px; stroke: currentColor; stroke-width: 2; }
     .pair .none.old { font-weight: 400; }
     /* icons: line drawings in the text's colour */
     .glyph { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -269,6 +270,7 @@
     @media (max-width: 700px) {
       .row { grid-template-columns: 48px minmax(0, 1fr); }
       .row .side { grid-column: 2; grid-row: auto; align-items: flex-start; }
+      .row .versions { justify-content: flex-start; }
       .bar { width: 90px; }
     }
   </style>
@@ -287,9 +289,10 @@
     </span>
   </header>
   <div class="filters">
-    <input id="search" type="search" placeholder="Search apps" aria-label="Search apps (Ctrl+F)" title="Search apps (Ctrl+F)" autocomplete="off">
-    <label title="Show installed apps only (Ctrl+I)"><input id="installed-only" type="checkbox"> <span id="installed-label">Installed only (0)</span></label>
     <label>Registries: <select id="registry-filter" aria-label="Registries"><option value="">All</option></select></label>
+    <label title="Show installed apps only (Ctrl+I)"><input id="installed-only" type="checkbox"> <span id="installed-label">Installed (0)</span></label>
+    <select id="sort" aria-label="Sort" title="Sort by the app's name or its package name (Ctrl+Shift+S)"><option value="name">Sort: name</option><option value="id">Sort: package</option></select>
+    <input id="search" type="search" placeholder="Search apps" aria-label="Search apps (Ctrl+F)" title="Search apps (Ctrl+F)" autocomplete="off">
   </div>
   <div id="strip"></div>
   <div id="list" role="listbox" tabindex="0" aria-label="Apps"></div>

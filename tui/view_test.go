@@ -92,7 +92,7 @@ func TestTheList(t *testing.T) {
 	if !inOrder(top, "App Katalog", "Update all (1)", "Refresh", "Settings") {
 		t.Fatalf("the title bar: %q", top)
 	}
-	for _, want := range []string{"Search:", "[ ] Installed only (1)", "Registries:", "All",
+	for _, want := range []string{"Search apps", "[ ] Installed (1)", "Sort: name", "Registries:", "All",
 		"Apps 1.4 GB (old versions 310 MB) · Cache 412 MB", "Clear cache"} {
 		if !strings.Contains(screen, want) {
 			t.Errorf("%q not shown:\n%s", want, screen)
@@ -107,7 +107,7 @@ func TestTheList(t *testing.T) {
 	}
 	commander, command, versions, y := rowOf(driver, "codemodify.net/commander")
 	if !inOrder(commander, "Commander", "Update") || !inOrder(command, "$ appk install codemodify.net/commander", "Copy") ||
-		!inOrder(versions, "2026.11.18 -> 2026.11.01", "Approved") {
+		!inOrder(versions, "Approved", "2026.11.18 -> 2026.11.01") {
 		t.Fatalf("the update's row:\n%s\n%s\n%s", commander, command, versions)
 	}
 	at := strings.Index(versions, "2026.11.01")
@@ -133,7 +133,7 @@ func TestTheList(t *testing.T) {
 	if hello, _, versions, _ := rowOf(driver, "example.com/hello"); !inOrder(hello, "Hello", "Open") || !strings.Contains(versions, "2.0 -> 2.0") || strings.Contains(hello, "Update") {
 		t.Fatalf("the installed row: %q %q", hello, versions)
 	}
-	if old, _, versions, _ := rowOf(driver, "example.com/old"); !inOrder(old, "Old Tool") || !inOrder(versions, "2.1.0", "Withdrawn", "source unavailable") {
+	if old, _, versions, _ := rowOf(driver, "example.com/old"); !inOrder(old, "Old Tool") || !inOrder(versions, "Withdrawn", "source unavailable", "2.1.0") {
 		t.Fatalf("the withdrawn row:\n%s\n%s", old, versions)
 	}
 	// the row's Copy: exactly its install command
@@ -302,7 +302,7 @@ func TestPatchedInPlace(t *testing.T) {
 	if thisRef.rowsByID["example.com/hello"] != hello || !hello.HasFocus() || thisRef.selected != "example.com/hello" {
 		t.Fatal("the selected row was not kept")
 	}
-	if !thisRef.updateAll.Hidden() || !strings.Contains(driver.Screen(), "Installed only (0)") {
+	if !thisRef.updateAll.Hidden() || !strings.Contains(driver.Screen(), "Installed (0)") {
 		t.Fatalf("Update all shows with no update waiting:\n%s", driver.Screen())
 	}
 }
@@ -536,7 +536,7 @@ func TestDark(t *testing.T) {
 func TestNarrow(t *testing.T) {
 	driver, thisRef, _ := start(t, uitest.Size(80, 24))
 	screen := driver.Screen()
-	for _, want := range []string{"Update all (1)", "Refresh", "Settings", "Installed only (1)", "Registries:",
+	for _, want := range []string{"Update all (1)", "Refresh", "Settings", "Installed (1)", "Registries:",
 		"codemodify.net/commander", "example.com/hello", "example.com/zeta", "Install 3.1 MB", "Update", "Open", "Clear cache"} {
 		if !strings.Contains(screen, want) {
 			t.Errorf("%q not shown at 80 columns:\n%s", want, screen)
@@ -783,4 +783,26 @@ func TestLicenceAndProof(t *testing.T) {
 	if got := proofResult(details(akapi.Publisher{Checked: "2026-11-22T10:00:00Z"}, "pinned")); got != "read 2026-11-22" {
 		t.Errorf("proofResult: %q", got)
 	}
+}
+
+// TestSort: Ctrl+Shift+S sorts by the package name (the app ID), then by
+// the app's name again (the owner, 2026-11-23); the field follows.
+func TestSort(t *testing.T) {
+	rows := []akapi.Row{{ID: "b.org/zed", Title: "Zed"}, {ID: "c.org/bee", Title: "Bee"}, {ID: "a.org/cee", Title: "Cee"}}
+	sortRows(rows, "", "name")
+	if rows[0].Title != "Bee" || rows[2].Title != "Zed" {
+		t.Fatalf("by name: %v", rows)
+	}
+	sortRows(rows, "", "id")
+	if rows[0].ID != "a.org/cee" || rows[2].ID != "c.org/bee" {
+		t.Fatalf("by package: %v", rows)
+	}
+	driver, thisRef, _ := start(t)
+	if thisRef.sortBy != "name" || !strings.Contains(driver.Screen(), "Sort: name") {
+		t.Fatalf("the default sort: %q", thisRef.sortBy)
+	}
+	driver.Press("ctrl+shift+s")
+	driver.Wait(func() bool { return thisRef.sortBy == "id" && strings.Contains(driver.Screen(), "Sort: package") })
+	driver.Press("ctrl+shift+s")
+	driver.Wait(func() bool { return thisRef.sortBy == "name" && strings.Contains(driver.Screen(), "Sort: name") })
 }

@@ -106,12 +106,6 @@ export function badges(row: Row): Badge[] {
 export const dangerous = (row: Row): boolean => has(row, "revoked");
 export const isInstalled = (row: Row): boolean => (row.installed ?? []).length > 0;
 
-// group is a row's place: installed with an update, installed, the rest.
-function group(row: Row): number {
-	if (isInstalled(row) && row.update) return 0;
-	if (isInstalled(row)) return 1;
-	return 2;
-}
 
 // matchOf is how well a row matches the words searched.
 function matchOf(row: Row, words: string): number {
@@ -126,15 +120,21 @@ function matchOf(row: Row, words: string): number {
 
 // sortRows orders the rows: by match quality while searching, then by
 // group, each by title, then ID.
-export function sortRows(rows: Row[], words: string): Row[] {
+export type SortBy = "name" | "id";
+
+// sortRows orders the rows (the owner, 2026-11-23): while searching by
+// how well they match, then by the sort picked: the app's name (its
+// title), or its package name (the app ID); the other as the tie-break.
+export function sortRows(rows: Row[], words: string, by: SortBy = "name"): Row[] {
+	const byID = (a: Row, b: Row): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+	const byName = (a: Row, b: Row): number => {
+		const ta = titleOf(a).toLowerCase(), tb = titleOf(b).toLowerCase();
+		return ta < tb ? -1 : ta > tb ? 1 : 0;
+	};
 	return rows.slice().sort((a, b) => {
 		const ma = matchOf(a, words), mb = matchOf(b, words);
 		if (ma !== mb) return ma - mb;
-		const ga = group(a), gb = group(b);
-		if (ga !== gb) return ga - gb;
-		const ta = a.title.toLowerCase(), tb = b.title.toLowerCase();
-		if (ta !== tb) return ta < tb ? -1 : 1;
-		return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+		return by === "id" ? byID(a, b) || byName(a, b) : byName(a, b) || byID(a, b);
 	});
 }
 

@@ -13,13 +13,35 @@ import { openRemove } from "./remove.ts";
 import { restore } from "./appearance.ts";
 import { openSettings, refreshSettings } from "./settings.ts";
 import { cancel, call, copyButton, guiCall, install, jobFor, onCatalogue, onJobs, openApp, retry, running, state, tellCatalogue, tellJobs, update, updateAll } from "./store.ts";
-import { badges, failureText, installCommand, installTip, isInstalled, mainAction, managed, over, phaseText, progressOf, sortRows, storageText, titleOf } from "./words.ts";
+import { badges, failureText, installCommand, installTip, isInstalled, mainAction, managed, over, phaseText, progressOf, sortRows, storageText, titleOf, type SortBy } from "./words.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const list = $("list");
 const search = $<HTMLInputElement>("search");
 const installedOnly = $<HTMLInputElement>("installed-only");
 const registryFilter = $<HTMLSelectElement>("registry-filter");
+const sortBy = $<HTMLSelectElement>("sort");
+
+// --- the sort: the app's name or its package name, kept in this browser ----------
+
+function sortChoice(): SortBy {
+	return sortBy.value === "id" ? "id" : "name";
+}
+try {
+	sortBy.value = localStorage.getItem("appkatalog-sort") === "id" ? "id" : "name";
+} catch {
+	sortBy.value = "name";
+}
+function sortChanged(): void {
+	try {
+		localStorage.setItem("appkatalog-sort", sortChoice());
+	} catch {
+		// kept for this visit only
+	}
+	state.rows = sortRows(state.rows, search.value.trim(), sortChoice());
+	showRows();
+}
+sortBy.addEventListener("change", sortChanged);
 
 let selected = ""; // the selected row's app ID
 let baseTitle = "App Katalog"; // the brand's name in a branded edition
@@ -118,7 +140,7 @@ async function fetchRows(): Promise<void> {
 			$("storage-text").textContent = storageText(storage.apps, storage.old, storage.cache);
 		}
 		if (rows) {
-			state.rows = sortRows(rows, asked.words);
+			state.rows = sortRows(rows, asked.words, sortChoice());
 			showRows();
 		}
 		tellCatalogue();
@@ -171,11 +193,11 @@ function showRows(): void {
 }
 
 // drawRow draws a row anew in its element (kept, so the list never jumps):
-// the icon centred on three lines: the title, the install command (it
-// holds the app ID), the version pair and the badges (the owner,
-// 2026-11-22: no summary, no registry, no ID line; the details show
-// them); at the right the actions as icons (run, download or update,
-// copy, details), or a job's progress.
+// the icon centred on two lines: the title and, smaller, the install
+// command (it holds the app ID); at the right the actions as icons (run,
+// download or update, copy, details), or a job's progress, and under them,
+// right-aligned and smaller, the version pair and the badges (the owner,
+// 2026-11-22/23).
 function drawRow(row: Row): HTMLElement {
 	let element = rowElements.get(row.id);
 	if (!element) {
@@ -200,15 +222,16 @@ function drawRow(row: Row): HTMLElement {
 	} else {
 		side.append(actionsOf(row));
 	}
-	const versions = h("div", { class: "versions" }, versionPair(row));
+	const versions = h("div", { class: "versions" });
 	for (const badge of badges(row)) versions.append(h("span", { class: badge.warn ? "chip warn" : "chip" }, badge.text));
+	versions.append(versionPair(row)); // its right edge under the icons
+	side.append(versions);
 
 	const command = installCommand(row.id);
 	element.replaceChildren(
 		picture(row.icon, title, "icon", row.id),
 		h("div", { class: "title", title: `${title}, by ${publisher}` }, h("span", { class: "name" }, title)),
 		h("div", { class: "command" }, glyph("terminal"), h("code", {}, command)),
-		versions,
 		side,
 	);
 	if (failed) {
@@ -363,6 +386,10 @@ document.addEventListener("keydown", (event) => {
 	} else if (ctrl && event.shiftKey && key.toLowerCase() === "u") {
 		event.preventDefault();
 		if (state.catalogue.updates > 0) updateAll();
+	} else if (ctrl && event.shiftKey && key.toLowerCase() === "s") {
+		event.preventDefault();
+		sortBy.value = sortChoice() === "name" ? "id" : "name";
+		sortChanged();
 	} else if (ctrl && key.toLowerCase() === "i" && !event.shiftKey) {
 		event.preventDefault();
 		installedOnly.checked = !installedOnly.checked;
@@ -424,7 +451,7 @@ export async function refreshNow(): Promise<void> {
 
 function showCounts(): void {
 	const count = state.catalogue.updates;
-	$("installed-label").textContent = `Installed only (${count})`;
+	$("installed-label").textContent = `Installed (${count})`;
 	const updateAllButton = $("update-all");
 	updateAllButton.hidden = count === 0;
 	updateAllButton.setAttribute("aria-label", `Update all (${count})`);

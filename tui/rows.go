@@ -1,6 +1,8 @@
 package main
 
 import (
+	"slices"
+
 	"github.com/codemodify/appkatalog/akapi"
 	colors "goframework.io/terminal-colors"
 	ui "goframework.io/terminal-ui"
@@ -288,18 +290,23 @@ func (thisRef *appRow) Paint(painter *ui.Painter) {
 	default:
 		status = []ui.Span{{Text: missing + " -> ", Style: on(theme.Muted)}, {Text: missing, Style: on(theme.Error)}}
 	}
-	third := painter.Area(ui.Rect{Y: 2, Width: width, Height: 1})
-	x = 2
-	for _, span := range status {
-		x += third.Text(x, 0, span.Text, span.Style)
-	}
-	for _, each := range badges(row) {
+	// right-aligned under the buttons (the owner, 2026-11-23): the badges,
+	// then the version pair or the phase
+	for _, each := range slices.Backward(badges(row)) {
 		ink := on(theme.Muted)
 		if each.warn {
 			ink = on(theme.Error)
 		}
-		x += 2
-		x += third.Text(x, 0, each.text, ink)
+		status = append([]ui.Span{{Text: each.text + "  ", Style: ink}}, status...)
+	}
+	total := 0
+	for _, span := range status {
+		total += painter.Width(span.Text)
+	}
+	third := painter.Area(ui.Rect{Y: 2, Width: width, Height: 1})
+	x = max(width-total-1, 2) // the buttons' text ends a column short of the edge
+	for _, span := range status {
+		x += third.Text(x, 0, span.Text, span.Style)
 	}
 
 	if thisRef.failed() {

@@ -40,9 +40,10 @@ test("the row's main action and its badges", () => {
 	assert.equal(installTip(row({ title: "Search CLI", latest: "1.4.0", size: 3_100_000, unpacked: 9_400_000 })), "Install Search CLI 1.4.0, download 3.1 MB, 9.4 MB on disk");
 });
 
-test("installed with updates first, then installed, then the rest, by title", () => {
-	const rows = [row({ id: "a/z", title: "Zed" }), row({ id: "a/b", title: "Bee", installed: ["1"] }), row({ id: "a/c", title: "Cee", installed: ["1"], update: true }), row({ id: "a/a", title: "Ant" })];
-	assert.deepEqual(sortRows(rows, "").map((r) => r.title), ["Cee", "Bee", "Ant", "Zed"]);
+test("sorted by the app's name or its package name; a search's matches first", () => {
+	const rows = [row({ id: "b.org/zed", title: "Zed" }), row({ id: "c.org/bee", title: "Bee", installed: ["1"] }), row({ id: "a.org/cee", title: "Cee", installed: ["1"], update: true }), row({ id: "d.org/ant", title: "Ant" })];
+	assert.deepEqual(sortRows(rows, "").map((r) => r.title), ["Ant", "Bee", "Cee", "Zed"]);
+	assert.deepEqual(sortRows(rows, "", "id").map((r) => r.id), ["a.org/cee", "b.org/zed", "c.org/bee", "d.org/ant"]);
 	assert.deepEqual(sortRows(rows, "ze").map((r) => r.title)[0], "Zed");
 });
 
