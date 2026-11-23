@@ -418,6 +418,31 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
     the vouched (warning) case: the VM has no network, so no proof
     location is ever read (a proven case needs an HTTPS proof server the
     daemon trusts; not in the gate). try/appkatalog rebuilt.
+- **2026-11-22, the owner's fifth round** (6b29ae3):
+  - Rows: lines 2 and 3 smaller (12/11.5 px) in GUI/WUI; Muted in the TUI.
+  - Publisher Status line with a technical reason (proven / proof file
+    missing (HTTP 404) / proof file: HTTP n / proof file invalid / proof
+    host unreachable: x / proof not checked yet / key not in proof / key
+    changed, no signed rotation / key revoked / key not pinned yet). The
+    daemon classifies proof errors and re-reads, in the background, a
+    proof never read (old trust.json pins, unpinned publishers) when the
+    details are asked for; App never waits. e2e TestProofReasons.
+  - Why the owner saw no reason and no licence button: the suite
+    packages DO carry license.url (all 14 manifests:
+    https://licenseplanet.net/the-free-license; the registry's apps/*.json
+    have it), and af37ee9's daemon sends it; their pins predate the
+    recorded proof errors. Most likely the owner's appkatalogd was still
+    the older binary (the GUI connects to a running daemon): quit the GUI
+    from its tray and stop appkatalogd so the rebuilt one starts. **No
+    registry rebuild is needed.**
+  - Licence button fallback: license.url, else spdx.org/licenses/<ID>.html
+    for a single SPDX-listed ID; a LicenseRef-* without a URL gets none
+    (the format has no licence file field).
+  - Checked against the suite registry read-only in a scratch home
+    (scratchpad suitecheck/, the TUI view on the real service): commander
+    shows "proof file missing (HTTP 404)" (codemodify.net serves no
+    /.well-known/appkatalog.json) and its licence URL with Open.
+  - Gate PASS desk and w11 (scratchpad ak-r5a, 408 s). try/appkatalog rebuilt.
 
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS
