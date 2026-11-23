@@ -505,6 +505,15 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   at 320x400 and 1366x768, a remembered 120x150 opened at 320x400; desk:
   remembered 150x120 and 2000x1400 opened at 320x400 and 1365x767. Ledger
   R398 closed (goframework e553bce). No 0xC0000005 (R399) seen.
+- **2026-11-23, the owner's main-window revision** (c90efac): the sort
+  withdrawn (control, Ctrl+Shift+S, the kept choice; an
+  appkatalog-tui.json or appkatalog-sort left by it is ignored), the order
+  back to updates, installed, the rest, by name. Toolbar one line at every
+  width (registries combo, "installed" without a count, the search); rows:
+  line 1 title + versions + badges, icons at the right; line 2 the install
+  line full width under the icons; TUI two-line rows. Gate PASS desk and
+  w11 (ak-r11b, 472 s; ak-r11a passed too, the combo's label then cut at
+  440 and 320 px, widened).
 
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS
