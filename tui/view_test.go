@@ -322,8 +322,8 @@ func TestDetails(t *testing.T) {
 	driver.Wait(func() bool { return driver.Terminal.Images() >= 2 })
 	screen := driver.Screen()
 	for _, want := range []string{"Hello", "example.com/hello", "Overview", "Versions", "Asks for: network, your home folder's files",
-		"Data: ~/.config/hello (12 MB)", "Licence", "MIT", "App", "Hello (example.com/hello)", "Publisher", "! Example example.com",
-		"Proof", "https://example.com/.well-known/appkatalog.json  Open  unreachable: no such host", "Vouched by", "Key", "pinned 2026-11-01", "Screen 1", "Screen 2", "by Example", "Registry "} {
+		"Data: ~/.config/hello (12 MB)", "Licence", "MIT", "App", "Hello (example.com/hello)", "Status", "! proof host unreachable: no such host", "Publisher", "Example example.com",
+		"Proof", "https://example.com/.well-known/appkatalog.json  Open", "Vouched by", "Key", "pinned 2026-11-01", "Screen 1", "Screen 2", "by Example", "Registry "} {
 		if !strings.Contains(screen, want) {
 			t.Errorf("%q not in the details:\n%s", want, screen)
 		}
@@ -749,13 +749,36 @@ func TestLicenceAndProof(t *testing.T) {
 		return akapi.Details{Key: key, Trust: trust}
 	}
 	if !proven(details(akapi.Publisher{Checked: "2026-11-22T10:00:00Z"}, "pinned")) ||
-		proven(details(akapi.Publisher{Checked: "2026-11-22T10:00:00Z", Vouched: "test.example"}, "pinned")) ||
+		proven(details(akapi.Publisher{Vouched: "test.example"}, "pinned")) ||
+		proven(details(akapi.Publisher{Checked: "2026-11-22T10:00:00Z", KeyMissing: true}, "pinned")) ||
 		proven(details(akapi.Publisher{Checked: "2026-11-22T10:00:00Z"}, "changed")) ||
 		proven(details(akapi.Publisher{Checked: "2026-11-22T10:00:00Z", Keys: []akapi.Key{{ID: "k0", Revoked: "2026-11-01"}}}, "pinned")) {
 		t.Error("proven: a check only for keys proven by the proof location")
 	}
-	if got := proofResult(details(akapi.Publisher{ProofError: "no such host"}, "pinned")); got != "unreachable: no such host" {
+	if got := proofResult(details(akapi.Publisher{ProofError: "proof file missing (HTTP 404)"}, "pinned")); got != "proof file missing (HTTP 404)" {
 		t.Errorf("proofResult: %q", got)
+	}
+	for _, each := range []struct {
+		trust akapi.Publisher
+		key   string
+		want  string
+	}{
+		{akapi.Publisher{Vouched: "suite.local"}, "pinned", "proof not checked yet"},
+		{akapi.Publisher{Vouched: "suite.local", ProofError: "proof file missing (HTTP 404)"}, "pinned", "proof file missing (HTTP 404)"},
+		{akapi.Publisher{Checked: "2026-11-22T10:00:00Z", KeyMissing: true}, "pinned", "key not in proof"},
+		{akapi.Publisher{Checked: "2026-11-22T10:00:00Z"}, "changed", "key changed, no signed rotation"},
+		{akapi.Publisher{Checked: "2026-11-22T10:00:00Z", Keys: []akapi.Key{{ID: "k0", Revoked: "2026-11-01"}}}, "pinned", "key revoked"},
+		{akapi.Publisher{Checked: "2026-11-22T10:00:00Z"}, "pinned", "proven"},
+	} {
+		if got := trustReason(details(each.trust, each.key)); got != each.want {
+			t.Errorf("trustReason(%+v, %s) = %q, want %q", each.trust, each.key, got, each.want)
+		}
+	}
+	for spdx, want := range map[[2]string]string{{"MIT", ""}: "https://spdx.org/licenses/MIT.html", {"Apache-2.0", "https://example.com/l"}: "https://example.com/l",
+		{"LicenseRef-The-Free-License", ""}: "", {"MIT OR Apache-2.0", ""}: ""} {
+		if got := licenceURL(spdx[0], spdx[1]); got != want {
+			t.Errorf("licenceURL(%q, %q) = %q, want %q", spdx[0], spdx[1], got, want)
+		}
 	}
 	if got := proofResult(details(akapi.Publisher{Checked: "2026-11-22T10:00:00Z"}, "pinned")); got != "read 2026-11-22" {
 		t.Errorf("proofResult: %q", got)

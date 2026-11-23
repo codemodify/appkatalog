@@ -374,25 +374,29 @@ func (thisRef *details) showFacts() {
 	data, view := thisRef.data, thisRef.view
 	trust := data.Trust
 	var facts []fact
+	reason := trustReason(data)
 	mark, tone := "!", widgets.ToneWarning
-	if proven(data) {
+	if reason == "proven" {
 		mark, tone = "✓", widgets.ToneSuccess
 	}
+	facts = append(facts, fact{"Status", []factPart{{text: mark + " " + reason, tone: tone}}})
 	name := data.PublisherName
 	if name == "" {
 		name = data.Publisher
 	}
-	publisher := []factPart{{text: mark, tone: tone, tip: map[bool]string{true: "Keys proven by the proof location", false: "Keys not proven by the proof location"}[proven(data)]}, {text: name}}
+	publisher := []factPart{{text: name}}
 	if data.Publisher != name {
 		publisher = append(publisher, factPart{text: data.Publisher, tone: widgets.ToneMuted})
 	}
 	facts = append(facts, fact{"Publisher", publisher})
 	if trust.Proof != "" {
-		result := widgets.ToneMuted
-		if trust.ProofError != "" && trust.Checked == "" {
-			result = widgets.ToneWarning
+		// its problem is the Status line's reason (80 columns hold the URL
+		// and Open, not both); a read shows its date here
+		parts := []factPart{{text: trust.Proof, url: true}}
+		if trust.ProofError == "" {
+			parts = append(parts, factPart{text: proofResult(data), tone: widgets.ToneMuted})
 		}
-		facts = append(facts, fact{"Proof", []factPart{{text: trust.Proof, url: true}, {text: proofResult(data), tone: result}}})
+		facts = append(facts, fact{"Proof", parts})
 	}
 	if trust.Vouched != "" {
 		parts := []factPart{{text: trust.Vouched}}
@@ -430,8 +434,8 @@ func (thisRef *details) showFacts() {
 		if data.License != "" {
 			parts = append(parts, factPart{text: licenceName(data.License), tip: data.License})
 		}
-		if data.LicenseURL != "" {
-			parts = append(parts, factPart{text: data.LicenseURL, url: true})
+		if url := licenceURL(data.License, data.LicenseURL); url != "" {
+			parts = append(parts, factPart{text: url, url: true})
 		}
 		facts = append(facts, fact{"Licence", parts})
 	}
@@ -467,6 +471,9 @@ func (thisRef *details) showFacts() {
 		line.SetGap(1)
 		for _, part := range each.parts {
 			text := widgets.NewLabel(part.text)
+			if !part.url {
+				text.SetWidth(ui.Cells(len([]rune(part.text)))) // a name keeps its width; a URL gives way
+			}
 			if part.tone != 0 {
 				text.SetTone(part.tone)
 			}

@@ -93,6 +93,9 @@ type pinnedPublisher struct {
 	// VouchedChecked is when the vouching registry checked the keys at the
 	// proof location (its index's word).
 	VouchedChecked string `json:"vouched_checked,omitempty"`
+	// KeyMissing: the proof location, last read, lists none of the pinned
+	// keys.
+	KeyMissing bool `json:"key_missing,omitempty"`
 	// Revoked are keys the publisher revoked.
 	Revoked []format.RevokedOwn `json:"revoked,omitempty"`
 	// Changed is a key the proof shows that no signed rotation reaches.

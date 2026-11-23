@@ -110,18 +110,20 @@
     .row .title { grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .row .title .name { font-weight: 600; }
     .command { grid-column: 2; display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); }
-    .command code { font-family: "GoFramework Code", ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
-    .command .glyph { width: 16px; height: 16px; flex: none; }
+    .command code { font-family: "GoFramework Code", ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+    .command .glyph { width: 14px; height: 14px; flex: none; }
+    /* the row's second and third lines smaller than its title (the owner, 2026-11-22) */
+    .row .command, .row .versions { font-size: 12px; line-height: 1.3; }
     .row .versions { grid-column: 2; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; color: var(--muted); }
     .row .side { grid-column: 3; grid-row: 1 / span 3; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; justify-content: center; }
-    .pair { display: flex; align-items: center; gap: 3px; white-space: nowrap; font-family: "GoFramework Code", ui-monospace, monospace; font-size: 13px; color: var(--muted); }
-    .pair svg { width: 15px; height: 15px; stroke: var(--muted); fill: none; stroke-width: 1.6; vertical-align: -2px; }
+    .pair { display: flex; align-items: center; gap: 3px; white-space: nowrap; font-family: "GoFramework Code", ui-monospace, monospace; font-size: 11.5px; color: var(--muted); }
+    .pair svg { width: 13px; height: 13px; stroke: var(--muted); fill: none; stroke-width: 1.6; vertical-align: -2px; }
     .pair .latest, .pair .installed { color: var(--text); }
     .pair .sep { margin: 0 4px; opacity: .55; }
     .pair .old, .pair .old.installed { color: var(--danger); font-weight: 600; }
     /* agoratool's three crosses: not installed (red), none published (muted) */
     .none { display: inline-flex; align-items: center; gap: 1px; }
-    .pair .none svg.cross { width: 11px; height: 11px; stroke: currentColor; stroke-width: 2; }
+    .pair .none svg.cross { width: 10px; height: 10px; stroke: currentColor; stroke-width: 2; }
     .pair .none.old { font-weight: 400; }
     /* icons: line drawings in the text's colour */
     .glyph { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -195,6 +197,7 @@
     .status.ok { color: var(--ok); }
     .status.warn { color: var(--warn); }
     .warn-text { color: var(--warn); }
+    .ok-text { color: var(--ok); }
     .versions-table { border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; flex: none; }
     .versions-table .version { border-top: 1px solid var(--line); padding: 6px 10px; }
     .versions-table .version:first-child { border-top: 0; }

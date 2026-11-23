@@ -259,20 +259,21 @@ func (thisRef *appRow) Paint(painter *ui.Painter) {
 	second := painter.Area(ui.Rect{Y: 1, Width: max(min(thisRef.copyStart, width)-1, 0), Height: 1})
 	x = 2
 	x += second.Text(x, 0, promptGlyph+" ", on(theme.Muted))
-	second.Text(x, 0, installCommand(row.ID), style)
+	second.Text(x, 0, installCommand(row.ID), on(theme.Muted)) // fainter than the title (the owner, 2026-11-22)
 
 	// the third line: the job's phase, or the version pair; the badges
 	var status []ui.Span
-	missing := "×·×·×" // agoratool's three crosses: no version there
+	missing := "×·×·×"       // agoratool's three crosses: no version there
+	faint := on(theme.Muted) // fainter than the title (the owner, 2026-11-22)
 	switch {
 	case thisRef.job != nil && !thisRef.job.Over():
-		status = []ui.Span{{Text: phaseText(*thisRef.job), Style: style}}
+		status = []ui.Span{{Text: phaseText(*thisRef.job), Style: faint}}
 	case len(row.Installed) > 0:
 		active := row.Active
 		if active == "" {
 			active = row.Installed[len(row.Installed)-1]
 		}
-		installed := style
+		installed := faint
 		if row.Update {
 			installed = on(theme.Error) // red while an update waits, with the word Update on its button
 			installed.Attributes |= colors.Bold
@@ -281,9 +282,9 @@ func (thisRef *appRow) Paint(painter *ui.Painter) {
 		if latest == "" {
 			latest = missing
 		}
-		status = []ui.Span{{Text: latest + " -> ", Style: style}, {Text: active, Style: installed}}
+		status = []ui.Span{{Text: latest + " -> ", Style: faint}, {Text: active, Style: installed}}
 	case row.Latest != "":
-		status = []ui.Span{{Text: row.Latest + " -> ", Style: style}, {Text: missing, Style: on(theme.Error)}}
+		status = []ui.Span{{Text: row.Latest + " -> ", Style: faint}, {Text: missing, Style: on(theme.Error)}}
 	default:
 		status = []ui.Span{{Text: missing + " -> ", Style: on(theme.Muted)}, {Text: missing, Style: on(theme.Error)}}
 	}

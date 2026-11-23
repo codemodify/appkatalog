@@ -149,8 +149,10 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
         proof = page.eval("(() => { const a = document.getElementById('open-proof'); return a ? a.getAttribute('href') + '|' + a.getAttribute('target') : '' })()")
         s.check(proof == "https://example.com/.well-known/appkatalog.json|_blank", "Proof's open button: the URL, a new window", proof)
         s.check(page.eval("document.getElementById('open-licence')?.getAttribute('href')") == "https://example.com/license", "the licence's open button")
-        s.check(page.eval("document.getElementById('proof-result')?.textContent.startsWith('unreachable: ')"), "Proof: unreachable in the VM (no network)",
+        s.check(page.eval("document.getElementById('proof-result')?.textContent.startsWith('proof host unreachable: ')"), "Proof: unreachable in the VM (no network)",
                 page.eval("document.getElementById('proof-result')?.textContent ?? ''"))
+        reason = page.eval("document.getElementById('trust-reason')?.textContent ?? ''")
+        s.check(reason.startswith("proof host unreachable: "), "the status's reason beside the warning", reason)
         s.check(page.eval("!!document.querySelector('.description strong')"), "the description's markdown as HTML")
         page.shot("details-overview")
         page.eval("document.querySelector('#details .panel-publisher').scrollIntoView()")

@@ -225,22 +225,48 @@ export function licenceName(spdx: string | undefined): string {
 // keyShort is a key ID's short form (its first 8 characters).
 export const keyShort = (id: string): string => (id.length > 10 ? id.slice(0, 8) + "…" : id);
 
-// proven is whether the publisher's keys were proven by its proof
-// location: pinned from it (not a registry's word), no key change waiting,
-// no key revoked.
-export function proven(details: Details): boolean {
+// trustReason is why the publisher's status is what it is, in a few
+// technical words (the owner, 2026-11-22): "proven" (its keys read at its
+// proof location), or what stops it: a key change, a revoked key, the
+// proof location's problem as the daemon saw it ("proof file missing
+// (HTTP 404)", "proof host unreachable: <why>"), "proof not checked yet",
+// "key not in proof", "key not pinned yet".
+export function trustReason(details: Details): string {
 	const trust = details.trust;
-	if (!trust?.id || trust.vouched || !trust.checked || trust.changed || details.key === "changed") return false;
-	return !(trust.keys ?? []).some((key) => key.revoked);
+	if (details.key === "changed" || trust?.changed) return "key changed, no signed rotation";
+	if ((trust?.keys ?? []).some((key) => key.revoked)) return "key revoked";
+	if (trust?.proof_error) return trust.proof_error;
+	if (!trust?.checked) return "proof not checked yet";
+	if (trust.key_missing) return "key not in proof";
+	if (!trust.id) return "key not pinned yet";
+	return "proven";
 }
 
-// proofResult is what reading the proof location gave: "read <date>",
-// "unreachable: <why>", or "not read".
+// proven is whether the publisher's keys were proven by its proof
+// location: read there, listed, no change waiting, none revoked.
+export const proven = (details: Details): boolean => trustReason(details) === "proven";
+
+// proofResult is what reading the proof location gave: "read <date>", its
+// problem, or "not checked yet".
 export function proofResult(details: Details): string {
 	const trust = details.trust;
-	if (trust?.checked && !trust.proof_error) return "read " + shortDate(trust.checked);
-	if (trust?.proof_error) return "unreachable: " + trust.proof_error;
-	return "not read";
+	if (trust?.proof_error) return trust.proof_error;
+	if (trust?.checked) return "read " + shortDate(trust.checked);
+	return "not checked yet";
+}
+
+// spdxListed is whether an SPDX expression is a single ID of the SPDX
+// list (not a LicenseRef-*, not an expression): its page is
+// https://spdx.org/licenses/<ID>.html.
+export const spdxListed = (spdx: string | undefined): boolean => !!spdx && /^[A-Za-z0-9][A-Za-z0-9.+-]*$/.test(spdx) && !spdx.startsWith("LicenseRef-");
+
+// licenceURL is where a licence's text is: the package's license.url, or
+// the SPDX list's page for a listed ID; "" for none (a LicenseRef-* with
+// no URL: the format carries no licence file).
+export function licenceURL(spdx: string | undefined, url: string | undefined): string {
+	if (url) return url;
+	if (spdxListed(spdx)) return `https://spdx.org/licenses/${spdx}.html`;
+	return "";
 }
 
 // allowedChannels are the channels a subscription takes: it and every

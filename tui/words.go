@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"sort"
 	"strings"
 
@@ -327,28 +328,52 @@ func keyShort(id string) string {
 	return id
 }
 
-// proven is whether the publisher's keys were proven by its proof
-// location: pinned from it, no key change waiting, no key revoked.
-func proven(details akapi.Details) bool {
+// trustReason is why the publisher's status is what it is, in a few
+// technical words (as the page's trustReason): "proven", or what stops
+// it.
+func trustReason(details akapi.Details) string {
 	trust := details.Trust
-	if trust.ID == "" || trust.Vouched != "" || trust.Checked == "" || trust.Changed != nil || details.Key == "changed" {
-		return false
+	switch {
+	case details.Key == "changed" || trust.Changed != nil:
+		return "key changed, no signed rotation"
+	case slices.ContainsFunc(trust.Keys, func(key akapi.Key) bool { return key.Revoked != "" }):
+		return "key revoked"
+	case trust.ProofError != "":
+		return trust.ProofError
+	case trust.Checked == "":
+		return "proof not checked yet"
+	case trust.KeyMissing:
+		return "key not in proof"
+	case trust.ID == "":
+		return "key not pinned yet"
 	}
-	for _, key := range trust.Keys {
-		if key.Revoked != "" {
-			return false
-		}
-	}
-	return true
+	return "proven"
 }
+
+// proven is whether the publisher's keys were proven by its proof
+// location.
+func proven(details akapi.Details) bool { return trustReason(details) == "proven" }
 
 // proofResult is what reading the proof location gave.
 func proofResult(details akapi.Details) string {
 	switch trust := details.Trust; {
-	case trust.Checked != "" && trust.ProofError == "":
-		return "read " + shortDate(trust.Checked)
 	case trust.ProofError != "":
-		return "unreachable: " + trust.ProofError
+		return trust.ProofError
+	case trust.Checked != "":
+		return "read " + shortDate(trust.Checked)
 	}
-	return "not read"
+	return "not checked yet"
+}
+
+// licenceURL is where a licence's text is: the package's license.url, or
+// the SPDX list's page for a listed ID (a single ID, not a LicenseRef-*);
+// "" for none.
+func licenceURL(spdx, url string) string {
+	if url != "" {
+		return url
+	}
+	if spdx == "" || strings.HasPrefix(spdx, "LicenseRef-") || strings.ContainsAny(spdx, " ()") {
+		return ""
+	}
+	return "https://spdx.org/licenses/" + spdx + ".html"
 }

@@ -391,7 +391,11 @@ func (thisRef *Service) App(_ context.Context, id string) (akapi.Details, error)
 	} else {
 		details.Trust = akapi.Publisher{Keys: []akapi.Key{}}
 		details.Trust.Proof, _ = format.ProofURL(row.Publisher)
+		if check, ok := thisRef.proofChecks[row.Publisher]; ok {
+			details.Trust.Checked, details.Trust.ProofError = check.checked, check.problem
+		}
 	}
+	thisRef.checkProofLater(row.Publisher) // never read: read it now, in the background
 	app := thisRef.installed.Apps[id]
 	seen := map[string]bool{}
 	if source, ok := thisRef.source(id); ok {

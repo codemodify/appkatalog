@@ -114,6 +114,11 @@ type Service struct {
 	remoteLock  sync.Mutex
 	// brandConfig is the brand's config in force.
 	brandConfig *format.BrandConfigBody
+	// proofChecks are reads of the proof locations of publishers not
+	// pinned (a pinned one's is in trust.json), and proofChecking the
+	// reads under way; under lock.
+	proofChecks   map[string]proofCheck
+	proofChecking map[string]bool
 }
 
 // New loads the state (moving aside a state file that does not read) and

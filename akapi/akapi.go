@@ -588,6 +588,9 @@ type Publisher struct {
 	// VouchedChecked is when the registry that vouched (Vouched) checked
 	// the keys at the proof location, as its index says.
 	VouchedChecked string `json:"vouched_checked,omitempty"`
+	// KeyMissing: the proof location, last read, lists none of the pinned
+	// keys.
+	KeyMissing bool `json:"key_missing,omitempty"`
 }
 
 // Key is a publisher key.

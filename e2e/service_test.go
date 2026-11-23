@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -946,5 +947,85 @@ func TestCapsInMB(t *testing.T) {
 	defer s.Close()
 	if settings, _ := s.Settings(background); settings.CacheMB != 2000 || settings.MaxUnpackedMB != 16000 {
 		t.Fatalf("the defaults: %+v", settings)
+	}
+}
+
+// TestProofReasons: the publisher's proof location, read and why not (the
+// owner, 2026-11-22): a vouched pin records "proof host unreachable"; a
+// pin from an older trust.json with no read recorded is read again in the
+// background when its details are asked for (the answer does not wait),
+// "proof file missing (HTTP 404)" kept; a proof location that answers
+// makes it read, its key listed.
+func TestProofReasons(t *testing.T) {
+	id := "example.com/hello"
+	w := newWorld(t)
+	w.publish(w.release(app{name: "hello", version: "1.0", seq: 1}))
+	d := newDaemon(t, nil) // no network: vouched
+	d.join(w, false)
+	done(t, d.install(akapi.InstallRequest{ID: id}))
+	details, err := d.s.App(background, id)
+	must(t, err)
+	if !strings.HasPrefix(details.Trust.ProofError, "proof host unreachable: ") || details.Trust.Vouched != w.registryID ||
+		details.Trust.Proof != "https://example.com/.well-known/appkatalog.json" {
+		t.Fatalf("the vouched pin: %+v", details.Trust)
+	}
+
+	// an older trust.json: no read recorded
+	reopen := func(client *http.Client) {
+		t.Helper()
+		d.s.Close()
+		trustFile := filepath.Join(d.layout.State(), "trust.json")
+		data, err := os.ReadFile(trustFile)
+		must(t, err)
+		var trust map[string]any
+		must(t, json.Unmarshal(data, &trust))
+		for _, pin := range trust["publishers"].(map[string]any) {
+			for _, field := range []string{"proof_error", "checked", "key_missing"} {
+				delete(pin.(map[string]any), field)
+			}
+		}
+		data, err = json.Marshal(trust)
+		must(t, err)
+		must(t, os.WriteFile(trustFile, data, 0o600))
+		d.s, err = service.New(service.Options{Layout: d.layout, Home: d.home, Shim: "/nonexistent", HTTP: client, Downloads: client, Now: d.clock.Now,
+			GOOS: "linux", GOARCH: "amd64", OSVersion: func() string { return "6.12.1" }, Desktop: desktop.ForHome(d.home)})
+		must(t, err)
+		t.Cleanup(d.s.Close)
+	}
+	eventually := func(what string, ok func(akapi.Publisher) bool) akapi.Publisher {
+		t.Helper()
+		deadline := time.Now().Add(30 * time.Second)
+		for {
+			details, err := d.s.App(background, id)
+			must(t, err)
+			if ok(details.Trust) {
+				return details.Trust
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: %+v", what, details.Trust)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	missing := &http.Client{Transport: roundTripper(func(request *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusNotFound, Status: "404 Not Found", Body: io.NopCloser(strings.NewReader("")), Request: request, Header: http.Header{}}, nil
+	})}
+	reopen(missing)
+	first, err := d.s.App(background, id) // at once, not waiting for the read
+	must(t, err)
+	if first.Trust.Checked != "" {
+		t.Fatalf("a read already recorded: %+v", first.Trust)
+	}
+	eventually("the 404 recorded", func(trust akapi.Publisher) bool { return trust.ProofError == "proof file missing (HTTP 404)" })
+	data, err := os.ReadFile(filepath.Join(d.layout.State(), "trust.json"))
+	must(t, err)
+	if !strings.Contains(string(data), "proof file missing (HTTP 404)") {
+		t.Fatalf("the problem not kept in trust.json: %s", data)
+	}
+
+	reopen(proofServer(t, func() []byte { return w.proof }))
+	trust := eventually("the proof read", func(trust akapi.Publisher) bool { return trust.Checked != "" })
+	if trust.ProofError != "" || trust.KeyMissing {
+		t.Fatalf("the proof read: %+v", trust)
 	}
 }

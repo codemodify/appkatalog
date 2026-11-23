@@ -219,6 +219,7 @@ export interface Publisher {
 	checked?: string;
 	proof_error?: string;
 	vouched_checked?: string;
+	key_missing?: boolean;
 }
 
 export interface Registry {

@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"sort"
 	"strings"
 	"time"
@@ -32,9 +34,120 @@ func (thisRef *Service) fetchProof(ctx context.Context, publisher string) (forma
 	}
 	proof, err := format.ParseProof(data, publisher)
 	if err != nil {
-		return format.Proof{}, fmt.Errorf("the proof file at %s: %w", location, err)
+		return format.Proof{}, fmt.Errorf("the proof file at %s: %w", location, proofInvalid{err})
 	}
 	return proof, nil
+}
+
+// proofInvalid is a proof file that was read but does not parse.
+type proofInvalid struct{ err error }
+
+func (thisRef proofInvalid) Error() string { return thisRef.err.Error() }
+func (thisRef proofInvalid) Unwrap() error { return thisRef.err }
+
+// proofProblem is why the proof location could not be used, in a few
+// technical words (the owner, 2026-11-22): "proof file missing (HTTP
+// 404)", "proof file: HTTP 503", "proof file invalid: <why>", "proof host
+// unreachable: <why>"; "" for none.
+func proofProblem(err error) string {
+	if err == nil {
+		return ""
+	}
+	var status *httpclient.StatusError
+	if errors.As(err, &status) && status.Response != nil {
+		if status.Response.StatusCode == http.StatusNotFound {
+			return "proof file missing (HTTP 404)"
+		}
+		return fmt.Sprintf("proof file: HTTP %d", status.Response.StatusCode)
+	}
+	var invalid proofInvalid
+	if errors.As(err, &invalid) {
+		return "proof file invalid: " + shortError(invalid.err)
+	}
+	return "proof host unreachable: " + shortError(err)
+}
+
+// proofCheck is a read of a publisher's proof location.
+type proofCheck struct {
+	checked, problem string
+}
+
+// checkProofLater reads a publisher's proof location in the background
+// when it was never read (a pin from before the reads were recorded, or a
+// publisher not pinned yet), with fetchProof's own timeout: the details
+// never wait for it. The result goes to the pin (trust.json) or to
+// proofChecks, and the catalogue's change tells the UIs to ask again.
+// Under the lock.
+func (thisRef *Service) checkProofLater(publisher string) {
+	if publisher == "" {
+		return
+	}
+	pin := thisRef.trust.Publishers[publisher]
+	if pin != nil && (pin.Checked != "" || pin.ProofError != "") {
+		return
+	}
+	if _, done := thisRef.proofChecks[publisher]; pin == nil && done {
+		return
+	}
+	if thisRef.proofChecking == nil {
+		thisRef.proofChecking = map[string]bool{}
+	}
+	if thisRef.proofChecking[publisher] {
+		return
+	}
+	thisRef.proofChecking[publisher] = true
+	go func() {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go func() {
+			select {
+			case <-thisRef.closed:
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
+		proof, err := thisRef.fetchProof(ctx, publisher)
+		thisRef.lock.Lock()
+		defer thisRef.lock.Unlock()
+		delete(thisRef.proofChecking, publisher)
+		select {
+		case <-thisRef.closed:
+			return
+		default:
+		}
+		problem := proofProblem(err)
+		if pin := thisRef.trust.Publishers[publisher]; pin != nil {
+			pin.ProofError = problem
+			if err == nil {
+				pin.Checked = thisRef.stamp()
+				pin.KeyMissing = !anyKeyIn(pin.Keys, proof.Keys)
+			}
+			thisRef.save("trust.json")
+		} else {
+			if thisRef.proofChecks == nil {
+				thisRef.proofChecks = map[string]proofCheck{}
+			}
+			check := proofCheck{problem: problem}
+			if err == nil {
+				check.checked = thisRef.stamp()
+			}
+			thisRef.proofChecks[publisher] = check
+		}
+		thisRef.changed()
+	}()
+}
+
+// anyKeyIn is whether a proof lists one of the pinned keys (not retired).
+func anyKeyIn(pinned, listed []format.ProofKey) bool {
+	for _, key := range pinned {
+		if key.Retired != "" {
+			continue
+		}
+		if found, ok := findKey(listed, key.ID); ok && found.Public == key.Public {
+			return true
+		}
+	}
+	return false
 }
 
 // trustedKey is the publisher key that may verify a release signed by
@@ -109,7 +222,10 @@ func (thisRef *Service) trustedKey(ctx context.Context, publisher, keyID string,
 		} else if pin.Vouched == vouchedBy {
 			pin.VouchedChecked = vouchedChecked
 		}
-		pin.ProofError = shortError(proofErr)
+		pin.ProofError = proofProblem(proofErr)
+		if proofErr == nil {
+			pin.KeyMissing = !anyKeyIn(pin.Keys, proof.Keys)
+		}
 		retire(pin, proof)
 		if _, ok := findKey(pin.Keys, keyID); !ok {
 			if key, listed := findKey(proof.Keys, keyID); listed {
@@ -262,7 +378,7 @@ func (thisRef *Service) publisherRows() []akapi.Publisher {
 
 func publisherRow(id string, pin *pinnedPublisher) akapi.Publisher {
 	row := akapi.Publisher{ID: id, Pinned: pin.Pinned, Vouched: pin.Vouched, Keys: []akapi.Key{},
-		Checked: pin.Checked, ProofError: pin.ProofError, VouchedChecked: pin.VouchedChecked}
+		Checked: pin.Checked, ProofError: pin.ProofError, VouchedChecked: pin.VouchedChecked, KeyMissing: pin.KeyMissing}
 	row.Proof, _ = format.ProofURL(id)
 	for _, key := range pin.Keys {
 		shown := akapi.Key{ID: key.ID, Public: key.Public, Retired: key.Retired}

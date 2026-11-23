@@ -15,7 +15,7 @@ import { openRemove } from "./remove.ts";
 import { call, cancel, install, jobFor, onJobs, openApp, registryName, running, state, toast, update } from "./store.ts";
 import {
 	allowedChannels, failureText, keyShort, licenceName, over, permissionsText, phaseText, policies, policyWords,
-	progressOf, proofResult, proven, shortDate, sizeText, titleOf, versionState,
+	licenceURL, progressOf, proofResult, shortDate, sizeText, titleOf, trustReason, versionState,
 } from "./words.ts";
 
 const dialog = document.getElementById("details") as HTMLDialogElement;
@@ -202,8 +202,11 @@ function overview(body: HTMLElement, details: Details): void {
 
 	const rows: [string, ...(Node | string | null)[]][] = [["App", `${titleOf(details)} (${details.id})`]];
 	if (details.license || details.license_url) {
+		// the package's license.url, else the SPDX list's page for a listed
+		// ID; a LicenseRef-* with no URL has none (no licence file in the format)
+		const url = licenceURL(details.license, details.license_url);
 		rows.push(["Licence", details.license ? h("span", { title: details.license }, licenceName(details.license)) : null,
-			details.license && details.license_url ? "  " : null, details.license_url ? urlText(details.license_url, { id: "open-licence" }) : null]);
+			details.license && url ? "  " : null, url ? urlText(url, { id: "open-licence" }) : null]);
 	}
 	for (const [name, url] of Object.entries(details.links ?? {})) {
 		rows.push([name[0].toUpperCase() + name.slice(1), urlText(url)]);
@@ -241,15 +244,17 @@ function overview(body: HTMLElement, details: Details): void {
 // (the short ID, the full one in its tooltip, and when it was pinned).
 function publisherFacts(details: Details): HTMLElement {
 	const trust = details.trust;
-	const ok = proven(details);
-	const status = h("span", { class: ok ? "status ok" : "status warn", id: "publisher-status", role: "img", "aria-label": ok ? "proven" : "not proven", title: ok ? "Keys proven by the proof location" : "Keys not proven by the proof location" },
+	const reason = trustReason(details);
+	const ok = reason === "proven";
+	const status = h("span", { class: ok ? "status ok" : "status warn", id: "publisher-status", role: "img", "aria-label": ok ? "proven" : "not proven" },
 		glyph(ok ? "verified" : "warning"));
 	const rows: [string, ...(Node | string | null)[]][] = [
-		["Publisher", status, h("strong", {}, details.publisher_name || details.publisher),
+		["Status", status, h("span", { class: ok ? "ok-text" : "warn-text", id: "trust-reason" }, reason)],
+		["Publisher", h("strong", {}, details.publisher_name || details.publisher),
 			details.publisher_name && details.publisher_name !== details.publisher ? "  " : null,
 			details.publisher_name && details.publisher_name !== details.publisher ? h("code", {}, details.publisher) : null],
 	];
-	if (trust?.proof) rows.push(["Proof", urlText(trust.proof, { id: "open-proof" }), "  ", h("span", { class: trust.proof_error && !trust.checked ? "warn-text" : "muted", id: "proof-result" }, proofResult(details))]);
+	if (trust?.proof) rows.push(["Proof", urlText(trust.proof, { id: "open-proof" }), "  ", h("span", { class: trust.proof_error ? "warn-text" : "muted", id: "proof-result" }, proofResult(details))]);
 	if (trust?.vouched) {
 		const registry = state.registries.find((each) => each.id === trust.vouched);
 		rows.push(["Vouched by", h("span", {}, trust.vouched), registry?.url ? "  " : null, registry?.url ? urlText(registry.url) : null,

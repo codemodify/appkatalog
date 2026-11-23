@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Details, Job, Row } from "./akapi.ts";
 import { gradientOf, gradients, initialsOf } from "./dom.ts";
-import { allowedChannels, badges, keyShort, licenceName, proofResult, proven, failureText, installCommand, installTip, mainAction, managed, ofText, permissionsText, phaseText, progressOf, sizeText, sortRows, storageText } from "./words.ts";
+import { allowedChannels, badges, keyShort, licenceName, licenceURL, proofResult, proven, trustReason, failureText, installCommand, installTip, mainAction, managed, ofText, permissionsText, phaseText, progressOf, sizeText, sortRows, storageText } from "./words.ts";
 
 const row = (fields: Partial<Row>): Row => ({ id: "example.com/x", title: "X", summary: "", publisher: "example.com", ...fields });
 const job = (fields: Partial<Job>): Job => ({ id: "1", app: "example.com/x", kind: "install", phase: "queued", ...fields });
@@ -88,11 +88,22 @@ test("the publisher's proof: proven, vouched, the result", () => {
 	const details = (trust: Partial<Details["trust"]>, key = "pinned"): Details =>
 		({ id: "example.com/x", title: "X", summary: "", publisher: "example.com", versions: [], key, trust: { id: "example.com", keys: [{ id: "abcdef0123456789", public: "x" }], ...trust } }) as Details;
 	assert.equal(proven(details({ checked: "2026-11-22T10:00:00Z" })), true);
-	assert.equal(proven(details({ checked: "2026-11-22T10:00:00Z", vouched: "test.example" })), false);
+	assert.equal(proven(details({ checked: "2026-11-22T10:00:00Z", vouched: "test.example" })), true); // read later: proven
 	assert.equal(proven(details({ vouched: "test.example" })), false);
+	assert.equal(trustReason(details({ vouched: "test.example" })), "proof not checked yet");
+	assert.equal(trustReason(details({ vouched: "test.example", proof_error: "proof file missing (HTTP 404)" })), "proof file missing (HTTP 404)");
+	assert.equal(trustReason(details({ checked: "2026-11-22T10:00:00Z", key_missing: true })), "key not in proof");
+	assert.equal(trustReason(details({ checked: "2026-11-22T10:00:00Z" }, "changed")), "key changed, no signed rotation");
+	assert.equal(trustReason(details({ checked: "2026-11-22T10:00:00Z", keys: [{ id: "a", public: "x", revoked: "2026-11-01" }] })), "key revoked");
+	assert.equal(trustReason(details({ checked: "2026-11-22T10:00:00Z" })), "proven");
+	assert.equal(licenceURL("MIT", undefined), "https://spdx.org/licenses/MIT.html");
+	assert.equal(licenceURL("Apache-2.0", "https://example.com/l"), "https://example.com/l");
+	assert.equal(licenceURL("LicenseRef-The-Free-License", undefined), "");
+	assert.equal(licenceURL("MIT OR Apache-2.0", undefined), "");
 	assert.equal(proven(details({ checked: "2026-11-22T10:00:00Z" }, "changed")), false);
 	assert.equal(proven(details({ checked: "2026-11-22T10:00:00Z", keys: [{ id: "a", public: "x", revoked: "2026-11-01" }] })), false);
 	assert.equal(proofResult(details({ checked: "2026-11-22T10:00:00Z" })), "read 2026-11-22");
-	assert.equal(proofResult(details({ proof_error: "no such host" })), "unreachable: no such host");
+	assert.equal(proofResult(details({ proof_error: "proof host unreachable: no such host" })), "proof host unreachable: no such host");
+	assert.equal(proofResult(details({})), "not checked yet");
 	assert.equal(keyShort("abcdef0123456789"), "abcdef01…");
 });
