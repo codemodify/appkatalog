@@ -454,6 +454,21 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   name sort is a name sort. Gate PASS desk and w11 (ak-r6b, 470 s; ak-r6a
   failed the GUI's Ctrl+Enter step, which relied on hello being first).
   try/appkatalog rebuilt.
+- **2026-11-23, the owner's narrow main window** (bda77e3): GUI opens at
+  440x640, then at the size the person left it (gui/window.go,
+  appkatalog-gui-window.json, clamped 320x400..1366x768; the page reports
+  its size through the bound windowSize call because desktop-web neither
+  tells nor keeps a window's size: a framework gap, told to the
+  coordinator, not filed by this session). Rows never wrap (fixed 128 px
+  right column, ellipses with tooltips; < 360 px the primary action alone
+  until hover/selection). Toolbar two lines < 760 px (TUI < 110 cols).
+  Gate PASS desk and w11 (ak-r7b, 1785 s, most of it w11's lock wait).
+  **Item 4 (the window beside the tray) waits on desktop-web:** R396's
+  `ui.Window.PlaceBesideStatusItem` is desktop-ui's; appkatalog-gui is a
+  desktop-web program whose tray (internal/host/tray.go, OnClick
+  showMain) and windows the app cannot reach (no tray-click hook, no
+  Visible/focus query, no placement). The coordinator has the framework
+  agent adding a desktop-web option; adopt it when it lands.
 
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS
