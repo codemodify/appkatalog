@@ -496,6 +496,15 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   Windows, answer then restart); the w11 gate's later GUI starts check
   the question is not asked. Gate PASS desk and w11 (ak-r9a, 2071 s, most
   of it waiting for w11's lock). try/appkatalog rebuilt.
+- **2026-11-23, R398 adopted** (a169665): `MinWidth 320, MinHeight 400,
+  MaxWidth 1366, MaxHeight 768` (desktop-web 7f45f56, the page's size);
+  no clamp of the app's own. desk's fat wrapper rebuilt again (fat-native
+  changed). Gate PASS desk and w11 (ak-r10b, 891 s; ak-r10a: desk's new
+  step shot through a helper named for "gui" (fixed), w11 an scp
+  "Connection closed", infra). w11: resizes to 200x200 and 1500x950 held
+  at 320x400 and 1366x768, a remembered 120x150 opened at 320x400; desk:
+  remembered 150x120 and 2000x1400 opened at 320x400 and 1365x767. Ledger
+  R398 closed (goframework e553bce). No 0xC0000005 (R399) seen.
 
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS
