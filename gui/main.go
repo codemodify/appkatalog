@@ -110,6 +110,9 @@ func gui(startToTray bool) error {
 		// the window beside the tray icon or hides it (TrayToggleBeside, R396)
 		Title: "App Katalog", AppID: AppID, Width: 440, Height: 640,
 		TrayClick: desktopweb.TrayToggleBeside, RememberWindow: true,
+		// the page's least and largest size: resizes and a remembered size
+		// held to them (R398)
+		MinWidth: 320, MinHeight: 400, MaxWidth: 1366, MaxHeight: 768,
 		Frameless: &frameless, PageTitleBar: true,
 		Tray: true, StartToTray: startToTray, CloseToTray: &closeToTray, TrayIcon: icon,
 		SingleInstance: true,

@@ -20,6 +20,7 @@ opens Settings, Escape closes, and the window closes to the tray.
 """
 
 import contextlib
+import json
 import os
 import signal
 import struct
@@ -199,6 +200,18 @@ def smoke_gui(s, home, work, publish, release, run, offline):
                seen=lambda: kept.read_text() if kept.exists() else "none")
         gui.resize(440, 640)
         settle(s, gui, "list-440")
+
+    with s.step("a remembered size outside 320x400..1366x768 is held to them at the start (R398)", timeout=120):
+        gui.program.stop()
+        for asked, name in (((150, 120), "small"), ((2000, 1400), "large")):
+            kept.write_text(json.dumps({"width": asked[0], "height": asked[1]}))
+            held = s.gui(f"gui-held-{name}", str(lay_out(s)), home=home, env=offline)
+            width, height = held.first
+            s.note(f"gui: a remembered {asked[0]}x{asked[1]} opened at {width}x{height}")
+            s.check(320 <= width <= 1366 and 400 <= height <= 768, f"a remembered {asked[0]}x{asked[1]} held to 320x400..1366x768", f"{width}x{height}")
+            time.sleep(2)
+            held.shot(name)  # gui-held-<name>-<name>.png
+            held.program.stop()
 
     return "2.3"
 

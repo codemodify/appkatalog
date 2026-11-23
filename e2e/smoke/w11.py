@@ -227,7 +227,26 @@ def tray_and_memory(s, first):
         s.check(abs(w["outer"][2] - given[2]) <= 4 and abs(w["outer"][3] - given[3]) <= 4, "the size given back", f"{w['outer']} after {given}")
         s.check(abs(w["outer"][0] - given[0]) <= 4 and abs(w["outer"][1] - given[1]) <= 4, "the place given back, not the tray's", f"{w['outer']} after {given}")
         again.shot("remembered")
+    with s.step("the window is never smaller than 320x400 nor larger than 1366x768, a remembered size held to them (R398)", timeout=240):
+        hwnd = again.window()["hwnd"]
+        page = lambda: tuple(again.window()["client"][2:])
+        place(s, hwnd, 100, 40, 200, 200)
+        time.sleep(1)
+        small = page()
+        s.check(small[0] >= 320 and small[1] >= 400, "a resize to 200x200 held at 320x400 at least", f"the page {small}")
+        place(s, hwnd, 0, 0, 1500, 950)
+        time.sleep(1)
+        large = page()
+        s.check(large[0] <= 1366 and large[1] <= 768, "a resize to 1500x950 held at 1366x768 at most", f"the page {large}")
+        s.note(f"bounds: 200x200 gave {small}, 1500x950 gave {large}")
         again.program.stop()
+        s.ps(r"""Set-Content -Path "$env:USERPROFILE\.data\desktop-web\appkatalog.invalid\desktop-web-window.json" -Value '{"width":120,"height":150}'""")
+        held = s.gui("gui-held", "appkatalog-gui", env=tray)
+        w = s.wait("its window", lambda: held.window(quiet=True), timeout=60, every=2)
+        s.note(f"bounds: a remembered 120x150 opened at the page {w['client'][2:]}")
+        s.check(w["client"][2] >= 320 and w["client"][3] >= 400, "a remembered 120x150 opened at 320x400 at least", f"the page {w['client'][2:]}")
+        held.shot("held")
+        held.program.stop()
 
 
 def ak(s, *args, ok=True):
