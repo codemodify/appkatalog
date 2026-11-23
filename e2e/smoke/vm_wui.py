@@ -171,12 +171,17 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
         page.key("Escape")
         page.wait("the details closed", "!document.getElementById('details').open", timeout=5)
 
-    with s.step("WUI: Ctrl+, opens Settings with the registry; Dark; Escape closes"):
+    with s.step("WUI: Ctrl+, opens Settings (agoratool's look) with the registry; Remove registry asks"):
         page.key(",", modifiers=2, code="Comma")
         page.wait("Settings", "document.getElementById('settings').open && document.getElementById('settings').innerText.includes('Test registry')", timeout=10)
         text = page.eval("document.getElementById('settings').innerText")
-        for words in ("Appearance", "Registries", "Add registry", "Updates", "Storage", "Trust", "example.com"):
+        for words in ("Settings", "UI", "Theme", "Light HC", "Dark HC", "Corners", "Square", "Rounded", "Registries", "Updates", "Storage", "Trust", "example.com", "Close", "Save"):
             s.check(words in text, f"Settings say {words!r}", text[:600])
+        groups = page.eval("[...document.querySelectorAll('#settings .settings-group-title')].map(e => e.textContent).join('|')")
+        s.check(groups.startswith("UI|Registries|Updates|Storage|Trust"), "the groups in order", groups)
+        s.check(page.eval("!!document.getElementById('add-registry') && !!document.getElementById('settings-x')"), "the + add row and the x")
+        s.check(page.eval("document.getElementById('theme-light').getAttribute('aria-checked') === 'true' && document.getElementById('corners-square').getAttribute('aria-checked') === 'true'"),
+                "Light and Square picked by default")
         page.shot("settings")
         page.click("#registry-remove-0")
         page.wait("Remove registry asks", "document.getElementById('confirm').open", timeout=5)
@@ -184,13 +189,32 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
         page.key("Enter")
         page.wait("the question closed, Settings open", "!document.getElementById('confirm').open && document.getElementById('settings').open", timeout=5)
         s.check("test.example" in run(s, home, ["appkatalog", "registry", "list"]), "the registry stays")
-        page.click("#theme-dark")
-        page.wait("Dark", "document.documentElement.dataset.theme === 'dark'", timeout=5)
+
+    with s.step("WUI: Settings' four themes and two corners preview live; Escape puts the page back"):
+        radius = "getComputedStyle(document.querySelector('#settings-close')).borderTopLeftRadius"
+        for corners in ("square", "rounded"):
+            page.click(f"#corners-{corners}")
+            for theme in ("light", "light-hi-contrast", "dark", "dark-hi-contrast"):
+                page.click(f"#theme-{theme}")
+                page.wait(f"{theme}, {corners}", f"document.documentElement.dataset.theme === '{theme}' && document.documentElement.dataset.rounded === '{str(corners == 'rounded').lower()}'", timeout=5)
+                got = page.eval(radius)
+                s.check((got == "0px") == (corners == "square"), f"{corners}: a button's corners {got}")
+                page.shot(f"settings-{theme}-{corners}")
+        s.check(page.eval("getComputedStyle(document.body).backgroundColor") == "rgb(0, 0, 0)", "Dark HC's black page behind")
         page.key("Escape")
-        page.wait("Settings closed", "!document.getElementById('settings').open", timeout=5)
+        page.wait("Settings closed, the look put back", "!document.getElementById('settings').open && document.documentElement.dataset.theme === 'light' && document.documentElement.dataset.rounded === 'false'", timeout=5)
+        s.check(page.eval("localStorage.getItem('appkatalog-theme')") in (None, "light"), "nothing kept without Save")
+
+    with s.step("WUI: Dark and Rounded kept by Save (in this browser)"):
+        page.key(",", modifiers=2, code="Comma")
+        page.wait("Settings", "document.getElementById('settings').open", timeout=10)
+        page.click("#theme-dark")
+        page.click("#corners-rounded")
+        page.click("#settings-save")
+        page.wait("Settings closed, Dark kept", "!document.getElementById('settings').open && localStorage.getItem('appkatalog-theme') === 'dark' && localStorage.getItem('appkatalog-rounded') === 'true'", timeout=5)
+        s.check(page.eval("document.documentElement.dataset.theme") == "dark", "the page Dark")
         page.shot("dark")
-        page.eval("document.getElementById('theme-dark') || true")
-        page.eval("localStorage.setItem('appkatalog-theme', 'light'); document.documentElement.dataset.theme = 'light'")
+        page.eval("localStorage.setItem('appkatalog-theme', 'light'); localStorage.setItem('appkatalog-rounded', 'false'); document.documentElement.dataset.theme = 'light'; document.documentElement.dataset.rounded = 'false'")
 
     with s.step("WUI: Delete opens Remove...; Cancel has the focus, Enter removes nothing (R211)"):
         page.eval(f"document.getElementById('list').focus(); {row(APP)}.click()")

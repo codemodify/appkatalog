@@ -23,6 +23,7 @@ import os
 import signal
 import struct
 import subprocess
+import time
 import zlib
 from pathlib import Path
 
@@ -148,11 +149,31 @@ def smoke_gui(s, home, work, publish, release, run, offline):
         if not alike(closed, updated):
             s.note("gui: the list after the details differs from before them (a focus ring or a toast); see gui-details-closed.png")
 
-    with s.step("GUI: Ctrl+, opens Settings; Escape closes it"):
+    with s.step("GUI: Ctrl+, opens Settings; the four themes and two corners by the arrows; Escape puts it back"):
+        # the focus opens on Theme's picked button (Light); the arrows pick
+        # in a row, Tab goes to Corners (Square), Shift+Tab back
         gui.key("comma", mods=["ctrl"])
-        settle(s, gui, "settings", unlike=updated)
+        last = settle(s, gui, "settings-light-square", unlike=updated)
+        for theme in ("light-hi-contrast", "dark", "dark-hi-contrast"):
+            gui.key("Right")
+            last = settle(s, gui, f"settings-{theme}-square", unlike=last)
+        gui.key("Tab")
+        time.sleep(0.5)
+        gui.key("Right")
+        time.sleep(0.5)
+        # the corners change under 1% of the picture: not "unlike", but changed
+        square = last
+        last = settle(s, gui, "settings-dark-hi-contrast-rounded")
+        s.check(pixels(last) != pixels(square), "Rounded changed the picture (the corners)")
+        gui.key("Tab", mods=["shift"])
+        time.sleep(0.5)
+        for theme in ("light", "light-hi-contrast", "dark"):
+            gui.key("Right")
+            last = settle(s, gui, f"settings-{theme}-rounded", unlike=last)
         gui.key("Escape")
-        settle(s, gui, "settings-closed")
+        closed = settle(s, gui, "settings-closed", unlike=last)
+        if not alike(closed, updated):
+            s.note("gui: the list after Settings differs from before it (a focus ring or a toast); see gui-settings-closed.png")
         s.check(gui.alive(), "the GUI runs")
 
     return "2.3"

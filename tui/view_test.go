@@ -396,7 +396,7 @@ func TestSettings(t *testing.T) {
 		return thisRef.settings != nil && thisRef.settings.loaded && strings.Contains(driver.Screen(), "file:///registry/")
 	})
 	screen := driver.Screen()
-	for _, want := range []string{"Appearance", "Light", "Dark", "Registries", "Test", "root key abc123", "4 apps",
+	for _, want := range []string{" UI ", "Language", "Light", "Dark", "Registries", "Updates", "Storage", "Trust", "About", "Test", "root key abc123", "4 apps",
 		"refreshed 2026-11-18 10:00, index valid until 2026-11-25 10:00", "[x] On", "Move up", "Move down", "Add registry"} {
 		if !strings.Contains(screen, want) {
 			t.Errorf("%q not in Settings:\n%s", want, screen)
@@ -598,7 +598,7 @@ func TestOrganisation(t *testing.T) {
 	driver, thisRef, fake := start(t)
 	driver.Press("ctrl+,")
 	driver.Wait(func() bool { return thisRef.settings != nil && thisRef.settings.loaded })
-	if !thisRef.settings.org.Hidden() || !thisRef.settings.orgHead.Hidden() {
+	if !thisRef.settings.orgGroup.Hidden() {
 		t.Fatal("Organisation shown with no fleet")
 	}
 	driver.Press("escape")
@@ -666,7 +666,7 @@ func TestOrganisation(t *testing.T) {
 			t.Errorf("%q not in Organisation:\n%s", want, shown())
 		}
 	}
-	if thisRef.settings.orgHead.Hidden() {
+	if thisRef.settings.orgGroup.Hidden() {
 		t.Error("the Organisation heading is hidden")
 	}
 }

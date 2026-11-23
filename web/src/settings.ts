@@ -1,9 +1,15 @@
-// Settings (spec 6.5): one dialog with its parts in one scroll:
-// Appearance, Registries, Updates, Startup (the GUI's), Storage, Trust,
-// About.
+// Settings (spec 6.5), in agoratool's look (the owner, 2026-11-22): a
+// dialog titled Settings with an x, groups each with a title bar over its
+// body (UI: Theme, Corners, Language; Registries; Updates; Startup, the
+// GUI's; Storage; Trust; Organisation; About), Close and Save at the
+// bottom. The settings are staged: the theme and the corners show at once
+// across the page, everything is kept only by Save, and Close, the x and
+// Escape put the page back as it was. A registry's own buttons (add,
+// enable, refresh, move, remove) act at once, as they did.
 
 import type { FleetStatus, Publisher, Registry, Settings } from "./akapi.ts";
-import { button, h } from "./dom.ts";
+import { currentRounded, currentTheme, keep, show, themes, type Theme } from "./appearance.ts";
+import { button, h, iconButton } from "./dom.ts";
 import { call, guiCall, state, toast } from "./store.ts";
 import { shortDate } from "./words.ts";
 
@@ -13,11 +19,22 @@ let trust: Publisher[] = [];
 let fleet: FleetStatus | undefined;
 let startup: { available: boolean; on: boolean } = { available: false, on: false };
 
+// the staged settings: what the dialog shows, kept by Save; the look the
+// page had when it opened, put back unless saved
+interface Draft { settings: Settings; theme: Theme; rounded: boolean; startup: boolean }
+let draft: Draft | undefined;
+let before: { theme: Theme; rounded: boolean } = { theme: "light", rounded: false };
+let saved = false;
+
 export async function openSettings(): Promise<void> {
+	if (dialog.open) return;
 	await load();
+	before = { theme: currentTheme(), rounded: currentRounded() };
+	draft = { settings: { ...(settings ?? {}) }, theme: before.theme, rounded: before.rounded, startup: startup.on };
+	saved = false;
 	draw();
-	if (!dialog.open) dialog.showModal();
-	(dialog.querySelector("input, select, button") as HTMLElement | null)?.focus();
+	dialog.showModal();
+	(dialog.querySelector("#theme-picker [aria-checked=true]") as HTMLElement | null)?.focus();
 }
 
 async function load(): Promise<void> {
@@ -38,7 +55,8 @@ async function load(): Promise<void> {
 	}
 }
 
-// refreshSettings draws Settings again after the catalogue changed.
+// refreshSettings draws Settings again after the catalogue changed; the
+// staged settings stay.
 export async function refreshSettings(): Promise<void> {
 	if (!dialog.open) return;
 	const focused = document.activeElement?.id;
@@ -47,75 +65,129 @@ export async function refreshSettings(): Promise<void> {
 	if (focused) document.getElementById(focused)?.focus();
 }
 
-dialog.addEventListener("close", () => (document.getElementById("list") as HTMLElement).focus());
+// Close, the x and Escape: the page's look as it was, nothing kept.
+dialog.addEventListener("close", () => {
+	if (!saved) show(before.theme, before.rounded);
+	draft = undefined;
+	(document.getElementById("list") as HTMLElement).focus();
+});
 
-async function save(change: (s: Settings) => void): Promise<void> {
-	if (!settings) return;
-	const next = { ...settings };
-	change(next);
-	const saved = await call((k) => k.SetSettings(next));
-	if (saved) settings = saved;
-	draw();
+// save keeps the staged settings: the daemon's, the GUI's start at login,
+// the look in this browser; then closes.
+async function save(): Promise<void> {
+	if (!draft) return;
+	const next = draft;
+	if (settings && JSON.stringify(next.settings) !== JSON.stringify(settings)) {
+		const got = await call((k) => k.SetSettings(next.settings));
+		if (!got) return; // the toast says why; the dialog stays
+		settings = got;
+	}
+	if (startup.available && next.startup !== startup.on) {
+		const changed = await guiCall<{ on: boolean }>("setStartup", next.startup)?.catch(() => undefined);
+		if (changed) startup.on = next.startup;
+		else toast("Could not change starting at login");
+	}
+	keep(next.theme, next.rounded);
+	show(next.theme, next.rounded);
+	saved = true;
+	dialog.close();
 }
 
-function part(title: string, ...children: (Node | null)[]): HTMLElement {
-	return h("section", { class: "settings-part" }, h("h3", {}, title), ...children);
+// group is one of the dialog's groups: its title bar, its body.
+function group(title: string, id: string, ...children: (Node | null)[]): HTMLElement {
+	return h("section", { class: "settings-group", id: "group-" + id, "aria-label": title },
+		h("div", { class: "settings-group-title" }, title), h("div", { class: "settings-group-body" }, ...children));
+}
+
+// sub is a part of a group under its grey label.
+function sub(label: string, ...children: (Node | null)[]): HTMLElement {
+	return h("div", { class: "settings-sub" }, h("div", { class: "settings-sublabel" }, label), ...children);
+}
+
+// picker is a row of buttons picking one value, each a preview of what it
+// picks; the arrow keys move through it as through radio buttons.
+function picker<T>(id: string, label: string, options: readonly (readonly [T, string, string])[], value: T, pick: (value: T) => void): HTMLElement {
+	const row = h("div", { class: "picker", id, role: "radiogroup", "aria-label": label });
+	const buttons: HTMLButtonElement[] = [];
+	options.forEach(([option, text, key], index) => {
+		const on = option === value;
+		const made = h("button", { type: "button", role: "radio", id: `${id.replace(/-picker$/, "")}-${key}`, "data-pick": key, "aria-checked": String(on), tabindex: on ? 0 : -1, class: on ? "active" : undefined }, text);
+		made.addEventListener("click", () => choose(index));
+		buttons.push(made);
+	});
+	function choose(index: number): void {
+		buttons.forEach((each, at) => {
+			each.classList.toggle("active", at === index);
+			each.setAttribute("aria-checked", String(at === index));
+			each.tabIndex = at === index ? 0 : -1;
+		});
+		buttons[index].focus();
+		pick(options[index][0]);
+	}
+	row.addEventListener("keydown", (event) => {
+		const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+		if (at < 0) return;
+		const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
+		if (!step) return;
+		event.preventDefault();
+		choose((at + step + buttons.length) % buttons.length);
+	});
+	row.append(...buttons);
+	return row;
 }
 
 function draw(): void {
-	const s = settings ?? {};
+	if (!draft) return;
+	const d = draft;
+	const s = d.settings;
 	const focused = document.activeElement?.id;
-	const theme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
-	const themes = h("div", { class: "form", role: "radiogroup", "aria-label": "Theme" });
-	for (const [value, label] of [["light", "Light"], ["dark", "Dark"]]) {
-		const radio = h("input", { type: "radio", name: "theme", id: "theme-" + value, value }) as HTMLInputElement;
-		radio.checked = theme === value;
-		radio.addEventListener("change", () => {
-			document.documentElement.dataset.theme = value;
-			try {
-				localStorage.setItem("appkatalog-theme", value);
-			} catch {
-				// kept for this visit only
-			}
-		});
-		themes.append(h("label", {}, radio, " " + label));
-	}
+
+	const themePicker = picker("theme-picker", "Theme", themes.map(([id, text]) => [id, text, id] as const), d.theme, (theme) => {
+		d.theme = theme;
+		show(d.theme, d.rounded); // a preview: kept by Save
+	});
+	const cornersPicker = picker("corners-picker", "Corners", [[false, "Square", "square"], [true, "Rounded", "rounded"]] as const, d.rounded, (rounded) => {
+		d.rounded = rounded;
+		show(d.theme, d.rounded);
+	});
 	const language = h("input", { type: "text", id: "language", value: s.language ?? "", placeholder: "en", size: 6, "aria-label": "Language" }) as HTMLInputElement;
-	language.addEventListener("change", () => save((next) => (next.language = language.value.trim())));
+	language.addEventListener("input", () => (s.language = language.value.trim()));
 
 	const hours = h("input", { type: "number", id: "check-hours", min: 1, max: 168, value: s.check_hours ?? 6, "aria-label": "Check every (hours)" }) as HTMLInputElement;
-	hours.addEventListener("change", () => save((next) => (next.check_hours = Math.max(1, Number(hours.value) || 6))));
+	hours.addEventListener("input", () => (s.check_hours = Math.max(1, Number(hours.value) || 6)));
 	const policy = h("select", { id: "default-policy", "aria-label": "Default for new installs" }, h("option", { value: "notify" }, "Tell me"), h("option", { value: "auto" }, "Install automatically")) as HTMLSelectElement;
 	policy.value = s.policy ?? "notify";
-	policy.addEventListener("change", () => save((next) => (next.policy = policy.value)));
+	policy.addEventListener("change", () => (s.policy = policy.value));
 
 	const cache = h("input", { type: "number", id: "cache-cap", min: 64, value: s.cache_mb ?? 2000, "aria-label": "Cache cap (MB)" }) as HTMLInputElement;
-	cache.addEventListener("change", () => save((next) => (next.cache_mb = Math.max(64, Number(cache.value) || 2000))));
+	cache.addEventListener("input", () => (s.cache_mb = Math.max(64, Number(cache.value) || 2000)));
 
-	const startupPart = startup.available ? part("Startup", h("label", {}, (() => {
+	let startupGroup: HTMLElement | null = null;
+	if (startup.available) {
 		const box = h("input", { type: "checkbox", id: "start-at-login" }) as HTMLInputElement;
-		box.checked = startup.on;
-		box.addEventListener("change", async () => {
-			const changed = await guiCall<{ on: boolean }>("setStartup", box.checked)?.catch(() => undefined);
-			if (!changed) toast("Could not change starting at login");
-			startup.on = box.checked;
-		});
-		return box;
-	})(), " Start appkatalog in the tray at login")) : null;
+		box.checked = d.startup;
+		box.addEventListener("change", () => (d.startup = box.checked));
+		startupGroup = group("Startup", "startup", h("label", { class: "check" }, box, " Start App Katalog in the tray at login"));
+	}
 
+	const credit = state.brand?.powered_by === false ? null : h("span", { class: "powered-by" }, "powered by App Katalog");
 	dialog.replaceChildren(
-		h("div", { class: "dialog-head" }, h("h2", { id: "settings-title" }, "Settings"), button("Close", () => dialog.close(), { title: "Close (Escape)" })),
-		h("div", { class: "dialog-body" },
-			part("Appearance", themes, h("p", {}, h("label", {}, "Language ", language))),
-			part("Registries", ...state.registries.map(registryPart), state.brand?.user_registries === false ? h("p", { class: "muted" }, "This edition adds only its own registries.") : addRegistry()),
-			part("Updates", h("p", {}, h("label", {}, "Check every ", hours, " hours")), h("p", {}, h("label", {}, "Default for new installs ", policy))),
-			startupPart,
-			part("Storage", h("p", {}, h("label", {}, "Cache cap ", cache, " MB")), h("p", { class: "muted" }, "The totals and Clear cache are in the footer; each app's sizes in its details.")),
-			part("Trust", ...trustPart()),
-			fleet?.managed ? part("Organisation", ...organisationPart(fleet)) : null,
-			part("About", h("p", { id: "about" }, state.brand?.id ? (state.brand.about || state.brand.name) : "App Katalog: apps from signed registries."),
-				state.brand?.powered_by === false ? null : h("p", { class: "muted" }, "Powered by App Katalog")),
-		));
+		h("div", { class: "dialog-head" }, h("h2", { id: "settings-title" }, "Settings"),
+			iconButton("close", "Close", () => dialog.close(), { id: "settings-x", class: "icon-btn head-close" }, "Close (Escape): nothing kept")),
+		h("div", { class: "dialog-body settings-body" },
+			group("UI", "ui", sub("Theme", themePicker), sub("Corners", cornersPicker), sub("Language", h("label", { class: "check" }, language, h("span", { class: "muted" }, " a code: en, de, …")))),
+			group("Registries", "registries", state.brand?.user_registries === false ? h("p", { class: "muted" }, "This edition adds only its own registries.") : addRegistry(),
+				...state.registries.map(registryPart)),
+			group("Updates", "updates", sub("Check for updates every", h("label", { class: "check" }, hours, " hours")), sub("For new installs", policy)),
+			startupGroup,
+			group("Storage", "storage", sub("Keep the cache under", h("label", { class: "check" }, cache, " MB")), h("p", { class: "muted" }, "The totals and Clear cache are in the footer; each app's sizes in its details.")),
+			group("Trust", "trust", ...trustPart()),
+			fleet?.managed ? group("Organisation", "organisation", ...organisationPart(fleet)) : null,
+			group("About", "about", h("p", { id: "about" }, state.brand?.id ? (state.brand.about || state.brand.name) : "App Katalog: apps from signed registries.")),
+		),
+		h("div", { class: "dialog-foot" }, credit, h("span", { class: "spacer" }),
+			button("Close", () => dialog.close(), { id: "settings-close", title: "Close (Escape): nothing kept" }),
+			button("Save", () => void save(), { id: "settings-save", class: "primary", title: "Keep these settings" })));
 	if (focused) document.getElementById(focused)?.focus();
 }
 
@@ -130,15 +202,16 @@ function registryPart(registry: Registry, index: number): HTMLElement {
 	let status = registry.problem ? `could not be refreshed: ${registry.problem.replace(/^not refreshed: /, "")}; showing the last good copy` : "";
 	if (!status && registry.refreshed) status = `refreshed ${shortDate(registry.refreshed)} ${registry.refreshed.slice(11, 16)}, index valid until ${shortDate(registry.expires)}`;
 	const rootID = (registry.root ?? "").split(":")[0];
+	const locked = (state.brand?.locked ?? []).includes(registry.id);
 	return h("div", { class: "registry" },
-		h("div", { class: "line" }, h("label", {}, on, " "), h("strong", {}, registry.name || registry.id), h("span", { class: "muted" }, registry.url), h("span", { class: "grow" }),
-			button("Refresh", async () => {
+		h("div", { class: "line" }, h("label", { title: registry.enabled ? "On: its apps are listed" : "Off" }, on), h("strong", {}, registry.name || registry.id), h("span", { class: "muted url" }, registry.url), h("span", { class: "grow" }),
+			iconButton("refresh", "Refresh", async () => {
 				await call((k) => k.Refresh(registry.id));
 				refreshSettings();
-			}, { id: "registry-refresh-" + index }),
-			button("Move up", () => moveRegistry(registry, index - 1), { disabled: index === 0, id: "registry-up-" + index }),
-			button("Move down", () => moveRegistry(registry, index + 1), { disabled: index === state.registries.length - 1, id: "registry-down-" + index }),
-			(state.brand?.locked ?? []).includes(registry.id) ? h("span", { class: "muted", title: "This edition's own registry: it stays" }, "Locked") : button("Remove", () => confirmRemove(registry), { class: "danger", id: "registry-remove-" + index })),
+			}, { id: "registry-refresh-" + index }, `Read ${registry.name || registry.id} again`),
+			iconButton("up", "Move up", () => moveRegistry(registry, index - 1), { disabled: index === 0, id: "registry-up-" + index }, "Move up: an app's source is the first registry listing it"),
+			iconButton("down", "Move down", () => moveRegistry(registry, index + 1), { disabled: index === state.registries.length - 1, id: "registry-down-" + index }),
+			locked ? h("span", { class: "muted", title: "This edition's own registry: it stays" }, "Locked") : iconButton("trash", "Remove", () => confirmRemove(registry), { class: "icon-btn danger", id: "registry-remove-" + index }, `Remove ${registry.name || registry.id}`)),
 		h("div", { class: registry.problem ? "failure" : "muted" }, `${registry.apps} apps · root key ${rootID}${registry.first_use ? " (pinned at first use)" : ""}${status ? " · " + status : ""}`));
 }
 
@@ -173,15 +246,21 @@ function addRegistry(): HTMLElement {
 	const warning = h("p", { class: "failure", hidden: true }, "Without a root key, the key the registry shows is trusted at first use: give the key its owner publishes where you can.");
 	key.addEventListener("input", () => (warning.hidden = key.value.trim() !== "" || url.value.trim() === ""));
 	url.addEventListener("input", () => (warning.hidden = key.value.trim() !== "" || url.value.trim() === ""));
-	const add = button("Add registry", async () => {
+	const add = iconButton("plus", "Add registry", async () => {
 		if (!url.value.trim()) return;
 		const added = await call((k) => k.AddRegistry({ url: url.value.trim(), key: key.value.trim() || undefined }));
 		if (added) {
 			toast(`${added.name || added.id} added`);
 			refreshSettings();
 		}
-	}, { id: "add-registry" });
-	return h("div", {}, h("div", { class: "form" }, url, key, add), warning);
+	}, { id: "add-registry" }, "Add registry (Enter)");
+	for (const field of [url, key]) field.addEventListener("keydown", (event) => {
+		if (event.key === "Enter") {
+			event.preventDefault();
+			add.click();
+		}
+	});
+	return h("div", { class: "add-registry" }, h("div", { class: "form" }, url, key, add), warning);
 }
 
 function trustPart(): HTMLElement[] {

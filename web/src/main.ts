@@ -10,6 +10,7 @@ import { katalogStates, newKatalog, type Row } from "./akapi.ts";
 import { button, glyph, h, icon, iconButton, picture } from "./dom.ts";
 import { openDetails, refreshDetails, detailsOpen } from "./details.ts";
 import { openRemove } from "./remove.ts";
+import { restore } from "./appearance.ts";
 import { openSettings, refreshSettings } from "./settings.ts";
 import { cancel, call, copyButton, guiCall, install, jobFor, onCatalogue, onJobs, openApp, retry, running, state, tellCatalogue, tellJobs, update, updateAll } from "./store.ts";
 import { badges, failureText, installCommand, installTip, isInstalled, mainAction, managed, over, phaseText, progressOf, sortRows, storageText, titleOf } from "./words.ts";
@@ -27,16 +28,9 @@ let fetchedRevision = -1;
 let fetching = false;
 let fetchAgain = false;
 
-// --- the theme: Light or Dark, kept in this browser -------------------------------
+// --- the look: the theme and the corners, kept in this browser (appearance.ts) -----
 
-export function applyTheme(theme: string): void {
-	document.documentElement.dataset.theme = theme === "dark" ? "dark" : "light";
-}
-try {
-	applyTheme(localStorage.getItem("appkatalog-theme") ?? "light");
-} catch {
-	applyTheme("light");
-}
+restore();
 
 // --- the window's own title bar in the GUI (desktop-web, the page draws it) ---------
 

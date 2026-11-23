@@ -357,10 +357,10 @@ func TestTUI(t *testing.T) {
 
 	// Settings: the registry with its status
 	tui.send(t, tuiCtrlComma)
-	tui.waitFor(t, "settings", "Appearance", "Light", "Dark", "Registries", "Test", w.url, "refreshed", "Add registry")
+	tui.waitFor(t, "settings", "Language", "Light", "Dark", "Registries", "Test", w.url, "refreshed", "Add registry")
 	tui.save("settings")
 	tui.send(t, tuiEscape)
-	tui.waitUntil(t, "settings closed", func(screen string) bool { return !strings.Contains(screen, "Appearance") })
+	tui.waitUntil(t, "settings closed", func(screen string) bool { return !strings.Contains(screen, "Add registry") })
 
 	// Alt+X quits; the daemon goes on
 	tui.quit(t, tuiAltX)

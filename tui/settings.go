@@ -8,13 +8,14 @@ import (
 	"strings"
 
 	"github.com/codemodify/appkatalog/akapi"
+	colors "goframework.io/terminal-colors"
 	ui "goframework.io/terminal-ui"
 	widgets "goframework.io/terminal-ui-widgets"
 	"goframework.io/terminal-ui-widgets/owntheme"
 	disk "goframework.io/vfs-source-disk"
 )
 
-// The terminal's theme is the TUI's own (spec 6.5's Appearance, the
+// The terminal's theme is the TUI's own (spec 6.5's Appearance, the UI group; the
 // suite's rule: Light, the default, or Dark), applied at once and kept in
 // ~/.config/appkatalog/appkatalog-tui-theme.json through
 // terminal-ui-widgets/owntheme; the other settings are the daemon's.
@@ -33,8 +34,10 @@ func themeFile() string {
 	return filepath.Join(places.Config, themeFileName)
 }
 
-// settingsView is Settings (spec 6.5, the parts the daemon has): sections
-// in one scroll, Appearance, Registries, Updates, Storage, Trust, About.
+// settingsView is Settings (spec 6.5, the parts the daemon has): groups in
+// one scroll as the GUI's and the WUI's (agoratool's look, the owner,
+// 2026-11-22), each a title bar over its body: UI, Registries, Updates,
+// Storage, Trust, Organisation, About. The TUI keeps Light and Dark.
 type settingsView struct {
 	view     *view
 	dialog   *widgets.Dialog
@@ -51,7 +54,7 @@ type settingsView struct {
 	policy    *widgets.SelectField
 	cache     *widgets.Input
 	trust     *ui.Flex
-	orgHead   *widgets.Label
+	orgGroup  *ui.Flex
 	about     *widgets.Label
 	credit    *widgets.Label
 	ownOnly   *widgets.Label
@@ -72,16 +75,35 @@ func (thisRef *view) openSettings() *settingsView {
 	return made
 }
 
-// heading is a section's heading.
-func heading(text string) *widgets.Label {
-	label := widgets.NewLabel(text)
-	label.SetTone(widgets.ToneAccent)
-	return label
+// groupTitle is a group's title bar: the title on a bar the width of the
+// group, as the GUI's and the WUI's groups have it.
+type groupTitle struct {
+	ui.Node
+	title string
+}
+
+func (thisRef *groupTitle) Measure(constraints ui.Constraints) ui.Size {
+	return constraints.Constrain(ui.Size{Width: constraints.Max.Width, Height: 1})
+}
+
+func (thisRef *groupTitle) Paint(painter *ui.Painter) {
+	style := painter.Theme().Selection
+	style.Attributes |= colors.Bold
+	painter.Fill(ui.Rect{Width: painter.Size().Width, Height: 1}, style)
+	painter.Text(1, 0, thisRef.title, style)
+}
+
+// settingsGroup is a group of Settings: its title bar, then its lines indented.
+func settingsGroup(title string, children ...ui.Widget) *ui.Flex {
+	body := ui.Column(children...)
+	body.SetPadding(ui.Edges{Left: 2})
+	made := ui.Column(&groupTitle{title: title}, body)
+	return made
 }
 
 func (thisRef *settingsView) show() {
 	view := thisRef.view
-	// Appearance: Light or Dark, the TUI's own; the language, the daemon's
+	// UI: Light or Dark, the TUI's own; the language, the daemon's
 	thisRef.themes = owntheme.New(view.app, view.themePath, "this terminal UI")
 	thisRef.themes.Note().SetText("A theme picked here is this terminal UI's alone and applies at once. Until one is picked it is light.")
 	thisRef.language = widgets.NewInput("en")
@@ -163,10 +185,9 @@ func (thisRef *settingsView) show() {
 	thisRef.trust = ui.Column()
 
 	// Organisation: only while a fleet's rules apply here (spec 6.5)
-	thisRef.orgHead = heading("Organisation")
 	thisRef.org = ui.Column()
-	thisRef.orgHead.SetHidden(true)
-	thisRef.org.SetHidden(true)
+	thisRef.orgGroup = settingsGroup("Organisation", thisRef.org)
+	thisRef.orgGroup.SetHidden(true)
 
 	thisRef.about = widgets.NewLabel("")
 	thisRef.about.SetWrap(true)
@@ -178,13 +199,13 @@ func (thisRef *settingsView) show() {
 	thisRef.themes.OnChange(func(string) { view.brandAccent() })
 
 	page := ui.Column(
-		heading("Appearance"), thisRef.themes, language,
-		heading("Registries"), thisRef.registers, thisRef.ownOnly, addRow, keyRow,
-		heading("Updates"), checkRow, policyRow,
-		heading("Storage"), cacheRow,
-		heading("Trust"), thisRef.trust,
-		thisRef.orgHead, thisRef.org,
-		heading("About"), thisRef.about, thisRef.credit,
+		settingsGroup("UI", thisRef.themes, language),
+		settingsGroup("Registries", thisRef.registers, thisRef.ownOnly, addRow, keyRow),
+		settingsGroup("Updates", checkRow, policyRow),
+		settingsGroup("Storage", cacheRow),
+		settingsGroup("Trust", thisRef.trust),
+		thisRef.orgGroup,
+		settingsGroup("About", thisRef.about, thisRef.credit),
 	)
 	thisRef.showBrand()
 	page.SetGap(1)
@@ -569,8 +590,7 @@ func (thisRef *settingsView) showTrust(publishers []akapi.Publisher) {
 // the page's words.
 func (thisRef *settingsView) showFleet(status akapi.FleetStatus) {
 	thisRef.org.Clear()
-	thisRef.orgHead.SetHidden(!status.Managed)
-	thisRef.org.SetHidden(!status.Managed)
+	thisRef.orgGroup.SetHidden(!status.Managed)
 	if !status.Managed {
 		return
 	}
