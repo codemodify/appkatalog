@@ -443,6 +443,17 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
     shows "proof file missing (HTTP 404)" (codemodify.net serves no
     /.well-known/appkatalog.json) and its licence URL with Open.
   - Gate PASS desk and w11 (scratchpad ak-r5a, 408 s). try/appkatalog rebuilt.
+- **2026-11-23, the owner's sixth round: the main window** (c31126f):
+  rows' lines under the title much smaller (10.5 px vs 14 px, muted), the
+  versions block back under the action icons, right-aligned (TUI: line 3
+  right-aligned); toolbar Registries, Installed (N), Sort, search filling
+  the rest; sort by app name (default) or package name (app ID), kept per
+  UI (localStorage appkatalog-sort; TUI appkatalog-tui.json beside its
+  theme); **Ctrl+Shift+S** switches it in all three UIs (proposed, the
+  owner approves keys). The state grouping (updates first) is gone: a
+  name sort is a name sort. Gate PASS desk and w11 (ak-r6b, 470 s; ak-r6a
+  failed the GUI's Ctrl+Enter step, which relied on hello being first).
+  try/appkatalog rebuilt.
 
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS
