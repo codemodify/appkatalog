@@ -58,9 +58,9 @@ type appRow struct {
 	copy   *widgets.Button // copies the install command
 	retry  *widgets.Button
 	bar    *widgets.ProgressBar
-	// statusEnd is where the status (the version pair, the phase) ends,
-	// left of the bar and the button, as Arrange placed them; copyStart
-	// where Copy starts, on the third line
+	// statusEnd is where the title ends, left of the bar and the button,
+	// as Arrange placed them; copyStart where Copy starts, on the second
+	// line
 	statusEnd int
 	copyStart int
 }
@@ -167,7 +167,7 @@ func (thisRef *appRow) failed() bool {
 	return thisRef.job != nil && thisRef.job.Phase == akapi.PhaseFailed
 }
 
-// rowLines are a row's lines: the title, the ID, the install command.
+// rowLines are a row's lines: the title, the install command, the versions.
 const rowLines = 3
 
 func (thisRef *appRow) Measure(constraints ui.Constraints) ui.Size {
@@ -193,7 +193,7 @@ func (thisRef *appRow) Arrange(content ui.Rect) {
 	}
 	thisRef.statusEnd = x - content.X
 	copyWidth := ui.Measure(thisRef.copy, ui.Loose(ui.Size{Width: content.Width, Height: 1})).Width
-	ui.Place(thisRef.copy, ui.Rect{X: content.X + content.Width - copyWidth, Y: content.Y + 2, Width: copyWidth, Height: 1})
+	ui.Place(thisRef.copy, ui.Rect{X: content.X + content.Width - copyWidth, Y: content.Y + 1, Width: copyWidth, Height: 1})
 	thisRef.copyStart = content.Width - copyWidth
 	if !thisRef.retry.Hidden() {
 		width := ui.Measure(thisRef.retry, ui.Loose(ui.Size{Width: content.Width, Height: 1})).Width
@@ -240,8 +240,30 @@ func (thisRef *appRow) Paint(painter *ui.Painter) {
 	}
 	row := thisRef.row
 
-	// the status at the right: the job's phase, or the version pair
+	// the first line: the title, bold
+	left := painter.Area(ui.Rect{Width: max(min(thisRef.statusEnd, width)-1, 0), Height: 1})
+	marker := "  "
+	if selected {
+		marker = "> "
+	}
+	x := left.Text(0, 0, marker, style)
+	title := on(theme.Text)
+	title.Attributes |= colors.Bold
+	if style.Attributes&colors.Reverse != 0 {
+		title = style
+	}
+	model := painter.Model()
+	left.Text(x, 0, model.Truncate(titleOf(row), max(thisRef.statusEnd-1-x, 0), "…"), title)
+
+	// the second line: the prompt's $ and the install command, Copy at the right
+	second := painter.Area(ui.Rect{Y: 1, Width: max(min(thisRef.copyStart, width)-1, 0), Height: 1})
+	x = 2
+	x += second.Text(x, 0, promptGlyph+" ", on(theme.Muted))
+	second.Text(x, 0, installCommand(row.ID), style)
+
+	// the third line: the job's phase, or the version pair; the badges
 	var status []ui.Span
+	missing := "×·×·×" // agoratool's three crosses: no version there
 	switch {
 	case thisRef.job != nil && !thisRef.job.Over():
 		status = []ui.Span{{Text: phaseText(*thisRef.job), Style: style}}
@@ -255,58 +277,29 @@ func (thisRef *appRow) Paint(painter *ui.Painter) {
 			installed = on(theme.Error) // red while an update waits, with the word Update on its button
 			installed.Attributes |= colors.Bold
 		}
-		if row.Latest != "" {
-			status = append(status, ui.Span{Text: row.Latest + " -> ", Style: style})
+		latest := row.Latest
+		if latest == "" {
+			latest = missing
 		}
-		status = append(status, ui.Span{Text: active, Style: installed})
+		status = []ui.Span{{Text: latest + " -> ", Style: style}, {Text: active, Style: installed}}
 	case row.Latest != "":
-		status = []ui.Span{{Text: row.Latest + "  ", Style: style}, {Text: "not installed", Style: style}}
+		status = []ui.Span{{Text: row.Latest + " -> ", Style: style}, {Text: missing, Style: on(theme.Error)}}
 	default:
-		status = []ui.Span{{Text: "no version runs here", Style: on(theme.Muted)}}
+		status = []ui.Span{{Text: missing + " -> ", Style: on(theme.Muted)}, {Text: missing, Style: on(theme.Error)}}
 	}
-	statusWidth := 0
-	for _, span := range status {
-		statusWidth += painter.Width(span.Text)
-	}
-	end := min(thisRef.statusEnd, width)
-	statusX := max(end-statusWidth-1, 0)
-	painter.Area(ui.Rect{X: statusX, Width: max(end-statusX, 0), Height: 1}).Spans(0, 0, status...)
-
-	// the first line: the title, bold (the owner, 2026-11-22: the title alone)
-	left := painter.Area(ui.Rect{Width: max(statusX-2, 0), Height: 1})
-	marker := "  "
-	if selected {
-		marker = "> "
-	}
-	x := left.Text(0, 0, marker, style)
-	title := on(theme.Text)
-	title.Attributes |= colors.Bold
-	if style.Attributes&colors.Reverse != 0 {
-		title = style
-	}
-	model := painter.Model()
-	room := max(statusX-2-x, 0)
-	name := model.Truncate(titleOf(row), room, "…")
-	left.Text(x, 0, name, title)
-
-	// the second line: the full ID (never cut while there is room), the badges
-	second := painter.Area(ui.Rect{Y: 1, Width: width, Height: 1})
+	third := painter.Area(ui.Rect{Y: 2, Width: width, Height: 1})
 	x = 2
-	x += second.Text(x, 0, row.ID, style)
+	for _, span := range status {
+		x += third.Text(x, 0, span.Text, span.Style)
+	}
 	for _, each := range badges(row) {
 		ink := on(theme.Muted)
 		if each.warn {
 			ink = on(theme.Error)
 		}
 		x += 2
-		x += second.Text(x, 0, each.text, ink)
+		x += third.Text(x, 0, each.text, ink)
 	}
-
-	// the third line: the prompt's $ and the install command, Copy at the right
-	third := painter.Area(ui.Rect{Y: 2, Width: max(min(thisRef.copyStart, width)-1, 0), Height: 1})
-	x = 2
-	x += third.Text(x, 0, promptGlyph+" ", on(theme.Muted))
-	third.Text(x, 0, installCommand(row.ID), style)
 
 	if thisRef.failed() {
 		line := painter.Area(ui.Rect{Y: rowLines, Width: max(width-10, 0), Height: 1})

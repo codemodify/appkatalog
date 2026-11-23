@@ -109,15 +109,20 @@
     .tile .mono { position: absolute; inset: 16%; z-index: 1; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 15px; letter-spacing: -0.02em; }
     .row .title { grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .row .title .name { font-weight: 600; }
-    .row .id { grid-column: 2; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .command { grid-column: 2; display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); }
     .command code { font-family: "GoFramework Code", ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
     .command .glyph { width: 16px; height: 16px; flex: none; }
+    .row .versions { grid-column: 2; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; color: var(--muted); }
     .row .side { grid-column: 3; grid-row: 1 / span 3; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; justify-content: center; }
-    .under { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-    .pair { display: flex; align-items: center; gap: 5px; white-space: nowrap; font-family: "GoFramework Code", ui-monospace, monospace; font-size: 13px; }
+    .pair { display: flex; align-items: center; gap: 3px; white-space: nowrap; font-family: "GoFramework Code", ui-monospace, monospace; font-size: 13px; color: var(--muted); }
     .pair svg { width: 15px; height: 15px; stroke: var(--muted); fill: none; stroke-width: 1.6; vertical-align: -2px; }
-    .pair .old { color: var(--danger); font-weight: 600; }
+    .pair .latest, .pair .installed { color: var(--text); }
+    .pair .sep { margin: 0 4px; opacity: .55; }
+    .pair .old, .pair .old.installed { color: var(--danger); font-weight: 600; }
+    /* agoratool's three crosses: not installed (red), none published (muted) */
+    .none { display: inline-flex; align-items: center; gap: 1px; }
+    .pair .none svg.cross { width: 11px; height: 11px; stroke: currentColor; stroke-width: 2; }
+    .pair .none.old { font-weight: 400; }
     /* icons: line drawings in the text's colour */
     .glyph { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
     .glyph-run { fill: currentColor; stroke-width: 1.2; }
@@ -160,13 +165,37 @@
     .icon-small { width: 26px; height: 26px; border-radius: 6px; object-fit: contain; flex: none; }
     .icon-small.tile .mono { font-size: 9px; }
     .head-icons { display: flex; gap: 2px; align-items: center; }
+    /* the details in agoratool's look: a header (icon, title, by), panels, a versions table */
+    .details-head { padding-top: 10px; padding-bottom: 10px; }
+    .dialog-head .icon-head { width: 44px; height: 44px; border-radius: 9px; object-fit: contain; flex: none; }
+    .dialog-head .icon-head.tile .mono { font-size: 15px; }
+    .version-icons .slot { width: 30px; height: 28px; flex: none; }
+    .head-title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .head-title h2 { font-size: 16px; }
+    .head-title .by { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .details-body { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; }
+    .panel { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 8px 12px; flex: none; }
+    .panel-description .summary { margin: 0 0 6px; font-weight: 600; }
+    .panel-description .description > :first-child { margin-top: 0; }
+    .panel-description .description > :last-child { margin-bottom: 0; }
+    .info-grid { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 4px 16px; align-items: baseline; }
+    .info-grid .k { color: var(--muted); }
+    .info-grid .v { overflow-wrap: anywhere; }
+    .info-grid code { font-family: "GoFramework Code", ui-monospace, monospace; font-size: 13px; color: var(--muted); }
+    .panel-screenshots { padding: 0; border: 0; }
+    .versions-table { border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; flex: none; }
+    .versions-table .version { border-top: 1px solid var(--line); padding: 6px 10px; }
+    .versions-table .version:first-child { border-top: 0; }
+    .versions-table .version:nth-child(even) { background: var(--group-title); }
+    .version .released { white-space: nowrap; }
+    .version .mark { font-family: "GoFramework Code", ui-monospace, monospace; }
     .head-command { padding: 8px 16px 0; }
     .head-command code { font-size: 14px; }
     .head-line { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 16px 0; }
     .head-actions { display: flex; gap: 8px; padding: 8px 16px; flex-wrap: wrap; align-items: center; }
     [role=tablist] { display: flex; gap: 4px; padding: 0 16px; border-bottom: 1px solid var(--line); }
-    [role=tab] { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 6px 12px; }
-    [role=tab][aria-selected=true] { border-bottom-color: var(--accent); font-weight: 600; }
+    [role=tab] { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 6px 14px; color: var(--muted); }
+    [role=tab][aria-selected=true] { border-bottom-color: var(--pick-ring); color: var(--text); }
     .strip-shots { display: flex; gap: 10px; overflow-x: auto; padding: 6px 0; }
     .strip-shots button { padding: 0; border-radius: var(--radius-sm); overflow: hidden; flex: none; }
     .strip-shots img { display: block; height: 120px; width: auto; }
@@ -174,8 +203,8 @@
     .description h1 { font-size: 18px; } .description h2 { font-size: 16px; }
     .facts p { margin: 4px 0; }
     .warnbox { border: 1px solid var(--danger); background: var(--danger-bg); color: var(--danger); padding: 8px 10px; border-radius: var(--radius-sm); margin: 8px 0; }
-    .versions-top { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
-    .policy { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+    .versions-top { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+    .policy { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
     .version { border-top: 1px solid var(--line); padding: 6px 0; }
     .version .line { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
     .version .line .v { min-width: 110px; max-width: 46%; }
@@ -190,13 +219,13 @@
     #viewer img { display: block; max-width: min(1000px, calc(100vw - 80px)); max-height: calc(100vh - 200px); margin: auto; }
     /* Settings in agoratool's look: groups with a title bar, grey
        sublabels, pickers whose buttons preview what they pick */
-    #settings .dialog-body { display: flex; flex-direction: column; gap: 8px; }
+    #settings .dialog-body { display: flex; flex-direction: column; gap: 4px; padding: 6px 6px; }
     .settings-group { border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; flex: none; }
-    .settings-group-title { background: var(--group-title); color: var(--text); padding: 3px 8px; border-bottom: 1px solid var(--line); }
-    .settings-group-body { padding: 6px 8px 8px; }
-    .settings-group-body > p { margin: 4px 2px; }
+    .settings-group-title { background: var(--group-title); color: var(--text); padding: 2px 6px; border-bottom: 1px solid var(--line); }
+    .settings-group-body { padding: 4px 6px 6px; }
+    .settings-group-body > p { margin: 3px 0; }
     .settings-sub + .settings-sub { margin-top: 6px; }
-    .settings-sublabel { color: var(--muted); margin: 0 0 6px 2px; }
+    .settings-sublabel { color: var(--muted); margin: 0 0 4px 0; }
     label.check { display: inline-flex; align-items: center; gap: 4px; }
     .picker { display: flex; gap: 10px; flex-wrap: wrap; }
     .picker button { padding: 6px 14px; border: 2px solid var(--line); background: var(--view); color: var(--text); border-radius: var(--radius-sm); }
@@ -213,10 +242,9 @@
     #corners-picker button[data-pick="square"] { border-radius: 0; }
     #corners-picker button[data-pick="rounded"] { border-radius: 14px; }
     .head-close { margin-left: auto; }
-    .dialog-foot .powered-by { color: var(--muted); font-size: 12px; }
     .add-registry .form button.icon-btn { border-color: var(--button-border); }
     .registry .line .url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 45%; }
-    .registry { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px 10px; margin-top: 6px; }
+    .registry { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 4px 6px; margin-top: 4px; }
     .registry .line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .registry .line .grow { flex: 1; }
     .form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -226,7 +254,6 @@
     @media (max-width: 700px) {
       .row { grid-template-columns: 48px minmax(0, 1fr); }
       .row .side { grid-column: 2; grid-row: auto; align-items: flex-start; }
-      .under { justify-content: flex-start; }
       .bar { width: 90px; }
     }
   </style>

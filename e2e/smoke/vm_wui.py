@@ -75,7 +75,12 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
         s.check(names == "Start Hello|Update Hello|Copy the install command|Details", "the row's icons in order, named", names)
         greet = text_of(page, GREET)
         tip = page.eval(f"{row(GREET)}.querySelector('button.download')?.title ?? ''")
-        s.check("not installed" in greet and "download 8 MB" in tip, "greet: not installed, the download icon's tip with the size", f"{greet} / {tip}")
+        s.check(page.eval(f"{row(GREET)}.querySelectorAll('.not-installed svg.cross').length") == 3 and "download 8 MB" in tip,
+                "greet: not installed as agoratool's three red crosses, the download icon's tip with the size", f"{greet} / {tip}")
+        # the owner's rows (2026-11-22, round 3): title / install line / versions; no ID line
+        lines = page.eval(f"[...{row(APP)}.children].map(c => c.className).join('|')")
+        s.check(lines.startswith(("icon|title|command|versions|side", "icon tile|title|command|versions|side")) and not page.eval(f"!!{row(APP)}.querySelector('.id')"),
+                "hello's lines: title, install line, versions; no ID line", lines)
         s.check(page.eval(f"{row(GREET)}.querySelector('button.run').disabled"), "no run before it is installed")
         s.check(page.eval("document.getElementById('installed-label').textContent") == "Installed only (1)", "the update count")
         s.check(not page.eval("document.getElementById('update-all').hidden") and page.eval("document.getElementById('update-count').textContent") == "1",
@@ -104,7 +109,7 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
         s.note(f"wui: the phases the row showed: {phases}")
         s.check(len(phases) >= 1 and page.eval("window.__bars") > 0, "the phase in words and a bar in the row", json.dumps(phases))
         s.check(page.eval("window.__marker") == marker, "no reload (the page's own state kept)")
-        s.check("not installed" not in text_of(page, GREET), "greet's row in place, installed", text_of(page, GREET))
+        s.check(not page.eval(f"!!{row(GREET)}.querySelector('.not-installed')"), "greet's row in place, installed", text_of(page, GREET))
         answers = json.loads(run(s, home, ["appkatalog", "list", "--installed", "--json"]))
         greet_answers = next(a for a in answers["apps"] if a["id"] == GREET).get("answers", {})
         s.check(greet_answers.get("defaults") is True and not greet_answers.get("autostart"), "the answers kept: the file type yes, login no", json.dumps(greet_answers))
@@ -132,11 +137,12 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
         page.wait("the details", "document.getElementById('details').open && document.getElementById('details-title').textContent === 'Hello'", timeout=15)
         page.wait("the screenshots", "[...document.querySelectorAll('.strip-shots img')].length === 3 && [...document.querySelectorAll('.strip-shots img')].every(i => i.naturalWidth === 480)", timeout=20)
         body = page.eval("document.getElementById('details').innerText")
-        for words in ("Overview", "Versions", "Asks for: network", "appk install example.com/hello", "App ID example.com/hello", "Says hello"):
+        for words in ("Overview", "Versions", "Asks for", "network", "appk install example.com/hello", "App ID example.com/hello", "Says hello", "Registry", "Test registry"):
             s.check(words in body, f"the details say {words!r}", body[:800])
         heads = page.eval("[...document.querySelectorAll('#details .dialog-head button')].map(b => b.getAttribute('aria-label')).join('|')")
-        s.check(heads == "Start Hello|Remove…|Close", "the details' title bar: run, remove, close as icons", heads)
-        s.check(page.eval("document.querySelector('#details .head-command')?.previousElementSibling?.classList.contains('dialog-head')"), "the install command under the title")
+        s.check(heads == "Close", "the details' header: no run, no remove (the row's run, Versions' trash), close", heads)
+        s.check(page.eval("document.getElementById('details-by')?.textContent") == "by Example", "the header: by the publisher", page.eval("document.getElementById('details-by')?.textContent ?? ''"))
+        s.check(page.eval("document.querySelector('#details .head-command')?.previousElementSibling?.classList.contains('dialog-head')"), "the install command under the header")
         s.check(page.eval("!!document.querySelector('.description strong')"), "the description's markdown as HTML")
         page.shot("details-overview")
         page.click(".strip-shots button")

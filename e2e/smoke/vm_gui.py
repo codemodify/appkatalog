@@ -9,7 +9,8 @@ fat-native/scripts/package-linux.sh lays a program out.
 
 When smoke_gui is called, appkatalogd runs for `home` with
 example.com/hello and example.com/greet installed and nothing waiting.
-It publishes hello 2.3, opens the GUI (its first start asks about
+It removes greet (so the list shows a row not installed: the owner's
+three crosses), publishes hello 2.3, opens the GUI (its first start asks about
 starting at login: No), checks its first window fits 1366x768 and draws
 its own title bar (no system frame), then drives the page by its keys
 alone (spec 6.8; the window is Chromium, read through the daemon and the
@@ -105,6 +106,7 @@ def smoke_gui(s, home, work, publish, release, run, offline):
     shim = lambda: run(s, home, ["hello"]).strip()
 
     with s.step("GUI: hello 2.3 published; the window opens at its first size within 1366x768, its own title bar", critical=True, timeout=120):
+        run(s, home, ["appkatalog", "remove", "example.com/greet", "--data"])
         publish(release(s, work, "2.3", 5))
         run(s, home, ["appkatalog", "registry", "refresh"])
         program = lay_out(s)
@@ -137,7 +139,11 @@ def smoke_gui(s, home, work, publish, release, run, offline):
     with s.step("GUI: Ctrl+Enter updates the selected app (hello, its update first in the list)", timeout=120):
         gui.key("Return", mods=["ctrl"])
         s.wait("the shim runs 2.3", lambda: shim() == "hello 2.3", timeout=90, seen=shim)
-        updated = settle(s, gui, "updated", unlike=listed)
+        # the update changes under 1% of the picture (a version, a red
+        # icon, the badge): not "unlike", but changed
+        time.sleep(1)
+        updated = settle(s, gui, "updated")
+        s.check(pixels(updated) != pixels(listed), "the list changed after the update")
 
     with s.step("GUI: Enter opens the details, Right shows Versions, Escape closes"):
         gui.key("Return")

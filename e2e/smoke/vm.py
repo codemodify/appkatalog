@@ -273,7 +273,7 @@ def smoke(s):
         run(s, home, ["appkatalog", "remove", f"{APP}@1.0"])
         s.check(not (home.folder / ".appkatalog/apps/example.com/hello/1.0").exists(), "1.0's folder gone")
         run(s, home, ["appkatalog", "remove", APP, "--data"])
-        run(s, home, ["appkatalog", "remove", f"{PUBLISHER}/greet", "--data"])
+        # greet went before the GUI (vm_gui.py: a row not installed)
         for gone in (data_folder, entry, home.folder / ".appkatalog/bin/hello", home.folder / ".appkatalog/apps/example.com"):
             s.check(not gone.exists(), f"{gone} gone")
         listed = run(s, home, ["appkatalog", "list", "--installed", "--json"])

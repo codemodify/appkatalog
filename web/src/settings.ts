@@ -2,7 +2,7 @@
 // dialog titled Settings with an x, groups each with a title bar over its
 // body (UI: Theme, Corners, Language; Registries; Updates; Startup, the
 // GUI's; Storage; Trust; Organisation; About), Close and Save at the
-// bottom. The settings are staged: the theme and the corners show at once
+// bottom (no credit line: the owner, 2026-11-22). The settings are staged: the theme and the corners show at once
 // across the page, everything is kept only by Save, and Close, the x and
 // Escape put the page back as it was. A registry's own buttons (add,
 // enable, refresh, move, remove) act at once, as they did.
@@ -170,7 +170,6 @@ function draw(): void {
 		startupGroup = group("Startup", "startup", h("label", { class: "check" }, box, " Start App Katalog in the tray at login"));
 	}
 
-	const credit = state.brand?.powered_by === false ? null : h("span", { class: "powered-by" }, "powered by App Katalog");
 	dialog.replaceChildren(
 		h("div", { class: "dialog-head" }, h("h2", { id: "settings-title" }, "Settings"),
 			iconButton("close", "Close", () => dialog.close(), { id: "settings-x", class: "icon-btn head-close" }, "Close (Escape): nothing kept")),
@@ -185,7 +184,7 @@ function draw(): void {
 			fleet?.managed ? group("Organisation", "organisation", ...organisationPart(fleet)) : null,
 			group("About", "about", h("p", { id: "about" }, state.brand?.id ? (state.brand.about || state.brand.name) : "App Katalog: apps from signed registries.")),
 		),
-		h("div", { class: "dialog-foot" }, credit, h("span", { class: "spacer" }),
+		h("div", { class: "dialog-foot" },
 			button("Close", () => dialog.close(), { id: "settings-close", title: "Close (Escape): nothing kept" }),
 			button("Save", () => void save(), { id: "settings-save", class: "primary", title: "Keep these settings" })));
 	if (focused) document.getElementById(focused)?.focus();

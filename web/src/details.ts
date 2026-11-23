@@ -1,13 +1,20 @@
-// The details window (spec 6.4): over the list, a title bar with the app's
-// icon and title, two tabs, Overview and Versions; this app's job's
-// progress with Cancel; the publisher's key state with Accept new key.
+// The details window (spec 6.4) in agoratool's look (the owner,
+// 2026-11-22): a header with the app's icon, its title and "by" its
+// publisher, install or update and close; the install line; two tabs,
+// Overview (panels: the description, the facts, the registries, the
+// screenshots) and Versions (a row per version: its number and state, its
+// release date, check, trash, download and its changelog); this app's
+// job's progress with Cancel; the publisher's key state with Accept new
+// key. Run and remove are not in the header: run is the row's (and
+// Ctrl+Enter), remove each version's trash in Versions (and Delete), as
+// agoratool has them.
 
 import type { Details, Job, VersionInfo } from "./akapi.ts";
-import { append, button, glyph, h, iconButton, picture } from "./dom.ts";
+import { button, glyph, h, iconButton, picture } from "./dom.ts";
 import { openRemove } from "./remove.ts";
 import { call, cancel, copyButton, install, jobFor, onJobs, openApp, registryName, running, toast, update } from "./store.ts";
 import {
-	allowedChannels, failureText, managed, installCommand, keyText, over, permissionsText, phaseText, policies, policyWords,
+	allowedChannels, failureText, installCommand, keyText, over, permissionsText, phaseText, policies, policyWords,
 	progressOf, shortDate, sizeText, titleOf, versionState,
 } from "./words.ts";
 
@@ -95,14 +102,15 @@ function showTab(next: "overview" | "versions", focus: boolean): void {
 	if (focus) (dialog.querySelector(`[role=tab][aria-selected=true]`) as HTMLElement | null)?.focus();
 }
 
-// draw draws the window: the title bar (the icon, the title, then run,
-// install or update, remove and close as icons), the install command
-// under it as on the row, the publisher's line, the job's progress, the
-// tabs.
+// draw draws the window: the header (the icon, the title over "by" the
+// publisher, install or update and close as icons), the install command
+// under it as on the row, the job's progress, the tabs.
 function draw(): void {
 	const details = shown!;
 	const title = titleOf(details);
-	const head = h("div", { class: "dialog-head" }, picture(details.icon, title, "icon-small", details.id), h("h2", { id: "details-title" }, title),
+	const by = details.publisher_name || details.publisher;
+	const head = h("div", { class: "dialog-head details-head" }, picture(details.icon, title, "icon-head", details.id),
+		h("div", { class: "head-title" }, h("h2", { id: "details-title" }, title), h("div", { class: "by", id: "details-by" }, "by ", by)),
 		h("span", { class: "head-icons", id: "details-actions" }),
 		iconButton("close", "Close", () => dialog.close(), { id: "details-close" }, "Close (Escape)"));
 
@@ -110,19 +118,14 @@ function draw(): void {
 	const commandLine = h("div", { class: "command head-command" }, glyph("terminal"), h("code", { id: "details-command" }, command),
 		copyButton(command, { id: "copy-install" }));
 
-	const publisher = details.publisher_name ? `${details.publisher_name} (${details.publisher})` : details.publisher;
-	const line = h("div", { class: "head-line" }, h("span", {}, publisher), h("span", { class: "muted" }, keyShort(details)));
-	for (const id of details.registries ?? []) line.append(h("span", { class: "chip" }, registryName(id)));
-	if (details.approved) line.append(h("span", { class: "chip" }, "Approved"));
-
 	const progress = h("div", { class: "head-actions", id: "details-progress" });
 	const tabs = h("div", { role: "tablist", "aria-label": "Details" },
 		h("button", { type: "button", role: "tab", id: "tab-overview", "aria-selected": String(tab === "overview"), tabindex: tab === "overview" ? 0 : -1, onclick: () => showTab("overview", true) }, "Overview"),
 		h("button", { type: "button", role: "tab", id: "tab-versions", "aria-selected": String(tab === "versions"), tabindex: tab === "versions" ? 0 : -1, onclick: () => showTab("versions", true) }, "Versions"));
-	const body = h("div", { class: "dialog-body", role: "tabpanel", "aria-labelledby": "tab-" + tab });
+	const body = h("div", { class: "dialog-body details-body", role: "tabpanel", "aria-labelledby": "tab-" + tab });
 	if (tab === "overview") overview(body, details);
 	else versions(body, details);
-	dialog.replaceChildren(head, commandLine, line, progress, tabs, body);
+	dialog.replaceChildren(head, commandLine, progress, tabs, body);
 	drawProgress();
 }
 
@@ -132,9 +135,9 @@ function keyShort(details: Details): string {
 	return details.trust.vouched ? `key vouched by ${details.trust.vouched}` : "key verified";
 }
 
-// drawProgress draws the title bar's icons (run, install or update,
-// remove: the row's order) and, under the title, this app's job's
-// progress, its failure or its notes.
+// drawProgress draws the header's icon (install, or update while one
+// waits) and, under the title, this app's job's progress, its failure or
+// its notes.
 function drawProgress(): void {
 	const details = shown;
 	const icons = document.getElementById("details-actions");
@@ -145,19 +148,12 @@ function drawProgress(): void {
 	const title = titleOf(details);
 	const installed = (details.installed ?? []).length > 0;
 	const busy = !!live;
-	const canRun = installed && !!details.menu;
-	const parts: HTMLElement[] = [
-		iconButton("run", `Start ${title}`, () => openApp(details), { id: "details-open", class: "icon-btn run", disabled: !canRun || busy },
-			canRun ? `Start ${title}` : installed ? `${title} has no menu entry: run ${details.command || "it"} from a terminal` : "Not installed"),
-	];
+	const parts: HTMLElement[] = [];
 	if (installed && details.update) {
 		parts.push(iconButton("update", `Update ${title}`, () => update(details.id), { id: "details-update", class: "icon-btn update", disabled: busy }, `Update to ${details.latest} (Ctrl+Enter)`));
 	} else if (!installed && details.latest) {
 		parts.push(iconButton("download", `Install ${title}`, () => install(details.id), { id: "details-install", class: "icon-btn download", disabled: busy },
 			`Install ${details.latest}${details.size ? ", download " + sizeText(details.size) : ""} (Ctrl+Enter)`));
-	}
-	if (installed && !managed(details)) {
-		parts.push(iconButton("trash", "Remove…", () => openRemove(details.id), { id: "details-remove", class: "icon-btn danger", disabled: busy }, "Remove… (Delete)"));
 	}
 	icons.replaceChildren(...parts);
 
@@ -177,8 +173,19 @@ function drawProgress(): void {
 
 // --- Overview ---------------------------------------------------------------------
 
+// panel is one of agoratool's boxes in the details.
+function panel(className: string, ...children: (Node | null)[]): HTMLElement {
+	return h("div", { class: "panel " + className }, ...children);
+}
+
+// facts is agoratool's info grid: a muted name, then its value.
+function facts(rows: [string, ...(Node | string | null)[]][]): HTMLElement {
+	const grid = h("div", { class: "info-grid" });
+	for (const [name, ...value] of rows) grid.append(h("div", { class: "k" }, name), h("div", { class: "v" }, ...value));
+	return grid;
+}
+
 function overview(body: HTMLElement, details: Details): void {
-	append(body, h("p", {}, details.summary));
 	if (details.key === "changed" || details.trust?.changed) {
 		const changed = details.trust?.changed?.id ?? "";
 		body.append(h("div", { class: "warnbox", role: "alert" },
@@ -188,6 +195,7 @@ function overview(body: HTMLElement, details: Details): void {
 				button("Accept new key", () => acceptKey(details, changed), { id: "accept-key", class: "danger" }),
 				button("Keep blocking", () => toast("Updates from " + details.publisher + " stay stopped")))));
 	}
+	const about = panel("panel-description", h("p", { class: "summary" }, details.summary));
 	if (details.description_html) {
 		const description = h("div", { class: "description" });
 		description.innerHTML = details.description_html; // the daemon's safe HTML (spec 6.1), under the page's CSP
@@ -195,8 +203,32 @@ function overview(body: HTMLElement, details: Details): void {
 			link.setAttribute("target", "_blank");
 			link.setAttribute("rel", "noopener noreferrer");
 		}
-		body.append(description);
+		about.append(description);
 	}
+	body.append(about);
+
+	const links: (Node | string)[] = [];
+	for (const [name, url] of Object.entries(details.links ?? {})) {
+		if (!/^https?:\/\//i.test(url)) continue;
+		if (links.length) links.push(" · ");
+		links.push(h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, name[0].toUpperCase() + name.slice(1)));
+	}
+	const rows: [string, ...(Node | string | null)[]][] = [
+		["Publisher", details.publisher_name || details.publisher, " ", h("code", {}, details.publisher), " ", h("span", { class: "muted" }, keyShort(details))],
+		["App", titleOf(details), " ", h("code", {}, "App ID " + details.id)],
+	];
+	if (details.license) rows.push(["Licence", details.license]);
+	if (links.length) rows.push(["Links", ...links]);
+	rows.push(["Asks for", permissionsText(details.permissions).replace(/^Asks for:? ?/, "") || "nothing"]);
+	if (details.data?.length) rows.push(["Data", `${details.data.join(", ")}${details.data_size ? " (" + sizeText(details.data_size) + ")" : ""}`]);
+	rows.push(["Key", keyText(details)]);
+	body.append(panel("panel-facts", facts(rows)));
+
+	const registries = h("div", { class: "v" });
+	for (const id of details.registries ?? []) registries.append(h("span", { class: "chip" }, registryName(id)), " ");
+	if (details.approved) registries.append(h("span", { class: "chip" }, "Approved"));
+	body.append(panel("panel-facts", facts([["Registry", ...registries.childNodes]])));
+
 	const shots = details.screenshots ?? [];
 	if (shots.length) {
 		const strip = h("div", { class: "strip-shots", role: "list", "aria-label": "Screenshots" });
@@ -205,22 +237,8 @@ function overview(body: HTMLElement, details: Details): void {
 				h("img", { src: `/media/${shot.media}.png`, alt: shot.caption ?? "", loading: "lazy" }));
 			strip.append(thumb);
 		});
-		body.append(strip);
+		body.append(panel("panel-screenshots", strip));
 	}
-	const facts = h("div", { class: "facts" });
-	facts.append(h("p", {}, permissionsText(details.permissions)));
-	if (details.data?.length) facts.append(h("p", {}, `Data: ${details.data.join(", ")}${details.data_size ? " (" + sizeText(details.data_size) + ")" : ""}`));
-	const links = h("p", {});
-	if (details.license) links.append(h("span", {}, "Licence " + details.license));
-	for (const [name, url] of Object.entries(details.links ?? {})) {
-		if (!/^https?:\/\//i.test(url)) continue;
-		if (links.childNodes.length) links.append(" · ");
-		links.append(h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, name[0].toUpperCase() + name.slice(1)));
-	}
-	if (links.childNodes.length) facts.append(links);
-	facts.append(h("p", {}, "App ID " + details.id));
-	facts.append(h("p", { class: "muted" }, keyText(details)));
-	body.append(facts);
 }
 
 async function acceptKey(details: Details, key: string): Promise<void> {
@@ -269,7 +287,7 @@ viewer.addEventListener("keydown", (event) => {
 // --- Versions -----------------------------------------------------------------------
 
 function versions(body: HTMLElement, details: Details): void {
-	const top = h("div", { class: "versions-top" });
+	const top = h("div", { class: "versions-top panel" });
 	const channels = details.channels ?? [];
 	if (channels.length) {
 		const select = h("select", { id: "channel", "aria-label": "Channel" }) as HTMLSelectElement;
@@ -302,7 +320,7 @@ function versions(body: HTMLElement, details: Details): void {
 	body.append(top);
 
 	if ((details.installed ?? []).length && !(details.marks ?? []).includes("system")) {
-		const policy = h("div", { class: "policy", role: "radiogroup", "aria-label": "Updates" }, h("span", {}, "Updates:"));
+		const policy = h("div", { class: "policy panel", role: "radiogroup", "aria-label": "Updates" }, h("span", {}, "Updates:"));
 		const words = policyWords(details.policy === "hold" ? details.hold || details.active : details.active);
 		policies.forEach((name, index) => {
 			const radio = h("input", { type: "radio", name: "policy", id: "policy-" + name, value: name }) as HTMLInputElement;
@@ -319,36 +337,45 @@ function versions(body: HTMLElement, details: Details): void {
 	const list = (details.versions ?? []).slice().reverse().filter((version) =>
 		allChannels || version.state !== "available" || (version.channels ?? []).some((channel) => allowed.includes(channel)));
 	const job = running(details.id);
-	for (const version of list) body.append(versionLine(details, version, job));
+	const table = h("div", { class: "versions-table" });
+	list.forEach((version, index) => table.append(versionLine(details, version, job, index === 0 && version.version === details.latest)));
+	body.append(table);
 	if (!list.length) body.append(h("p", { class: "muted" }, "No versions."));
 }
 
-// versionLine is a version: its number (and, installed, its folder under
-// it), its channels, date, size and state; then its actions as icons:
-// make active (check), remove (trash), install (download), changelog
-// (info, only where the version has one).
-function versionLine(details: Details, version: VersionInfo, job: Job | undefined): HTMLElement {
+// versionLine is a version as agoratool's Versions has it: its number
+// with "(latest)", "(active)" or "(installed)" (and, installed, its folder
+// under it), "released:" its date, its channels and size; its warnings;
+// then its actions as icons: make active (check), remove (trash), install
+// (download), changelog (info, only where the version has one).
+function versionLine(details: Details, version: VersionInfo, job: Job | undefined, latest: boolean): HTMLElement {
 	const words = versionState(version);
 	const id = cssID(version.version);
-	const number = h("div", { class: "v" }, h("span", { class: "number" }, version.version));
+	const marks = [latest ? "latest" : "", version.state === "active" ? "active" : version.state === "installed" ? "installed" : ""].filter(Boolean);
+	const number = h("div", { class: "v" }, h("span", { class: "number" }, version.version), ...marks.map((mark) => h("span", { class: "muted mark" }, ` (${mark})`)));
 	if (version.folder) number.append(h("div", { class: "folder", title: version.folder }, version.folder));
 	const line = h("div", { class: "line" },
 		number,
-		h("span", { class: "muted" }, (version.channels ?? []).join(", ")),
-		h("span", { class: "muted" }, shortDate(version.published)),
-		version.size ? h("span", { class: "muted" }, sizeText(version.size)) : null,
-		...words.map((word) => h("span", { class: word === "Dangerous" ? "chip warn" : "chip" }, word)),
+		h("span", { class: "muted released" }, "released: " + (shortDate(version.published) || "—")),
+		h("span", { class: "muted" }, [(version.channels ?? []).join(", "), version.size ? sizeText(version.size) : ""].filter(Boolean).join(" · ")),
+		...words.filter((word) => word !== "Active" && word !== "Installed").map((word) => h("span", { class: word === "Dangerous" ? "chip warn" : "chip" }, word)),
 		h("span", { class: "grow" }));
 	const busy = !!job;
 	const onDisk = version.state === "active" || version.state === "installed";
+	// three places, as agoratool's columns: check; trash or download; info
 	const icons = h("span", { class: "version-icons" });
+	const slot = () => h("span", { class: "slot", "aria-hidden": "true" });
 	if (version.state === "installed") {
 		icons.append(iconButton("check", `Make ${version.version} active`, () => makeActive(details, version.version), { id: `active-${id}`, disabled: busy }));
+	} else {
+		icons.append(slot());
 	}
+	const installable = !onDisk && version.runs && !version.yanked && !version.revoked;
+	if (!onDisk && !installable) icons.append(slot());
 	if (onDisk) {
 		icons.append(iconButton("trash", `Remove ${version.version}…`, () => openRemove(details.id, version.version), { class: "icon-btn danger", id: `remove-${id}`, disabled: busy }));
 	}
-	if (!onDisk && version.runs && !version.yanked && !version.revoked) {
+	if (installable) {
 		icons.append(iconButton("download", `Install ${version.version}`, () => install(details.id, version.version, true), { id: `install-${id}`, disabled: busy },
 			`Install ${version.version}${version.size ? ", download " + sizeText(version.size) : ""}`));
 	}
@@ -361,6 +388,8 @@ function versionLine(details: Details, version: VersionInfo, job: Job | undefine
 			draw();
 			document.getElementById(`notes-${id}`)?.focus();
 		}, { id: `notes-${id}`, "aria-expanded": String(open), class: open ? "icon-btn on" : "icon-btn" }, open ? "Hide the changelog" : "The changelog"));
+	} else {
+		icons.append(slot());
 	}
 	line.append(icons);
 	const element = h("div", { class: "version" }, line);

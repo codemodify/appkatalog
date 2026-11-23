@@ -19,9 +19,13 @@ import (
 // decodePNG reads a picture the daemon made (Media: always a PNG).
 func decodePNG(data []byte) (image.Image, error) { return png.Decode(bytes.NewReader(data)) }
 
-// details is the details window (spec 6.4) as a dialog over the list: the
-// app's icon and title, the publisher and its key, the app's actions and
-// its job's progress, then two tabs, Overview and Versions.
+// details is the details window (spec 6.4) as a dialog over the list, in
+// agoratool's look as the page has it (the owner, 2026-11-22): the app's
+// icon, its title, "by" its publisher and its install line, with Install
+// or Update at the right; its job's progress; then two tabs, Overview (the
+// publisher, the registries, the key among the facts) and Versions. Open
+// and Remove… are not in the head: Open is the row's (and Ctrl+Enter),
+// removing each version's Remove (and Delete).
 type details struct {
 	view   *view
 	id     string
@@ -35,8 +39,6 @@ type details struct {
 	appTitle  *widgets.Label
 	publisher *widgets.Label
 	main      *widgets.Button // Install <size>, Update to <v>
-	open      *widgets.Button
-	removeApp *widgets.Button
 	phase     *widgets.Label
 	bar       *widgets.ProgressBar
 	cancelJob *widgets.Button
@@ -54,6 +56,7 @@ type details struct {
 	permissions *widgets.Label
 	dataLabel   *widgets.Label
 	links       *widgets.Label
+	origin      *widgets.Label // the publisher, the registries, the badges
 	idLine      *widgets.Label
 	copy        *widgets.Button
 	keyLabel    *widgets.Label
@@ -92,7 +95,7 @@ func (thisRef *view) openDetails(id string) *details {
 
 func (thisRef *details) show() {
 	view := thisRef.view
-	// the head: the icon, the title, the full ID, the publisher
+	// the head: the icon, the title, "by" the publisher, the install line
 	thisRef.tile = widgets.NewLabel(" " + strings.ToUpper(firstLetter(titleOf(thisRef.data.Row))) + " ")
 	thisRef.tile.SetTone(widgets.ToneAccent)
 	thisRef.icon = widgets.NewImage(nil)
@@ -113,17 +116,13 @@ func (thisRef *details) show() {
 	thisRef.view.tips.Set(thisRef.copy, "Copy: "+installCommand(thisRef.id))
 	commandRow := ui.Row(command, thisRef.copy)
 	commandRow.SetGap(2)
-	names := ui.Column(thisRef.appTitle, commandRow, thisRef.publisher)
+	names := ui.Column(thisRef.appTitle, thisRef.publisher, commandRow)
 	names.SetWidth(ui.Fill(1))
-	head := ui.Row(thisRef.iconBox, names)
+	// the app's action at the right: Install or Update; its job under the head
+	thisRef.main = widgets.NewButton("Install", thisRef.mainPressed)
+	head := ui.Row(thisRef.iconBox, names, thisRef.main)
 	head.SetGap(2)
 
-	// the app's actions, its job
-	thisRef.main = widgets.NewButton("Install", thisRef.mainPressed)
-	thisRef.open = widgets.NewButton("Open", func() { view.openApp(thisRef.data.Row) })
-	thisRef.removeApp = widgets.NewButton("Remove…", func() { view.openRemove(thisRef.id) })
-	actions := ui.Row(thisRef.main, thisRef.open, thisRef.removeApp)
-	actions.SetGap(2)
 	thisRef.phase = widgets.NewLabel("")
 	thisRef.bar = widgets.NewProgressBar()
 	thisRef.bar.SetWidth(ui.Cells(20))
@@ -155,7 +154,7 @@ func (thisRef *details) show() {
 	thisRef.tabs.SetTabTip(0, "Overview: the description, screenshots, permissions, data, links (Left, Right)")
 	thisRef.tabs.SetTabTip(1, "Versions: the channel, updates, every version (Left, Right)")
 
-	content := ui.Column(head, actions, thisRef.progress, thisRef.failed, thisRef.tabs)
+	content := ui.Column(head, thisRef.progress, thisRef.failed, thisRef.tabs)
 	content.SetGap(1)
 	content.SetHeight(ui.Fill(1))
 	close := widgets.NewButton("Close", func() { thisRef.dialog.Close() })
@@ -228,37 +227,31 @@ func (thisRef *details) showRow() {
 	view, row := thisRef.view, thisRef.data.Row
 	thisRef.appTitle.SetText(titleOf(row))
 	thisRef.dialog.SetTitle(titleOf(row))
-	var who []string
 	publisher := row.PublisherName
 	if publisher == "" {
 		publisher = row.Publisher
 	}
-	var about []string
+	thisRef.publisher.SetText("by " + publisher)
+	// the publisher's ID, the registries and the badges: Overview's facts
+	var origin []string
 	if row.Publisher != "" && row.Publisher != publisher {
-		about = append(about, row.Publisher)
+		origin = append(origin, "Publisher "+publisher+" ("+row.Publisher+")")
+	} else if publisher != "" {
+		origin = append(origin, "Publisher "+publisher)
 	}
-	key := map[string]string{"pinned": "key verified", "changed": "key changed", "first-install": "key not pinned yet"}[thisRef.data.Key]
-	if thisRef.data.Key == "pinned" && thisRef.data.Trust.Vouched != "" {
-		key = "key vouched by " + thisRef.data.Trust.Vouched // as the page says
-	}
-	if thisRef.loaded && key != "" {
-		about = append(about, key)
-	}
-	switch {
-	case publisher != "" && len(about) > 0:
-		who = append(who, publisher+" ("+strings.Join(about, ", ")+")")
-	case publisher != "":
-		who = append(who, publisher)
-	case len(about) > 0:
-		who = append(who, strings.Join(about, ", "))
-	}
+	var registries []string
 	for _, id := range row.Registries {
-		who = append(who, view.registryNamed(id))
+		registries = append(registries, view.registryNamed(id))
+	}
+	if len(registries) > 0 {
+		origin = append(origin, "Registry "+strings.Join(registries, ", "))
 	}
 	for _, each := range badges(row) {
-		who = append(who, each.text)
+		origin = append(origin, each.text)
 	}
-	thisRef.publisher.SetText(strings.Join(who, "   "))
+	if thisRef.origin != nil {
+		thisRef.origin.SetText(strings.Join(origin, " · "))
+	}
 	if row.Icon != "" && thisRef.icon.Source() == nil {
 		view.picture(row.Icon, func(picture image.Image) {
 			thisRef.icon.SetImage(picture)
@@ -280,10 +273,7 @@ func (thisRef *details) showRow() {
 	}
 	thisRef.main.SetTitle(main)
 	thisRef.main.SetHidden(main == "")
-	thisRef.open.SetHidden(!(installed && row.Menu && row.Command != ""))
-	thisRef.removeApp.SetHidden(!installed || required(row))
 	view.tips.Set(thisRef.main, main+" ("+view.keyName("ctrl+enter")+")")
-	view.tips.Set(thisRef.removeApp, "Remove versions of "+titleOf(row)+", and its data if you say so ("+view.keyName("delete")+")")
 }
 
 // mainPressed is the app's main action: Install, Update, Open.
@@ -332,6 +322,8 @@ func (thisRef *details) buildOverview() ui.Widget {
 	thisRef.dataLabel.SetWrap(true)
 	thisRef.links = widgets.NewLabel("")
 	thisRef.links.SetWrap(true)
+	thisRef.origin = widgets.NewLabel("")
+	thisRef.origin.SetWrap(true)
 	thisRef.idLine = widgets.NewLabel("App ID " + thisRef.id)
 	thisRef.keyLabel = widgets.NewLabel("")
 	thisRef.keyLabel.SetWrap(true)
@@ -343,7 +335,7 @@ func (thisRef *details) buildOverview() ui.Widget {
 	thisRef.keyButtons.SetGap(2)
 	thisRef.keyButtons.SetHidden(true)
 	page := ui.Column(thisRef.summary, thisRef.description, thisRef.shots, thisRef.permissions, thisRef.dataLabel,
-		thisRef.links, thisRef.idLine, thisRef.keyLabel, thisRef.keyButtons)
+		thisRef.links, thisRef.origin, thisRef.idLine, thisRef.keyLabel, thisRef.keyButtons)
 	page.SetGap(1)
 	page.SetPadding(ui.Symmetric(1, 1))
 	scroll := widgets.NewScrollView(page)
@@ -545,7 +537,7 @@ func (thisRef *details) showVersions() {
 			row = newVersionRow(thisRef, version.Version)
 			thisRef.versionRows[version.Version] = row
 		}
-		row.set(version, data.Pins)
+		row.set(version, data.Pins, data.Latest)
 		shown = append(shown, row)
 	}
 	for key := range thisRef.versionRows {
@@ -639,19 +631,35 @@ func newVersionRow(details *details, version string) *versionRow {
 	return made
 }
 
-// set shows the version as the daemon describes it.
-func (thisRef *versionRow) set(version akapi.VersionInfo, pins []akapi.Pin) {
-	parts := []string{version.Version}
+// set shows the version as the daemon describes it, as agoratool's
+// Versions does: the number with (latest), (active) or (installed),
+// "released:" its date, its channels and size, its other states.
+func (thisRef *versionRow) set(version akapi.VersionInfo, pins []akapi.Pin, latest string) {
+	number := version.Version
+	if version.Version == latest {
+		number += " (latest)"
+	}
+	switch version.State {
+	case "active":
+		number += " (active)"
+	case "installed":
+		number += " (installed)"
+	}
+	parts := []string{number}
+	if version.Published != "" {
+		parts = append(parts, "released: "+shortDate(version.Published))
+	}
 	if len(version.Channels) > 0 {
 		parts = append(parts, strings.Join(version.Channels, ","))
-	}
-	if version.Published != "" {
-		parts = append(parts, shortDate(version.Published))
 	}
 	if version.Size > 0 {
 		parts = append(parts, sizeText(version.Size))
 	}
-	parts = append(parts, versionState(version)...)
+	for _, word := range versionState(version) {
+		if word != "Active" && word != "Installed" {
+			parts = append(parts, word)
+		}
+	}
 	thisRef.line.SetText(strings.Join(parts, "  "))
 	if version.Revoked != "" {
 		thisRef.line.SetTone(widgets.ToneDanger)

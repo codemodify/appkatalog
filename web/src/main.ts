@@ -171,10 +171,11 @@ function showRows(): void {
 }
 
 // drawRow draws a row anew in its element (kept, so the list never jumps):
-// the icon centred on three lines, the title, the app ID, the install
-// command; at the right the actions as icons (run, download or update,
-// copy, details), the version pair and the badges (the owner, 2026-11-22:
-// no summary, no registry on the row; the details show them).
+// the icon centred on three lines: the title, the install command (it
+// holds the app ID), the version pair and the badges (the owner,
+// 2026-11-22: no summary, no registry, no ID line; the details show
+// them); at the right the actions as icons (run, download or update,
+// copy, details), or a job's progress.
 function drawRow(row: Row): HTMLElement {
 	let element = rowElements.get(row.id);
 	if (!element) {
@@ -199,16 +200,15 @@ function drawRow(row: Row): HTMLElement {
 	} else {
 		side.append(actionsOf(row));
 	}
-	const under = h("div", { class: "under" }, versionPair(row));
-	for (const badge of badges(row)) under.append(h("span", { class: badge.warn ? "chip warn" : "chip" }, badge.text));
-	side.append(under);
+	const versions = h("div", { class: "versions" }, versionPair(row));
+	for (const badge of badges(row)) versions.append(h("span", { class: badge.warn ? "chip warn" : "chip" }, badge.text));
 
 	const command = installCommand(row.id);
 	element.replaceChildren(
 		picture(row.icon, title, "icon", row.id),
-		h("div", { class: "title", title }, h("span", { class: "name" }, title)),
-		h("div", { class: "id", title: publisher }, row.id),
+		h("div", { class: "title", title: `${title}, by ${publisher}` }, h("span", { class: "name" }, title)),
 		h("div", { class: "command" }, glyph("terminal"), h("code", {}, command)),
+		versions,
 		side,
 	);
 	if (failed) {
@@ -221,18 +221,29 @@ function drawRow(row: Row): HTMLElement {
 	return element;
 }
 
-// versionPair is "(cloud) latest -> (pc) installed", the installed one red
-// while an update waits; "not installed" as plain text.
+// none is agoratool's mark for a version that is not there: three crosses
+// (its U+26CC) between middle dots, drawn as lines so no font has to hold
+// the glyph.
+function none(label: string, className: string): HTMLElement {
+	const cross = () => {
+		const made = glyph("cross");
+		made.setAttribute("class", "glyph cross");
+		return made;
+	};
+	return h("span", { class: "none " + className, role: "img", "aria-label": label, title: label }, cross(), "·", cross(), "·", cross());
+}
+
+// versionPair is agoratool's "(cloud) latest ➜ (pc) installed": the
+// installed one red while an update waits; three red crosses where none
+// is installed, three crosses where none is published.
 function versionPair(row: Row): HTMLElement {
 	const pair = h("div", { class: "pair" });
-	if (row.latest) pair.append(icon("cloud", `Latest on ${row.channel || "stable"}`), h("span", { class: "latest" }, row.latest));
-	if (isInstalled(row)) {
-		if (row.latest) pair.append(h("span", { class: "muted", "aria-hidden": "true" }, "→"));
-		pair.append(icon("pc", row.update ? "Installed and active: an update waits" : "Installed and active"),
-			h("span", { class: row.update ? "old installed" : "installed" }, row.active || "?"));
-	} else {
-		pair.append(h("span", { class: "muted not-installed" }, "not installed"));
-	}
+	pair.append(icon("cloud", `Latest on ${row.channel || "stable"}`),
+		row.latest ? h("span", { class: "latest" }, row.latest) : none("none published here", "muted"),
+		h("span", { class: "sep", "aria-hidden": "true" }, "➜"),
+		icon("pc", isInstalled(row) ? (row.update ? "Installed and active: an update waits" : "Installed and active") : "Not installed"));
+	if (isInstalled(row)) pair.append(h("span", { class: row.update ? "old installed" : "installed" }, row.active || "?"));
+	else pair.append(none("not installed", "old not-installed"));
 	return pair;
 }
 

@@ -286,7 +286,7 @@ func TestTUI(t *testing.T) {
 	tui := startTUI(t, "tui", tuiProgram(t), u.env())
 
 	// the list: the app not installed, Install with its size
-	tui.waitFor(t, "list", "App Katalog", "Refresh", "Settings", "Installed only (0)", "App hello", id, "$ appk install "+id, "Copy", "1.0", "not installed", "Install ", "Apps ", "Clear cache")
+	tui.waitFor(t, "list", "App Katalog", "Refresh", "Settings", "Installed only (0)", "App hello", id, "$ appk install "+id, "Copy", "1.0 -> ×·×·×", "Install ", "Apps ", "Clear cache")
 	if strings.Contains(tui.text(), "Update all") {
 		t.Fatalf("Update all with no update waiting:\n%s", tui.text())
 	}
@@ -329,7 +329,7 @@ func TestTUI(t *testing.T) {
 	tui.waitFor(t, "details", "Overview", "Versions", "Screen 1", "Screen 2", "App ID "+id, "$ appk install "+id, "Asks for: network")
 	tui.save("details-overview")
 	tui.send(t, tuiRight)
-	tui.waitFor(t, "versions", "Channel", "Tell me", "2.0  stable", "Active", "1.0  stable", "Installed", "Make active")
+	tui.waitFor(t, "versions", "Channel", "Tell me", "2.0 (latest) (active)", "1.0 (installed)", "released: ", "Make active")
 	tui.save("details-versions")
 
 	// Make active 1.0 by keys, as the VM's smoke does: from the tab strip,
@@ -339,7 +339,7 @@ func TestTUI(t *testing.T) {
 	tui.send(t, strings.Repeat("\t", 6))
 	tui.send(t, tuiEnter)
 	tui.waitForShim(t, u, "hello 1.0")
-	tui.waitFor(t, "1.0 active", "1.0  stable", "Hold at 1.0")
+	tui.waitFor(t, "1.0 active", "1.0 (active)", "Hold at 1.0")
 	tui.save("made-active")
 	tui.send(t, tuiEscape)
 	tui.waitUntil(t, "details closed", func(screen string) bool { return !strings.Contains(screen, "Overview") })

@@ -55,6 +55,7 @@ const drawings = {
 	check: "M5 12l5 5L20 7",
 	close: "M6 6l12 12M18 6L6 18",
 	plus: "M12 5v14M5 12h14",
+	cross: "M7 7l10 10M17 7L7 17",
 	up: "M12 19V5M6 11l6-6 6 6",
 	down: "M12 5v14M6 13l6 6 6-6",
 	stop: "M7 7h10v10H7z",

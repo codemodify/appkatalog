@@ -47,11 +47,11 @@ def smoke_tui(s, home, app_id):
         tui.type(app_id)
         s.wait("the update waiting: 2.0 -> 1.0, Update, Update all (1)",
                lambda: "2.0 -> 1.0" in tui.screen_text() and "Update all (1)" in tui.screen_text()
-               and re.search(r"2\.0 -> 1\.0 +Update", tui.screen_text()) is not None, timeout=15,
+               and re.search(r"Hello +Update", tui.screen_text()) is not None, timeout=15,
                seen=lambda: tui.screen_text()[-800:])
         s.check("Installed only (1)" in tui.screen_text(), "the update count on Installed only", tui.screen_text()[-600:])
         s.check(re.search(r"\$ appk install " + re.escape(app_id) + r" +Copy", tui.screen_text()) is not None,
-                "the row's third line: $ appk install <id>, Copy", tui.screen_text()[-800:])
+                "the row's second line: $ appk install <id>, Copy", tui.screen_text()[-800:])
         s.check("App Katalog" in tui.screen_text(), "the title bar says App Katalog", tui.screen_text()[:300])
         tui.shot("update")
 
@@ -114,7 +114,7 @@ def smoke_tui(s, home, app_id):
         tui.shot("details-overview")
         for _ in range(tabs):
             tui.key("Tab", mods=["shift"])  # back on the tab strip
-        versions = lambda: all(w in tui.screen_text() for w in ("Channel", "Tell me", "Make active", "Active"))
+        versions = lambda: all(w in tui.screen_text() for w in ("Channel", "Tell me", "Make active", "(active)"))
         for attempt in range(3):  # a busy desk may drop a Tab or a Shift+Tab: the focus one off the strip
             tui.key("Right")
             try:
