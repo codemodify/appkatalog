@@ -172,8 +172,29 @@ def smoke_gui(s, home, work, publish, release, run, offline):
             in_details("Tab")
         time.sleep(1)
         gui.shot("details-shots", window=details)
+        # modal (R400): the main window's keys do nothing while the details are open
+        before = grab(s, gui, "details-main-before")
+        s.session.msg(f"[con_id={main_id}] focus")
+        time.sleep(0.3)
+        s.wtype_args(["-M", "ctrl", "-k", "comma", "-m", "ctrl"])  # Settings
+        time.sleep(1.5)
+        s.check(len(gui.windows()) == 2 and alike(grab(s, gui, "details-main-after"), before), "the main window ignores its keys while the details are open")
+        # its size, given (sway resizes the floating window), kept for the next opening
+        s.session.msg(f"[con_id={details['id']}] resize set 600 520")
+        time.sleep(3)  # desktop-web looks every 2 s
+        given = tuple(next(w for w in gui.windows() if w["id"] == details["id"])["client"][2:])
         in_details("Escape")
         s.wait("the details window closed", lambda: len(gui.windows()) == 1, timeout=15, seen=lambda: [w["caption"] for w in gui.windows()])
+        gui.key("Return")
+        again = s.wait("the details window again", lambda: next((w for w in gui.windows() if w["id"] != main_id), None), timeout=30)
+        time.sleep(1)
+        again = next(w for w in gui.windows() if w["id"] == again["id"])
+        s.note(f"gui: the details given {given}, opened again at {tuple(again['client'][2:])}")
+        s.check(abs(again["client"][2] - given[0]) <= 8 and abs(again["client"][3] - given[1]) <= 8, "its size kept", f"{again['client']} after {given}")
+        s.session.msg(f"[con_id={again['id']}] focus")
+        time.sleep(0.2)
+        s.wtype_args(["-k", "Escape"])
+        s.wait("closed again", lambda: len(gui.windows()) == 1, timeout=15, seen=lambda: [w["caption"] for w in gui.windows()])
 
         def focused(node):
             if node.get("focused"):
@@ -184,7 +205,6 @@ def smoke_gui(s, home, work, publish, release, run, offline):
                     return found
             return None
         s.wait("the main window focused again", lambda: focused(json.loads(s.session.msg("-t", "get_tree", "-r").stdout or "{}")) == main_id, timeout=10)
-        s.note("gui: the details window is not modal yet (desktop-web has no option for it; asked of the framework)")
         closed = settle(s, gui, "details-closed")
         if not alike(closed, updated):
             s.note("gui: the list after the details differs from before them (a focus ring or a toast); see gui-details-closed.png")

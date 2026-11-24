@@ -12,13 +12,10 @@ import (
 
 // detailsWindow is an app's details as a window of its own (the owner,
 // 2026-11-23): the page at /?details=<id> showing only the details, about
-// 720x640, over the main window. One at a time: asked again while one is
-// open, it is shown and its app replaced.
-//
-// Not yet (desktop-web has no option for it; asked of the framework): the
-// window modal to the main one (owner, the main window disabled), placed
-// over it, and its size remembered and bounded. Until then the main window
-// stays usable and the window opens where the desktop puts new windows.
+// 720x640 at first, then the size the person gave it (kept as "details",
+// held to 480x400..1366x768), in the main window's middle, modal to it
+// (desktop-web R400: owned by it, the main window disabled while it is
+// open). One at a time.
 type detailsWindow struct {
 	session desktopweb.EmbeddedSession
 	dial    func(ctx context.Context) (io.ReadWriteCloser, error)
@@ -47,6 +44,8 @@ func (thisRef *detailsWindow) show(id, title string) error {
 	var made desktopweb.Window
 	made, err := thisRef.session.NewWindow(desktopweb.WindowOptions{
 		Title: name, Width: 720, Height: 640, URL: address, Hidden: true,
+		Owner: thisRef.session.Window(), Modal: true, CenterOnOwner: true, RememberAs: "details",
+		MinWidth: 480, MinHeight: 400, MaxWidth: 1366, MaxHeight: 768,
 		OnClosed: func() {
 			thisRef.lock.Lock()
 			if thisRef.open == made {

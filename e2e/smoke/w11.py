@@ -66,6 +66,7 @@ public static class AkTray {
 	[DllImport("shell32.dll")] public static extern int Shell_NotifyIconGetRect(ref NOTIFYICONIDENTIFIER id, out RECT rect);
 	[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
 	[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int w, int h, uint flags);
+	[DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr hwnd);
 	public static string Icon() {
 		IntPtr w = FindWindowEx(new IntPtr(-3), IntPtr.Zero, "desktop-ui.StatusItem", null);
 		if (w == IntPtr.Zero) return "none";
@@ -341,20 +342,56 @@ def run(s, progid):
             s.check(details and not off, "the Details buttons on the screen", f"{len(details)} found, off: {off}")
         with s.step("a screenshot of the GUI"):
             gui.shot("main")
-        with s.step("Details opens the details in a window of their own; Escape closes it, the main window in front again", timeout=120):
+        with s.step("Details opens the details in a window of their own, modal, in the main window's middle; its size kept; Escape closes it (R400)", timeout=240):
             main = gui.window()
-            gui.press("Details", "button")
-            details = s.wait("the details window", lambda: next((w for w in gui.windows() if w["hwnd"] != main["hwnd"]), None), timeout=30, every=1,
-                             seen=lambda: [w["caption"] for w in gui.windows()])
-            titled = s.wait("its title", lambda: next((w for w in gui.windows() if w["hwnd"] == details["hwnd"] and w["caption"].startswith("AK Note")), None),
-                            timeout=20, every=1, seen=lambda: [w["caption"] for w in gui.windows()])
-            s.check("App Katalog" in titled["caption"], "its title", titled["caption"])
-            s.note(f"details: a window {details['outer'][2]}x{details['outer'][3]} beside the main {main['outer'][2]}x{main['outer'][3]}")
+
+            def open_details():
+                gui.press("Details", "button")
+                made = s.wait("the details window", lambda: next((w for w in gui.windows() if w["hwnd"] != main["hwnd"]), None), timeout=30, every=1,
+                              seen=lambda: [w["caption"] for w in gui.windows()])
+                return s.wait("its title", lambda: next((w for w in gui.windows() if w["hwnd"] == made["hwnd"] and w["caption"].startswith("AK Note")), None),
+                              timeout=20, every=1, seen=lambda: [w["caption"] for w in gui.windows()])
+            details = open_details()
+            s.check("App Katalog" in details["caption"], "its title", details["caption"])
             time.sleep(3)
+            details = next(w for w in gui.windows() if w["hwnd"] == details["hwnd"])
+            mx, my, mw, mh = main["outer"]
+            dx, dy, dw, dh = details["outer"]
+            ax, ay, aw, ah = s.area
+            s.note(f"details: {dw}x{dh} at {dx},{dy}; the main {mw}x{mh} at {mx},{my}; the work area {s.area}")
+            # in the main window's middle, unless the work area's edge holds it
+            across = abs((dx + dw / 2) - (mx + mw / 2)) <= 3 or dx <= ax + 1 or dx + dw >= ax + aw - 1
+            down = abs((dy + dh / 2) - (my + mh / 2)) <= 3 or dy <= ay + 1 or dy + dh >= ay + ah - 1
+            s.check(across and down, "in the main window's middle (or held to the work area)", f"details {details['outer']}, main {main['outer']}")
             gui.shot("details", window=details)
+            # modal: a click on the main window and its keys do nothing there
+            s.agent.ask({"op": "click", "x": mx + mw // 2, "y": my + mh - 30, "button": "left"})  # the footer's Clear cache
+            gui.key("comma", mods=["ctrl"], window=main)  # Settings
+            time.sleep(1.5)
+            # (the agent's keys bring a window to the front by SetForegroundWindow,
+            # which a disabled window takes too: what counts is that it is
+            # disabled and did nothing)
+            code, enabled = s.call("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+                                                      TRAY_PS + f"[AkTray]::IsWindowEnabled([IntPtr]{main['hwnd']})"], timeout=60)
+            s.check(enabled.strip().splitlines()[-1] == "False", "the main window disabled while the details are open", enabled[-200:])
+            s.check(len(gui.windows()) == 2 and not gui.find("Theme"), "the main window ignores clicks and keys while the details are open (no Settings)",
+                    [(w["caption"], w["foreground"]) for w in gui.windows()])
+            # its size, given, kept for the next start
+            place(s, details["hwnd"], dx, dy, 800, 600)
+            time.sleep(4)  # desktop-web looks every 2 s
+            given = tuple(next(w for w in gui.windows() if w["hwnd"] == details["hwnd"])["outer"][2:])
             gui.key("Escape", window=details)
             s.wait("the details window closed", lambda: len(gui.windows()) == 1, timeout=15, every=1)
             s.wait("the main window in front", lambda: gui.windows()[0]["foreground"], timeout=10, every=1)
+            gui.program.stop()
+            gui = s.gui("gui-details", "appkatalog-gui")
+            s.wait("the list", lambda: "AK Note" in " ".join(gui.texts()), timeout=60, every=2, seen=lambda: gui.texts()[:30])
+            main = gui.window()
+            details = open_details()
+            s.note(f"details at the next start: {details['outer']} (given {given})")
+            s.check(abs(details["outer"][2] - given[0]) <= 4 and abs(details["outer"][3] - given[1]) <= 4, "its size kept across starts", f"{details['outer']} after {given}")
+            gui.key("Escape", window=details)
+            s.wait("closed again", lambda: len(gui.windows()) == 1, timeout=15, every=1)
         tray_and_memory(s, gui)
 
     with s.step("remove takes the entry, file type, scheme and shim away", timeout=120):
