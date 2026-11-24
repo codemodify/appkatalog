@@ -326,7 +326,7 @@ func TestTUI(t *testing.T) {
 
 	// the details: Overview with the screenshots, Versions with Right
 	tui.send(t, tuiEnter)
-	tui.waitFor(t, "details", "Overview", "Versions", "Screen 1", "Screen 2", "("+id+")", "Publisher", "Proof", "Key", "Asks for: network")
+	tui.waitFor(t, "details", "Overview", "Versions", "Screen 1", "("+id+")", "Publisher", "Proof", "Key", "Asks for: network")
 	tui.save("details-overview")
 	tui.send(t, tuiRight)
 	tui.waitFor(t, "versions", "Channel", "Tell me", "2.0 (latest) (active)", "1.0 (installed)", "released: ", "Make active")

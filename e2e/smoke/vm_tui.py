@@ -100,7 +100,8 @@ def smoke_tui(s, home, app_id):
                timeout=15, seen=lambda: tui.screen_text()[-1200:])
         # the strip: its pictures' frames (their captions are the frames'
         # titles, which a small terminal may have scrolled away)
-        strip = lambda: "Screen 1" in tui.screen_text() or tui.screen_text().count("╰───") >= 4
+        # (one under the other since 2026-11-23: a frame's caption, or its sides)
+        strip = lambda: "Screen " in tui.screen_text() or tui.screen_text().count("╰───") >= 2
         # the strip comes after the facts' Open buttons (Proof, the
         # licence, the links): up to six Tabs
         tabs = 0

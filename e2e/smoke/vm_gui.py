@@ -151,6 +151,16 @@ def smoke_gui(s, home, work, publish, release, run, offline):
     with s.step("GUI: Enter opens the details, Right shows Versions, Escape closes"):
         gui.key("Return")
         overview = settle(s, gui, "details-overview", unlike=updated)
+        # the screenshots, one under the other: Tab through the facts'
+        # links to the first, which the page scrolls to; then the details
+        # again from the start
+        for _ in range(6):
+            gui.key("Tab")
+        settle(s, gui, "details-shots", unlike=overview)
+        gui.key("Escape")
+        settle(s, gui, "details-closed-shots")
+        gui.key("Return")
+        overview = settle(s, gui, "details-overview-again", unlike=updated)
         gui.key("Right")
         settle(s, gui, "details-versions", unlike=overview)
         gui.key("Escape")

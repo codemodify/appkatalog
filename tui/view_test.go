@@ -329,11 +329,11 @@ func TestDetails(t *testing.T) {
 		return thisRef.details != nil && thisRef.details.loaded && strings.Contains(driver.Screen(), "Says hello") &&
 			len(thisRef.details.shots.Children()) == 2 && thisRef.details.icon != nil
 	})
-	driver.Wait(func() bool { return driver.Terminal.Images() >= 2 })
+	driver.Wait(func() bool { return driver.Terminal.Images() >= 1 }) // one under the other: the second below the fold
 	screen := driver.Screen()
 	for _, want := range []string{"Hello", "example.com/hello", "Overview", "Versions", "Asks for: network, your home folder's files",
 		"Data: ~/.config/hello (12 MB)", "Licence", "MIT", "App", "Hello (example.com/hello)", "Status", "! proof host unreachable: no such host", "Publisher", "Example example.com",
-		"Proof", "https://example.com/.well-known/appkatalog.json  Open", "Vouched by", "Key", "pinned 2026-11-01", "Screen 1", "Screen 2", "by Example", "Registry "} {
+		"Proof", "https://example.com/.well-known/appkatalog.json  Open", "Vouched by", "Key", "pinned 2026-11-01", "Screen 1", "by Example", "Registry "} {
 		if !strings.Contains(screen, want) {
 			t.Errorf("%q not in the details:\n%s", want, screen)
 		}

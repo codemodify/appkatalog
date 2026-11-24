@@ -269,8 +269,8 @@ func (thisRef *details) buildOverview() ui.Widget {
 	thisRef.description = markdown.New("")
 	thisRef.description.SetFocusable(false) // Tab goes on to the screenshots and the buttons; the page scrolls
 	thisRef.description.SetLinkMode(markdown.LinksShown)
-	thisRef.shots = ui.Row()
-	thisRef.shots.SetGap(2)
+	thisRef.shots = ui.Column() // one under the other (the owner, 2026-11-23)
+	thisRef.shots.SetGap(1)
 	thisRef.shots.SetHidden(true)
 	thisRef.permissions = widgets.NewLabel("")
 	thisRef.permissions.SetWrap(true)
@@ -320,7 +320,7 @@ func (thisRef *details) showOverview() {
 	if thisRef.keyButtons.Hidden() == changed {
 		thisRef.keyButtons.SetHidden(!changed)
 	}
-	// the screenshots, a strip of pictures (spec 6.4)
+	// the screenshots, one under the other (spec 6.4; the owner, 2026-11-23)
 	var ids []string
 	for _, shot := range data.Screenshots {
 		ids = append(ids, shot.Media)
@@ -769,8 +769,8 @@ type thumb struct {
 func newThumb(details *details, index int) *thumb {
 	shot := details.data.Screenshots[index]
 	made := &thumb{details: details, index: index, picture: widgets.NewImage(nil)}
-	made.picture.SetWidth(ui.Cells(24))
-	made.picture.SetHeight(ui.Cells(7))
+	made.picture.SetWidth(ui.Fill(1))
+	made.picture.SetHeight(ui.Cells(8)) // a whole one fits an 80x25 terminal
 	caption := shot.Caption
 	if caption == "" {
 		caption = "Screenshot"

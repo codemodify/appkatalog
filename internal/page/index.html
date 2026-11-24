@@ -220,9 +220,10 @@
     [role=tablist] { display: flex; gap: 4px; padding: 0 16px; border-bottom: 1px solid var(--line); }
     [role=tab] { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 6px 14px; color: var(--muted); }
     [role=tab][aria-selected=true] { border-bottom-color: var(--pick-ring); color: var(--text); }
-    .strip-shots { display: flex; gap: 10px; overflow-x: auto; padding: 6px 0; }
-    .strip-shots button { padding: 0; border-radius: var(--radius-sm); overflow: hidden; flex: none; }
-    .strip-shots img { display: block; height: 120px; width: auto; }
+    /* the screenshots one under the other, the dialog's width each, in its scroll (the owner, 2026-11-23) */
+    .strip-shots { display: flex; flex-direction: column; gap: 8px; padding: 6px 0; }
+    .strip-shots button { padding: 0; border-radius: var(--radius-sm); overflow: hidden; width: 100%; border: 1px solid var(--line); background: var(--view); }
+    .strip-shots img { display: block; width: 100%; height: auto; }
     .description { max-width: 860px; }
     .description h1 { font-size: 18px; } .description h2 { font-size: 16px; }
     .facts p { margin: 4px 0; }

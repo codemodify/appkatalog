@@ -194,6 +194,13 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
         page.shot("details-overview")
         page.eval("document.querySelector('#details .panel-publisher').scrollIntoView()")
         page.shot("details-publisher")
+        # the screenshots one under the other, the dialog's width each (the owner, 2026-11-23)
+        page.eval("document.querySelector('#details .strip-shots').scrollIntoView()")
+        boxes = page.eval("[...document.querySelectorAll('#details .strip-shots img')].map(i => { const b = i.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom), Math.round(b.width)]; })")
+        body = page.eval("Math.round(document.querySelector('#details .details-body').clientWidth)")
+        s.check(len(boxes) == 3 and all(b[2] >= body - 60 for b in boxes) and boxes[1][0] >= boxes[0][1] and boxes[2][0] >= boxes[1][1],
+                "the screenshots one under the other, each the dialog's width", f"{boxes} in {body}")
+        page.shot("details-shots")
         page.eval("document.querySelector('#details .details-body').scrollTop = 0")
         page.click(".strip-shots button")
         page.wait("the large picture", "document.getElementById('viewer').open && document.querySelector('#viewer img').naturalWidth === 480", timeout=10)
