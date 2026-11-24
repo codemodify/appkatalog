@@ -545,6 +545,23 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   the daemon stopped by its pid. The backup registry-backup-khNesR-
   202611240033 left as it was. The owner runs `appkatalog registry
   refresh` (or waits for the next check).
+- **2026-11-24, the update icon** (2254815): update draws install's down
+  arrow (agoratool's download) in red, install grey, Update all's badge
+  arrow points down; the tip "Update to <v>". Gate PASS (ak-r14b; ak-r14a
+  failed a TUI Tab/Right step, passed on rerun).
+- **2026-11-24, the details' screenshots one under the other** (c48cb8e):
+  each the dialog's width, aspect kept, in the page's scroll; the TUI's
+  thumbnails stacked, 8 lines. Gate PASS (ak-r15c; ak-r15a failed the
+  TUI strip check, fixed; ak-r15b a fleet step unrelated, passed on
+  rerun).
+- **2026-11-24, the suite registry dated**: `appkatalog-suite-registry.sh
+  --update` republished all 14 apps as **2026.11.23** (seq 4), then
+  `registry remove ...@0.0.0` for each: every app lists only 2026.11.23;
+  index serial 6, `registry check --root --files` ok. Two offline clients
+  (unshare -rn): one holding 0.0.0, one holding 0.0.0-local (installed
+  from a copy of the backup registry, the copy removed after) were both
+  offered 2026.11.23 and updated to it. The owner runs `appkatalog
+  registry refresh`.
 
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS
