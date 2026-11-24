@@ -82,8 +82,9 @@
     .titlebar .brand { font-weight: 600; display: flex; align-items: center; gap: 8px; min-width: 0; }
     .titlebar .brand img, .titlebar .brand .tile { width: 20px; height: 20px; border-radius: 4px; flex: none; }
     .titlebar .brand .title-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .titlebar.inactive { color: var(--muted); }
-    .titlebar.inactive .brand img, .titlebar.inactive .brand .tile { opacity: .6; }
+    /* an inactive window's title bar dims, as Breeze's does (desktop-web's data-desktop-web-active, R401) */
+    :root[data-desktop-web-active="false"] .titlebar.dim-inactive { color: var(--muted); }
+    :root[data-desktop-web-active="false"] .titlebar.dim-inactive .brand img, :root[data-desktop-web-active="false"] .titlebar.dim-inactive .brand .tile { opacity: .55; }
     .spacer { flex: 1; }
     .window-buttons { display: flex; gap: 2px; margin-left: 6px; }
     .window-buttons button { border: none; background: transparent; width: 30px; height: 26px; padding: 0; display: grid; place-items: center; }

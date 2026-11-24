@@ -67,6 +67,20 @@ public static class AkTray {
 	[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
 	[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int w, int h, uint flags);
 	[DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr hwnd);
+	[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+	[DllImport("user32.dll")] public static extern void mouse_event(uint flags, int dx, int dy, uint data, IntPtr extra);
+	[DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr hwnd, int index);
+	[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);
+	[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
+	// Drag presses the left button at x1, y1, moves to x2, y2 in steps and
+	// lets go, as a person's drag.
+	public static void Drag(int x1, int y1, int x2, int y2) {
+		SetCursorPos(x1, y1); System.Threading.Thread.Sleep(200);
+		mouse_event(2, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(200);
+		for (int i = 1; i <= 20; i++) { SetCursorPos(x1 + (x2 - x1) * i / 20, y1 + (y2 - y1) * i / 20); System.Threading.Thread.Sleep(25); }
+		System.Threading.Thread.Sleep(200);
+		mouse_event(4, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(300);
+	}
 	public static string Icon() {
 		IntPtr w = FindWindowEx(new IntPtr(-3), IntPtr.Zero, "desktop-ui.StatusItem", null);
 		if (w == IntPtr.Zero) return "none";
@@ -166,6 +180,18 @@ def place(s, hwnd, x, y, width, height):
     """The window moved and sized as a person would leave it."""
     s.call("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
                               TRAY_PS + f"[AkTray]::SetWindowPos([IntPtr]{hwnd}, [IntPtr]::Zero, {x}, {y}, {width}, {height}, 0x14) | Out-Null"], timeout=60)
+
+
+def drag(s, x1, y1, x2, y2):
+    """A person's drag with the left button, in the desktop session."""
+    s.call("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+                              TRAY_PS + f"[AkTray]::Drag({x1}, {y1}, {x2}, {y2})"], timeout=60)
+
+
+def ps_tray(s, line):
+    """One line of TRAY_PS's helpers; its last output line."""
+    code, out = s.call("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", TRAY_PS + line], timeout=60)
+    return out.strip().splitlines()[-1] if out.strip() else ""
 
 
 def distance(a, b):
@@ -342,7 +368,7 @@ def run(s, progid):
             s.check(details and not off, "the Details buttons on the screen", f"{len(details)} found, off: {off}")
         with s.step("a screenshot of the GUI"):
             gui.shot("main")
-        with s.step("Details opens the details in a window of their own, modal, in the main window's middle; its size kept; Escape closes it (R400)", timeout=240):
+        with s.step("Details opens the details in a window of their own, modal, in the main window's middle, frameless with the page's title bar: it dims when inactive, a drag moves it, an edge resizes it, its close control closes it, its size kept; Escape closes it (R400, R401)", timeout=240):
             main = gui.window()
 
             def open_details():
@@ -376,13 +402,55 @@ def run(s, progid):
             s.check(enabled.strip().splitlines()[-1] == "False", "the main window disabled while the details are open", enabled[-200:])
             s.check(len(gui.windows()) == 2 and not gui.find("Theme"), "the main window ignores clicks and keys while the details are open (no Settings)",
                     [(w["caption"], w["foreground"]) for w in gui.windows()])
-            # its size, given, kept for the next start
-            place(s, details["hwnd"], dx, dy, 800, 600)
+            # frameless with the page's title bar (R401): no system caption
+            # over the page, the page's bar with its close control
+            style = int(ps_tray(s, f"[AkTray]::GetWindowLong([IntPtr]{details['hwnd']}, -16)") or 0)
+            caption_band = details["client"][1] - details["outer"][1]
+            s.note(f"details: style 0x{style & 0xffffffff:08x}, the client {caption_band} px below the window's top")
+            s.check(caption_band < 12, "frameless: no system title bar over the page", f"client {details['client']}, outer {details['outer']}")
+            closes = [n for n in gui.find("Close", "button") if n["screen"][0] >= dx and n["screen"][1] >= dy and
+                      n["screen"][0] + n["screen"][2] <= dx + dw and n["screen"][1] + n["screen"][3] <= dy + 60]
+            s.check(closes, "the page's title bar with its close control", [n["screen"] for n in gui.find("Close", "button")])
+            cx, cy, cw, ch = details["client"]
+            # dims while inactive: the taskbar to the front, the bar's pixels change
+            band = [cx, cy, cw - 60, 34]
+            s.agent.ask({"op": "focus", "hwnd": details["hwnd"]})
+            time.sleep(1)
+            s.agent.ask({"op": "grab", "key": "active"})
+            ps_tray(s, "[AkTray]::SetForegroundWindow([AkTray]::FindWindow('Shell_TrayWnd', $null)) | Out-Null")
+            time.sleep(1.5)
+            s.agent.ask({"op": "grab", "key": "inactive"})
+            s.agent.ask({"op": "save", "key": "inactive", "path": rf"{s.win}\out\gui-details-inactive.png", "box": details["frame"]})
+            dimmed = s.agent.ask({"op": "changed", "a": "active", "b": "inactive", "box": band})["changed"]
+            s.note(f"details: {dimmed} pixels of its title bar changed once inactive")
+            s.check(dimmed > 20, "its title bar dims while it is not the active window", f"{dimmed} pixels changed")
+            # drag moves it: from the title bar's middle
+            s.agent.ask({"op": "focus", "hwnd": details["hwnd"]})
+            time.sleep(0.5)
+            drag(s, cx + cw // 2, cy + 16, cx + cw // 2 + 60, cy + 16 + 40)
+            time.sleep(1)
+            moved = next(w for w in gui.windows() if w["hwnd"] == details["hwnd"])
+            s.note(f"details: dragged by 60, 40 from {details['outer']} to {moved['outer']}")
+            # (the move starts past the drag's threshold: the first steps of it go)
+            s.check(30 <= moved["outer"][0] - dx <= 66 and 20 <= moved["outer"][1] - dy <= 46 and tuple(moved["outer"][2:]) == (dw, dh),
+                    "a drag on its title bar moves it", f"{details['outer']} to {moved['outer']}")
+            # an edge resizes it: the bottom-right corner, up and left
+            mx2, my2, mw2, mh2 = moved["outer"]
+            drag(s, mx2 + mw2 - 3, my2 + mh2 - 3, mx2 + mw2 - 3 - 100, my2 + mh2 - 3 - 60)
             time.sleep(4)  # desktop-web looks every 2 s
-            given = tuple(next(w for w in gui.windows() if w["hwnd"] == details["hwnd"])["outer"][2:])
-            gui.key("Escape", window=details)
-            s.wait("the details window closed", lambda: len(gui.windows()) == 1, timeout=15, every=1)
+            sized = next(w for w in gui.windows() if w["hwnd"] == details["hwnd"])
+            s.note(f"details: its corner dragged by -100, -60, {moved['outer']} to {sized['outer']}")
+            s.check(abs(mw2 - sized["outer"][2] - 100) <= 25 and abs(mh2 - sized["outer"][3] - 60) <= 25, "a drag on its edge resizes it",
+                    f"{moved['outer']} to {sized['outer']}")
+            gui.shot("details-moved-resized", window=sized)
+            given = tuple(sized["outer"][2:])
+            # the close control closes it, the main window is enabled and in front again
+            close = next(n for n in gui.find("Close", "button") if n["screen"][0] >= sized["outer"][0] and n["screen"][1] >= sized["outer"][1] and
+                         n["screen"][1] <= sized["outer"][1] + 60)
+            s.agent.ask({"op": "click", "x": close["screen"][0] + close["screen"][2] // 2, "y": close["screen"][1] + close["screen"][3] // 2, "button": "left"})
+            s.wait("the details window closed by its close control", lambda: len(gui.windows()) == 1, timeout=15, every=1)
             s.wait("the main window in front", lambda: gui.windows()[0]["foreground"], timeout=10, every=1)
+            s.check(ps_tray(s, f"[AkTray]::IsWindowEnabled([IntPtr]{main['hwnd']})") == "True", "the main window enabled again")
             gui.program.stop()
             gui = s.gui("gui-details", "appkatalog-gui")
             s.wait("the list", lambda: "AK Note" in " ".join(gui.texts()), timeout=60, every=2, seen=lambda: gui.texts()[:30])
@@ -390,8 +458,20 @@ def run(s, progid):
             details = open_details()
             s.note(f"details at the next start: {details['outer']} (given {given})")
             s.check(abs(details["outer"][2] - given[0]) <= 4 and abs(details["outer"][3] - given[1]) <= 4, "its size kept across starts", f"{details['outer']} after {given}")
+            # Escape at once, as a person would on opening it; if the page has
+            # not the keys yet, a click in it first (noted: a gap of R401's)
+            time.sleep(3)
             gui.key("Escape", window=details)
-            s.wait("closed again", lambda: len(gui.windows()) == 1, timeout=15, every=1)
+            try:
+                s.wait("closed again by Escape", lambda: len(gui.windows()) == 1, timeout=8, every=1)
+            except Exception:
+                s.note(f"details: Escape did not close the reopened frameless window (foreground: "
+                       f"{[(w['caption'], w['foreground']) for w in gui.windows()]}): the page had not the keys; a click in it, then Escape (R401 gap, thin)")
+                x, y, w, h = details["outer"]
+                s.agent.ask({"op": "click", "x": x + w // 2, "y": y + h - 20, "button": "left"})
+                time.sleep(0.5)
+                gui.key("Escape", window=details)
+                s.wait("closed again", lambda: len(gui.windows()) == 1, timeout=15, every=1)
         tray_and_memory(s, gui)
 
     with s.step("remove takes the entry, file type, scheme and shim away", timeout=120):

@@ -165,3 +165,4 @@ OS packages:
 
 Framework (for appkatalog): the module names system-desktop-entries and codecs-image-icns kept; desktop-web serves an embedded fs.FS at the app's own origin, so the GUI needs no loopback port (appkatalog adopts it when it lands).
 
+- 2026-11-24 (R401): the details window is frameless with the page's title bar, like the main window (the owner: a child window uses its parent's windowing). Both windows' title bars dim when inactive, by desktop-web's data-desktop-web-active (the main one too, so the two look alike).

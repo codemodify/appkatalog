@@ -1,7 +1,7 @@
 // The window's own title bar, drawn by the page (the owner, 2026-11-24: a
 // child window uses its parent's windowing): the GUI's main window has it,
-// and the details window will once desktop-web makes second windows
-// frameless (R401). The WUI's top bar is the same bar without the
+// and so does the details window, a frameless second window (desktop-web
+// BorderFrameless with PageTitleBar, R401). The WUI's top bar is the same bar without the
 // window's buttons. One component: an icon, a title, the window's tools,
 // then its controls (minimise, maximise, close, whichever it has); the bar
 // is the window's drag region, its buttons are not; it can dim while its
@@ -24,7 +24,9 @@ export interface TitleBarOptions {
 	controls: Control[];
 	// onClose is what close does; the window's close by default.
 	onClose?: () => void;
-	// dimInactive dims the bar while the window is not the active one.
+	// dimInactive dims the bar while the window is not the active one:
+	// desktop-web sets data-desktop-web-active="false" on the root then
+	// (R401), the style does the rest.
 	dimInactive?: boolean;
 }
 
@@ -73,11 +75,6 @@ export function mountTitleBar(bar: HTMLElement, options: TitleBarOptions): HTMLE
 	};
 	wire();
 	window.addEventListener("desktopWebReady", wire);
-	if (options.dimInactive) {
-		const active = () => bar.classList.toggle("inactive", !document.hasFocus());
-		window.addEventListener("focus", active);
-		window.addEventListener("blur", active);
-		active();
-	}
+	bar.classList.toggle("dim-inactive", !!options.dimInactive);
 	return bar;
 }

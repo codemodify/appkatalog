@@ -15,7 +15,8 @@ import (
 // 720x640 at first, then the size the person gave it (kept as "details",
 // held to 480x400..1366x768), in the main window's middle, modal to it
 // (desktop-web R400: owned by it, the main window disabled while it is
-// open). One at a time.
+// open), frameless with the page's own title bar as the main window
+// (R401). One at a time.
 type detailsWindow struct {
 	session desktopweb.EmbeddedSession
 	dial    func(ctx context.Context) (io.ReadWriteCloser, error)
@@ -30,7 +31,8 @@ type detailsWindow struct {
 func (thisRef *detailsWindow) show(id, title string) error {
 	thisRef.lock.Lock()
 	defer thisRef.lock.Unlock()
-	address := Origin + "/?details=" + url.QueryEscape(id)
+	// &frameless=1: the page draws the window's title bar (web/src/titlebar.ts)
+	address := Origin + "/?details=" + url.QueryEscape(id) + "&frameless=1"
 	name := "App Katalog"
 	if title != "" {
 		name = title + ", App Katalog"
@@ -46,6 +48,8 @@ func (thisRef *detailsWindow) show(id, title string) error {
 		Title: name, Width: 720, Height: 640, URL: address, Hidden: true,
 		Owner: thisRef.session.Window(), Modal: true, CenterOnOwner: true, RememberAs: "details",
 		MinWidth: 480, MinHeight: 400, MaxWidth: 1366, MaxHeight: 768,
+		// as the main window: frameless, its title bar the page's (R401)
+		Border: desktopweb.BorderFrameless, PageTitleBar: true,
 		OnClosed: func() {
 			thisRef.lock.Lock()
 			if thisRef.open == made {

@@ -583,9 +583,21 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   (icon, title, tools, controls, drag region, dim when inactive); the main
   window mounts it (unchanged look, gate ak-r18a PASS); the details page
   draws it with &frameless=1 (close alone, the app's icon and title).
-  **Next:** adopt R401 when it lands (WindowOptions.Border: BorderFrameless
-  in gui/details.go, pass &frameless=1), then gate the frameless details
-  window.
+- **2026-11-24, R401 adopted** (desktop-web 24c0576/07400d7): the details
+  window is frameless (`Border: BorderFrameless, PageTitleBar: true`,
+  &frameless=1) with the page's title bar (the app's icon, "<app>, App
+  Katalog", one close control calling desktopWeb.close()); both title bars
+  (main and details) dim on `:root[data-desktop-web-active="false"]`
+  (class dim-inactive; focus/blur gone). Fat wrappers rebuilt on desk and
+  w11; try/ rebuilt. Gate PASS (scratchpad gate-r401b): w11 frameless (no
+  caption band), dims (1216 px of the bar), drag moves, corner resizes,
+  close control closes, main disabled, 620x580 kept across a restart,
+  Escape closes; desk KWin Xwayland (kwin_details: wlpointer, xwininfo,
+  xwd) Motif hints + transient, owner ignores a click, drag, corner,
+  close; sway: page title bar, Escape, owner blocked. Open in R401 (not
+  ours): CEF on Wayland (compositor frame, sway tiles the child, KWin
+  Wayland presses after a resize). Sway Xwayland drops the first press
+  into a just-shown window (a focusing click first; not a gap).
 
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS

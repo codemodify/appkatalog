@@ -148,7 +148,7 @@ def smoke_gui(s, home, work, publish, release, run, offline):
         updated = settle(s, gui, "updated")
         s.check(pixels(updated) != pixels(listed), "the list changed after the update")
 
-    with s.step("GUI: Enter opens the details in a window of their own; Right shows Versions; Escape closes it, the main window has the focus again"):
+    with s.step("GUI: Enter opens the details in a window of their own, the page's title bar on it (R401); Right shows Versions; the owner blocked; Escape closes it, the main window has the focus again"):
         main_id = gui.window()["id"]
         gui.key("Return")
         details = s.wait("the details window", lambda: next((w for w in gui.windows() if w["id"] != main_id), None), timeout=30,
@@ -161,6 +161,15 @@ def smoke_gui(s, home, work, publish, release, run, offline):
                                               s.wtype_args([a for m in mods for a in ("-M", m)] + [a for k in keys for a in ("-k", k)] + [a for m in reversed(mods) for a in ("-m", m)]))
         time.sleep(3)  # its page connected, the details drawn
         gui.shot("details-overview", window=details)
+        # frameless with the page's title bar (R401): under sway the keys
+        # (Escape) and the owner's block are checked here, the bar's pointer
+        # under KWin (kwin_details). Sway's Xwayland drops the first press
+        # into a window just shown, moved or resized (desktop-web 07400d7: a
+        # focusing click first, not a gap); CEF on Wayland keeps the
+        # compositor's frame and sway tiles the child: R401's open items, noted
+        frame, client = details["frame"], details["client"]
+        s.note(f"gui: R401 under sway: the details window's frame {frame[2]}x{frame[3]}, its page {client[2]}x{client[3]} "
+               f"({'sway draws a border round it' if frame[2:] != client[2:] else 'no border of sway'}); its title bar is the page's (gui-details-overview.png)")
         in_details("Right")
         time.sleep(1.5)
         gui.shot("details-versions", window=details)
@@ -318,9 +327,114 @@ if [ -n "$name" ] && command -v xwininfo >/dev/null; then
 	}} > $out/toggle.txt 2>&1
 fi
 command -v plasmashell > $out/plasmashell 2>&1
+# the session's variables, for the details window's checks driven from
+# outside (kwin_details), until they are done
+env | grep -E '^(DISPLAY|WAYLAND_DISPLAY|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS|XAUTHORITY)=' > $out/env
 echo done > $out/done
-sleep 300
+for i in $(seq 300); do [ -e $out/finish ] && break; sleep 1; done
 """
+
+
+def xwd_png(data):
+    """An xwd picture (32 bits a pixel, ZPixmap, as Xwayland's xwd -id
+    gives) as a PNG; None for another kind."""
+    head = struct.unpack(">25I", data[:100])
+    size, form, width, height, order, bpp, line, ncolors = head[0], head[2], head[4], head[5], head[7], head[11], head[12], head[19]
+    if form != 2 or bpp != 32:
+        return None
+    at = size + ncolors * 12
+    rgba = bytearray()
+    for y in range(height):
+        row = data[at + y * line:at + y * line + width * 4]
+        for x in range(0, width * 4, 4):
+            b, g, r = (row[x], row[x + 1], row[x + 2]) if order == 0 else (row[x + 3], row[x + 2], row[x + 1])
+            rgba += bytes((r, g, b, 255))
+    return png_of(width, height, bytes(rgba))
+
+
+def kwin_details(s, out, program):
+    """The details window under KWin on Xwayland (R401): frameless, the
+    page's title bar; a drag on it moves it, its corner resizes it, its
+    close control closes it, and its owner takes no input while it is
+    open. Pointer and keys by desktop-web's wlpointer (KWin's fake input),
+    windows read by xwininfo, pictures by xwd."""
+    pointer = FAT / "wlpointer"
+    if not pointer.exists() or not (out / "env").exists():
+        s.note(f"kwin: no {'wlpointer' if not pointer.exists() else 'session variables'}: the details window not checked under KWin")
+        return
+    env = dict(os.environ)
+    env.update(line.split("=", 1) for line in (out / "env").read_text().splitlines() if "=" in line)
+    sh = lambda *args: subprocess.run(list(args), env=env, capture_output=True, text=True, timeout=60).stdout
+    press = lambda *args: sh(str(pointer), "-extent", "1366x768", *map(str, args))
+
+    def windows():
+        """The program's top-level X windows with a title: {title: (id, x, y, w, h)}, viewable only."""
+        found = {}
+        for line in sh("xwininfo", "-root", "-tree").splitlines():
+            parts = line.strip().split('"')
+            if len(parts) < 3 or not parts[0].strip().startswith("0x") or "App Katalog" not in parts[1] or parts[1] in found:
+                continue  # (the outermost of a title: listed first)
+            wid = parts[0].strip().split()[0]
+            info = sh("xwininfo", "-id", wid)
+            if "IsViewable" not in info:
+                continue
+            get = lambda key: int(next(l.split(":")[1] for l in info.splitlines() if l.strip().startswith(key)))
+            found[parts[1]] = (wid, get("Absolute upper-left X"), get("Absolute upper-left Y"), get("Width"), get("Height"))
+        return found
+
+    def shot(name, wid):
+        raw = subprocess.run(["xwd", "-id", wid, "-silent"], env=env, capture_output=True, timeout=60).stdout
+        png = xwd_png(raw) if raw else None
+        if png:
+            (s.out / f"gui-kwin-{name}.png").write_bytes(png)
+        return png
+
+    # (in smoke_gui_kwin's step, while the session lives)
+    name = (out / "sni-name").read_text().strip() if (out / "sni-name").exists() else ""
+    if not windows() and name:  # the tray's toggle left it hidden
+        sh("busctl", "--user", "call", name, "/StatusNotifierItem", "org.kde.StatusNotifierItem", "Activate", "ii", "0", "0")
+    main = s.wait("the main window", lambda: windows().get("App Katalog"), timeout=20, seen=windows)
+    _, mx, my, mw, mh = main
+    press("click", mx + 60, my + 16)  # the title bar's brand: the window active, the list's focus kept
+    time.sleep(1)
+    press("key", "Return")
+    details = s.wait("the details window", lambda: next((v for k, v in windows().items() if k.startswith("Hello")), None), timeout=30, seen=windows)
+    title = next(k for k, v in windows().items() if v == details)
+    s.check("App Katalog" in title, "its title", title)
+    time.sleep(3)
+    wid, dx, dy, dw, dh = details
+    s.note(f"kwin: the details {dw}x{dh} at {dx},{dy}; the main {mw}x{mh} at {mx},{my}")
+    props = sh("xprop", "-id", wid, "_MOTIF_WM_HINTS", "WM_TRANSIENT_FOR", "_NET_WM_STATE", "_NET_FRAME_EXTENTS")
+    s.note(f"kwin: the details window's {props.strip()!r}")
+    s.check("_MOTIF_WM_HINTS(" in props and "WM_TRANSIENT_FOR(" in props, "frameless (Motif's hints), owned by the main window", props)
+    shot("details", wid)
+    # the owner blocked: a click on its list picks nothing
+    before = shot("details-main-before", main[0])
+    press("click", mx + mw // 2, my + mh // 2 + 60)
+    time.sleep(1.5)
+    after = shot("details-main-after", main[0])
+    s.check(len(windows()) == 2 and before and after and alike(before, after), "the main window ignores a click while the details are open")
+    # a drag on the title bar's middle moves it
+    press("drag", dx + dw // 2, dy + 16, dx + dw // 2 + 60, dy + 16 + 40)
+    time.sleep(1.5)
+    moved = windows().get(title, details)
+    s.note(f"kwin: dragged by 60, 40 from {details[1:]} to {moved[1:]}")
+    # (the move starts past the drag's threshold: the first steps of it go)
+    s.check(30 <= moved[1] - dx <= 68 and 20 <= moved[2] - dy <= 48, "a drag on its title bar moves it", f"{details[1:]} to {moved[1:]}")
+    # its bottom-right corner resizes it
+    _, x, y, w, h = moved
+    press("drag", x + w - 3, y + h - 3, x + w - 103, y + h - 63)
+    time.sleep(1.5)
+    sized = windows().get(title, moved)
+    s.note(f"kwin: its corner dragged by -100, -60: {moved[1:]} to {sized[1:]}")
+    s.check(50 <= w - sized[3] <= 108 and 30 <= h - sized[4] <= 68, "a drag on its corner resizes it", f"{moved[1:]} to {sized[1:]}")
+    shot("details-moved-resized", wid)
+    # its close control (the bar's right end) closes it, the main stays
+    _, x, y, w, h = sized
+    press("click", x + w - 20, y + 16)
+    s.wait("the details window closed by its close control", lambda: title not in windows(), timeout=15, seen=windows)
+    s.check("App Katalog" in windows(), "the main window still there")
+    shot("details-closed-main", main[0])
 
 
 def png_of(width, height, rgba):
@@ -371,13 +485,22 @@ def tray_icon(s, out):
     s.check(argb[0] == 0, "no light tile round it (its corner clear)", f"corner alpha {argb[0]}")
 
 
-def smoke_gui_kwin(s, program):
-    with s.step("GUI under KWin's Wayland with Plasma's variables: it starts, lives, on Xwayland with one frame (R384)", timeout=180):
+def smoke_gui_kwin(s, program, home=None):
+    with s.step("GUI under KWin's Wayland with Plasma's variables: it starts, lives, on Xwayland with one frame (R384); the details window frameless with the page's title bar: a drag moves it, its corner resizes it, its close control closes it, its owner blocked (R401)", timeout=360):
         if subprocess.run(["sh", "-c", "command -v kwin_wayland"], capture_output=True).returncode != 0:
             s.note("kwin: no kwin_wayland in desk: not run")
             return
-        home = s.home("kwin", runtime=True)
         out = s.out / "kwin"
+        own = s.home("kwin", runtime=True)
+        if home is not None:
+            # the sway session's home (its daemon, its apps) with a runtime
+            # folder of its own (desktop-web's instance), the daemon's
+            # sockets linked into it
+            own = type(own)(home.folder, own.runtime)
+            link = own.runtime / "appkatalog"
+            if not link.exists():
+                link.symlink_to(s.session.runtime / "appkatalog")
+        home = own
         out.mkdir(parents=True, exist_ok=True)
         script = out / "session.sh"
         script.write_text(KWIN_SESSION.format(out=out, gui=program))
@@ -416,7 +539,10 @@ def smoke_gui_kwin(s, program):
             s.check("== " in props, "its window is an X client (Xwayland)", tree[-800:])
             s.check("_MOTIF_WM_HINTS" in props and "not found" not in props.split("_MOTIF_WM_HINTS", 1)[1].splitlines()[0],
                     "Motif's hints on it: no frame of KWin's (the page draws its own)", props[:800])
+            kwin_details(s, out, program)
         finally:
+            with contextlib.suppress(OSError):
+                (out / "finish").write_text("finish")
             with contextlib.suppress(OSError):
                 os.killpg(kwin.pid, signal.SIGTERM)
             with contextlib.suppress(Exception):

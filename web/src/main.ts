@@ -49,7 +49,7 @@ interface DesktopWeb {
 // index.html holds, minimise, maximise and close
 mountTitleBar($("titlebar"), {
 	icon: h("img", { src: "/favicon.svg", alt: "" }), title: "App Katalog", titleID: "brand-name",
-	controls: ["minimize", "maximize", "close"],
+	controls: ["minimize", "maximize", "close"], dimInactive: true,
 });
 let bridged = false;
 function bridge(): void {

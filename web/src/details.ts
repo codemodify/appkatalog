@@ -137,8 +137,8 @@ function draw(): void {
 	if (framelessDetails) {
 		// made once (its listeners), its icon and title brought up to date
 		titleBar ??= mountTitleBar(h("header", { class: "details-titlebar" }), {
-			icon: picture(details.icon, title, "", details.id), title: `${title}, App Katalog`, controls: ["close"],
-			onClose: () => dialog.close(), dimInactive: true,
+			icon: picture(details.icon, title, "", details.id), title: `${title}, App Katalog`, controls: ["close"], // desktopWeb.close()
+			dimInactive: true,
 		});
 		titleBar.querySelector(".title-text")!.textContent = `${title}, App Katalog`;
 		bar = titleBar;
