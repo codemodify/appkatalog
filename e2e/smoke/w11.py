@@ -28,6 +28,10 @@ from vm import icon_png  # the smoke's fixture icon (vm.py beside this file)
 
 PUBLISHER = "example.com"
 APP = "example.com/aknote"
+# Nothing reaches the network: the VM's NIC (QEMU's user network) reaches
+# out, so the daemon and the CLI get a proxy that refuses (the publisher's
+# proof at https://example.com/... then "unreachable", as on desk)
+OFFLINE = {"HTTPS_PROXY": "http://127.0.0.1:9", "HTTP_PROXY": "http://127.0.0.1:9", "NO_PROXY": ""}
 ENTRY = "appkatalog-example-com-aknote-aknote"
 
 AKNOTE = """package main
@@ -278,7 +282,7 @@ def tray_and_memory(s, first):
 
 def ak(s, *args, ok=True):
     """The CLI in the desktop session; its output (and the exit code checked)."""
-    code, output = s.call("appkatalog", args, timeout=120)
+    code, output = s.call("appkatalog", args, env=OFFLINE, timeout=120)
     print(f"  $ appkatalog {' '.join(args)}  (exit {code})\n    " + output.strip()[-600:].replace("\n", "\n    "), flush=True)
     if ok and code != 0:
         raise AssertionError(f"appkatalog {' '.join(args)}: exit {code}: {output.strip()[-500:]}")
@@ -301,7 +305,7 @@ def run(s, progid):
         with tempfile.TemporaryDirectory(prefix="appkatalog-w11-") as work:
             url, root_key, publisher_key = fixtures(s, Path(work))
     with s.step("the daemon starts in the desktop session", critical=True):
-        s.program("daemon", "appkatalogd")
+        s.program("daemon", "appkatalogd", env=OFFLINE)
         s.wait("the daemon answers", lambda: "appkatalogd answers" in s.call("appkatalog", ["daemon", "status"])[1], timeout=30, every=1)
     with s.step("install (registry added by its root key, the publisher trusted)", critical=True, timeout=180):
         ak(s, "setup", "--no-path", "--no-service")

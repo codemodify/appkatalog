@@ -598,6 +598,11 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   ours): CEF on Wayland (compositor frame, sway tiles the child, KWin
   Wayland presses after a resize). Sway Xwayland drops the first press
   into a just-shown window (a focusing click first; not a gap).
+- **2026-11-24, w11 gate offline:** the w11 VM's QEMU user NIC reaches the
+  internet, and the daemon fetched the real example.com proof (a 404). The
+  daemon and CLI now get HTTPS_PROXY/HTTP_PROXY=127.0.0.1:9 (OFFLINE in
+  e2e/smoke/w11.py), as on desk; the proof now reads "unreachable"
+  (gate-r401c PASS).
 
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS
