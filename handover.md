@@ -528,6 +528,23 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   e2e 23 of 24 with no access violation; ledger R399 closed (goframework
   ffdb5fd). Gate PASS desk and w11 (ak-r13a, 1009 s). try/ rebuilt (its
   wrapper too).
+- **2026-11-24, `appkatalog-packager registry remove`** (9685c76):
+  pack.RemoveVersion drops a release (manifest entry, hosted files under
+  files/<publisher>/<name>/<v>/, its yank/revoke record); `registry build`
+  then publishes it with a higher serial. Refuses the only release left in
+  a channel without --force (the app's last release with --force: its
+  manifest goes). Not a yank or a revoke: clients holding it keep it (no
+  Withdrawn mark) and are offered the newest seq. Tests: packager CLI
+  round, e2e TestRemoveVersion (serial, rollback, the client); run with no
+  network (`unshare -rn`, loopback up). Spec 8.2/9.4, decisions.md.
+  **The owner's suite registry** (try/appkatalog-suite-khNesR): 0.0.0-local
+  and 0.0.0-local.202611240033 removed from all 14 apps (each only 0.0.0,
+  seq 3), index rebuilt with its index.key (serial 3 -> 4), `registry
+  check --root root.pub --files` ok; verified in a throwaway home under
+  `unshare -rn` (14 apps, latest 0.0.0, office-calculator installed),
+  the daemon stopped by its pid. The backup registry-backup-khNesR-
+  202611240033 left as it was. The owner runs `appkatalog registry
+  refresh` (or waits for the next check).
 
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS
