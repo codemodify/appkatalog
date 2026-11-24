@@ -572,6 +572,13 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   WindowOptions.Modal/Owner, CenterOnOwner, RememberAs, Min/Max*. Gate PASS
   desk and w11 (ak-r16c; ak-r16a: the window's title was the page's,
   fixed; ak-r16b passed, Versions' icons then wrapped, fixed).
+- **2026-11-24, R400 adopted** (7948e0f): the details window owned by the
+  main one, modal, in its middle, its size kept as "details", held to
+  480x400..1366x768. desk's and w11's fat wrappers rebuilt (API 6), try/
+  its own. Gate PASS: desk (ak-r17a: main keys ignored, focus back, size
+  kept) and w11 (ak-r17b: main disabled, click and keys ignored, centred,
+  800x600 kept across a restart). Ledger R400 closed (goframework
+  793b89e).
 
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS
