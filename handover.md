@@ -579,6 +579,13 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   kept) and w11 (ak-r17b: main disabled, click and keys ignored, centred,
   800x600 kept across a restart). Ledger R400 closed (goframework
   793b89e).
+- **2026-11-24, one title bar component** (see git log): web/src/titlebar.ts
+  (icon, title, tools, controls, drag region, dim when inactive); the main
+  window mounts it (unchanged look, gate ak-r18a PASS); the details page
+  draws it with &frameless=1 (close alone, the app's icon and title).
+  **Next:** adopt R401 when it lands (WindowOptions.Border: BorderFrameless
+  in gui/details.go, pass &frameless=1), then gate the frameless details
+  window.
 
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS
