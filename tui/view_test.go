@@ -786,8 +786,9 @@ func TestLicenceAndProof(t *testing.T) {
 	}
 }
 
-// TestSixtyColumns: at 60 columns the toolbar keeps its one line (the
-// registries, installed, the search) and the rows their two lines (the
+// TestSixtyColumns: at 60 columns the title line holds the installed
+// toggle after Refresh, the toolbar its one line (the registries, the
+// search) and the rows their two lines (the
 // owner, 2026-11-23).
 func TestSixtyColumns(t *testing.T) {
 	fake := newFake()
@@ -801,7 +802,7 @@ func TestSixtyColumns(t *testing.T) {
 	})
 	driver.Wait(func() bool { return strings.Contains(driver.Screen(), "appk install example.com/zeta") })
 	lines := driver.Lines()
-	if !inOrder(lines[1], "All registries", "[ ] installed", "Search apps") {
+	if !inOrder(lines[0], "Refresh", "[ ] installed", "Settings") || !inOrder(lines[1], "All registries", "Search apps") {
 		t.Fatalf("the toolbar at 60 columns:\n%s", driver.Screen())
 	}
 	if _, command, versions, _ := rowOf(driver, "example.com/zeta"); !strings.Contains(command, "Copy") || !strings.Contains(versions, "1.4.0 -> ×·×·×") {

@@ -197,7 +197,11 @@ def smoke_gui(s, home, work, publish, release, run, offline):
         s.wait("the size kept (desktop-web-window.json)", lambda: kept.exists() and "320" in kept.read_text(), timeout=10,
                seen=lambda: kept.read_text() if kept.exists() else "none")
         gui.resize(440, 640)
-        settle(s, gui, "list-440")
+        off = settle(s, gui, "list-440")
+        gui.key("i", mods=["ctrl"])  # the installed toggle (Ctrl+I): greet, not installed, goes
+        settle(s, gui, "list-440-installed", unlike=off)
+        gui.key("i", mods=["ctrl"])
+        settle(s, gui, "list-440-all")
 
     with s.step("a remembered size outside 320x400..1366x768 is held to them at the start (R398)", timeout=120):
         gui.program.stop()

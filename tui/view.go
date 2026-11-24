@@ -122,12 +122,16 @@ func (thisRef *view) build() ui.Widget {
 	thisRef.updateAll.SetHidden(true)
 	thisRef.refresh = widgets.NewButton("Refresh", thisRef.refreshNow)
 	thisRef.settingsButton = widgets.NewButton("Settings", func() { thisRef.openSettings() })
-	top := ui.Row(name, ui.NewSpacer(), thisRef.updateAll, thisRef.refresh, thisRef.settingsButton)
-	top.SetGap(2)
+	// the installed-only toggle in the title line, after Refresh (the
+	// owner, 2026-11-23), Ctrl+I as before
+	thisRef.installed = widgets.NewCheckbox("installed", false, func(bool) { thisRef.fetch() })
+	thisRef.installed.SetWidth(ui.Cells(len("[ ] installed"))) // the name gives way, not the toggle
+	top := ui.Row(name, ui.NewSpacer(), thisRef.updateAll, thisRef.refresh, thisRef.installed, thisRef.settingsButton)
+	top.SetGap(1)
 	top.SetHeight(ui.Cells(1))
 
-	// one line at every width (the owner, 2026-11-23): the registries,
-	// installed, the search filling the rest
+	// one line at every width (the owner, 2026-11-23): the registries, the
+	// search filling the rest
 	thisRef.search = widgets.NewInput("Search apps")
 	thisRef.search.SetWidth(ui.Fill(1))
 	thisRef.search.OnChange(func(string) { thisRef.searchSoon() })
@@ -136,12 +140,11 @@ func (thisRef *view) build() ui.Widget {
 			thisRef.openDetails(row.ID)
 		}
 	})
-	thisRef.installed = widgets.NewCheckbox("installed", false, func(bool) { thisRef.fetch() })
 	thisRef.registry = widgets.NewSelectField("All registries")
 	thisRef.registry.SetValue(0)
 	thisRef.registryIDs = []string{""}
 	thisRef.registry.OnChange(func(any) { thisRef.fetch() })
-	filters := ui.Row(thisRef.registry, thisRef.installed, thisRef.search)
+	filters := ui.Row(thisRef.registry, thisRef.search)
 	filters.SetGap(2)
 	filters.SetHeight(ui.Cells(1))
 
@@ -326,7 +329,7 @@ func (thisRef *view) setTips() {
 	tip(thisRef.refresh, "Read every registry again", "f5")
 	tip(thisRef.settingsButton, "Settings: appearance, registries, updates, storage, trust", "ctrl+,")
 	tip(thisRef.search, "Search by title, summary, publisher, tags and ID", "ctrl+f")
-	tip(thisRef.installed, "Show installed apps only; the count is the updates waiting", "ctrl+i")
+	tip(thisRef.installed, "Show installed only", "ctrl+i")
 	thisRef.tips.Set(thisRef.registry, "Show one registry's apps, or all")
 	thisRef.tips.Set(thisRef.clearCache, "Empty the download and picture cache")
 }

@@ -88,11 +88,14 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
         s.check(command_px <= title_px * 0.8 and pair_px <= title_px * 0.8, "the lines under the title clearly smaller", sizes)
         # the toolbar (2026-11-23): the registries, installed, the search; no sort
         order = page.eval("[...document.querySelector('.filters').children].map(c => c.id || c.querySelector('select,input')?.id).join('|')")
-        s.check(order == "registry-filter|installed-only|search" and not page.eval("!!document.getElementById('sort')"), "the toolbar's order, no sort", order)
+        s.check(order == "registry-filter|search" and not page.eval("!!document.getElementById('sort')"), "the toolbar: the registries and the search", order)
+        bar = page.eval("[...document.querySelectorAll('#titlebar button.tool')].map(b => b.id).filter(Boolean).join('|')")
+        s.check(bar.endswith("refresh|installed-only|settings-button"), "the title bar: refresh, the installed toggle, settings", bar)
         s.check(page.eval(f"[...document.querySelectorAll('#list .row')].map(r => r.dataset.id).join('|')") == f"{APP}|{GREET}",
                 "the order: the update waiting first, then the rest")
         s.check(page.eval(f"{row(GREET)}.querySelector('button.run').disabled"), "no run before it is installed")
-        s.check(page.eval("document.getElementById('installed-label').textContent") == "installed", "the checkbox says installed, no count")
+        s.check(page.eval("document.getElementById('installed-only').getAttribute('aria-pressed')") == "false" and
+                page.eval("document.getElementById('installed-only').title").startswith("Show installed only"), "the installed toggle off, its tip")
         s.check(not page.eval("document.getElementById('update-all').hidden") and page.eval("document.getElementById('update-count').textContent") == "1",
                 "Update all, its count 1, while an update waits")
         s.check(page.eval("document.title") == "App Katalog (1)", "the page's title", page.eval("document.title"))
@@ -114,6 +117,12 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
             s.check(page.eval(oneline) and page.eval("document.getElementById('search').getBoundingClientRect().width >= 60"),
                     f"{width} px: the toolbar on one line, the search usable", page.eval("document.getElementById('search').getBoundingClientRect().width"))
             page.shot(name)
+            if width == 440:  # the installed toggle on, then off again
+                page.click("#installed-only")
+                page.wait("installed only", f"document.getElementById('installed-only').getAttribute('aria-pressed') === 'true' && !{row(GREET)}?.isConnected", timeout=10)
+                page.shot("list-440-installed")
+                page.click("#installed-only")
+                page.wait("all again", f"document.getElementById('installed-only').getAttribute('aria-pressed') === 'false' && !!{row(GREET)}?.isConnected", timeout=10)
         s.check(page.eval(f"getComputedStyle({row(GREET)}.querySelector('[id^=copy-]')).display") == "none" and
                 page.eval(f"getComputedStyle({row(GREET)}.querySelector('button.download')).display") != "none" and
                 page.eval(f"getComputedStyle({row(APP)}.querySelector('[id^=copy-]')).display") != "none",
@@ -276,7 +285,7 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
     with s.step("WUI: Ctrl+I shows installed only, Ctrl+F searches"):
         page.eval("document.getElementById('list').focus()")
         page.key("i", modifiers=2, code="KeyI")
-        page.wait("installed only", "document.getElementById('installed-only').checked", timeout=5)
+        page.wait("installed only", "document.getElementById('installed-only').getAttribute('aria-pressed') === 'true'", timeout=5)
         page.key("i", modifiers=2, code="KeyI")
         page.key("f", modifiers=2, code="KeyF")
         page.wait("Search focused", "document.activeElement?.id === 'search'", timeout=5)

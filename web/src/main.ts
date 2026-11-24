@@ -18,7 +18,14 @@ import { badges, failureText, installCommand, installTip, isInstalled, mainActio
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const list = $("list");
 const search = $<HTMLInputElement>("search");
-const installedOnly = $<HTMLInputElement>("installed-only");
+// the installed-only toggle in the title bar (the owner, 2026-11-23): its
+// aria-pressed is its state
+const installedOnly = $<HTMLButtonElement>("installed-only");
+const installedOn = (): boolean => installedOnly.getAttribute("aria-pressed") === "true";
+function toggleInstalled(): void {
+	installedOnly.setAttribute("aria-pressed", String(!installedOn()));
+	fetchRows();
+}
 const registryFilter = $<HTMLSelectElement>("registry-filter");
 let selected = ""; // the selected row's app ID
 let baseTitle = "App Katalog"; // the brand's name in a branded edition
@@ -89,7 +96,7 @@ async function askStartup(): Promise<void> {
 // --- the rows -------------------------------------------------------------------------
 
 function filter() {
-	return { words: search.value.trim(), installed: installedOnly.checked, registry: registryFilter.value };
+	return { words: search.value.trim(), installed: installedOn(), registry: registryFilter.value };
 }
 
 // fetchRows asks the daemon for the list again and patches it in place;
@@ -135,7 +142,7 @@ search.addEventListener("input", () => {
 	clearTimeout(searchTimer);
 	searchTimer = window.setTimeout(fetchRows, 80);
 });
-installedOnly.addEventListener("change", fetchRows);
+installedOnly.addEventListener("click", toggleInstalled);
 registryFilter.addEventListener("change", fetchRows);
 
 function showRegistries(): void {
@@ -364,8 +371,7 @@ document.addEventListener("keydown", (event) => {
 		if (state.catalogue.updates > 0) updateAll();
 	} else if (ctrl && key.toLowerCase() === "i" && !event.shiftKey) {
 		event.preventDefault();
-		installedOnly.checked = !installedOnly.checked;
-		fetchRows();
+		toggleInstalled();
 	} else if (ctrl && key === ",") {
 		event.preventDefault();
 		openSettings();
