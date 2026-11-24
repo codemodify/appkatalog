@@ -341,6 +341,20 @@ def run(s, progid):
             s.check(details and not off, "the Details buttons on the screen", f"{len(details)} found, off: {off}")
         with s.step("a screenshot of the GUI"):
             gui.shot("main")
+        with s.step("Details opens the details in a window of their own; Escape closes it, the main window in front again", timeout=120):
+            main = gui.window()
+            gui.press("Details", "button")
+            details = s.wait("the details window", lambda: next((w for w in gui.windows() if w["hwnd"] != main["hwnd"]), None), timeout=30, every=1,
+                             seen=lambda: [w["caption"] for w in gui.windows()])
+            titled = s.wait("its title", lambda: next((w for w in gui.windows() if w["hwnd"] == details["hwnd"] and w["caption"].startswith("AK Note")), None),
+                            timeout=20, every=1, seen=lambda: [w["caption"] for w in gui.windows()])
+            s.check("App Katalog" in titled["caption"], "its title", titled["caption"])
+            s.note(f"details: a window {details['outer'][2]}x{details['outer'][3]} beside the main {main['outer'][2]}x{main['outer'][3]}")
+            time.sleep(3)
+            gui.shot("details", window=details)
+            gui.key("Escape", window=details)
+            s.wait("the details window closed", lambda: len(gui.windows()) == 1, timeout=15, every=1)
+            s.wait("the main window in front", lambda: gui.windows()[0]["foreground"], timeout=10, every=1)
         tray_and_memory(s, gui)
 
     with s.step("remove takes the entry, file type, scheme and shim away", timeout=120):

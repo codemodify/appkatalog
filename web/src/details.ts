@@ -28,6 +28,10 @@ let asked = 0; // the fetch whose answer is drawn
 
 export const detailsOpen = (): boolean => dialog.open;
 
+// detailsOnly is the app the page shows the details of alone: the GUI's
+// details window (gui/details.go) loads the page at /?details=<id>.
+export const detailsOnly = new URLSearchParams(location.search).get("details") ?? "";
+
 export async function openDetails(id: string, at: "overview" | "versions" = "overview"): Promise<void> {
 	tab = at;
 	allChannels = false;
@@ -63,6 +67,12 @@ onJobs(() => {
 
 dialog.addEventListener("close", () => {
 	shown = undefined;
+	if (detailsOnly) {
+		// the details window: closing the details closes it (gui/details.go)
+		const bridge = (window as unknown as { desktopWeb?: { invoke?: (name: string) => Promise<unknown> } }).desktopWeb;
+		void bridge?.invoke?.("closeDetails")?.catch(() => window.close());
+		return;
+	}
 	(document.getElementById("list") as HTMLElement).focus();
 });
 
@@ -109,6 +119,7 @@ function showTab(next: "overview" | "versions", focus: boolean): void {
 function draw(): void {
 	const details = shown!;
 	const title = titleOf(details);
+	if (detailsOnly) document.title = `${title}, App Katalog`; // the details window's title (its engine shows the page's)
 	const by = details.publisher_name || details.publisher;
 	const head = h("div", { class: "dialog-head details-head" }, picture(details.icon, title, "icon-head", details.id),
 		h("div", { class: "head-title" }, h("h2", { id: "details-title" }, title), h("div", { class: "by", id: "details-by" }, "by ", by)),

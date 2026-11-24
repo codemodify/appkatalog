@@ -8,7 +8,7 @@
 import { connect, type Link, type Status } from "app-client-typescript";
 import { katalogStates, newKatalog, type Row } from "./akapi.ts";
 import { button, glyph, h, icon, iconButton, picture } from "./dom.ts";
-import { openDetails, refreshDetails, detailsOpen } from "./details.ts";
+import { detailsOnly, openDetails, refreshDetails, detailsOpen } from "./details.ts";
 import { openRemove } from "./remove.ts";
 import { restore } from "./appearance.ts";
 import { openSettings, refreshSettings } from "./settings.ts";
@@ -63,11 +63,25 @@ function bridge(): void {
 	bridged = true;
 	// a notification clicked: the window shows the app it was about
 	desktop.on("appkatalog.open", (id) => {
-		if (typeof id === "string" && id) openDetails(id);
+		if (typeof id === "string" && id) showDetails(id);
 	});
 }
 bridge();
 window.addEventListener("desktopWebReady", bridge);
+
+// showDetails opens an app's details: in the GUI a window of their own
+// (the owner, 2026-11-23; gui/details.go), in the WUI the page's dialog.
+function showDetails(id: string): void {
+	if (inGUI() && !detailsOnly) {
+		const row = state.rows.find((each) => each.id === id);
+		const asked = guiCall<void>("openDetails", id, row ? titleOf(row) : "");
+		if (asked) {
+			asked.catch(() => openDetails(id));
+			return;
+		}
+	}
+	openDetails(id);
+}
 
 // inGUI says the page is in appkatalog-gui's window (desktop-web's bridge).
 export function inGUI(): boolean {
@@ -188,7 +202,7 @@ function drawRow(row: Row): HTMLElement {
 		element = h("div", { class: "row", role: "option", id: "row-" + cssID(row.id) });
 		element.dataset.id = row.id;
 		element.addEventListener("click", () => select(row.id, true));
-		element.addEventListener("dblclick", () => openDetails(row.id));
+		element.addEventListener("dblclick", () => showDetails(row.id));
 		rowElements.set(row.id, element);
 	}
 	const job = jobFor(row.id);
@@ -277,7 +291,7 @@ function actionsOf(row: Row): HTMLElement {
 			installed ? `${titleOf(row)} ${row.active ?? ""} is the newest`.replace("  ", " ") : "No version of it runs here"));
 	}
 	actions.append(copyButton(installCommand(row.id), { id: "copy-" + id }));
-	actions.append(iconButton("info", "Details", () => openDetails(row.id), { id: "info-" + id }, "Details (Enter)"));
+	actions.append(iconButton("info", "Details", () => showDetails(row.id), { id: "info-" + id }, "Details (Enter)"));
 	return actions;
 }
 
@@ -385,7 +399,7 @@ document.addEventListener("keydown", (event) => {
 		mainOfSelected();
 	} else if (key === "Enter" && !ctrl && (event.target === list || event.target === search)) {
 		event.preventDefault();
-		if (selected) openDetails(selected);
+		if (selected) showDetails(selected);
 	} else if (key === "Delete" && !inText(event.target)) {
 		event.preventDefault();
 		const row = current();
@@ -436,7 +450,7 @@ function showCounts(): void {
 	updateAllButton.setAttribute("aria-label", `Update all (${count})`);
 	updateAllButton.title = `Update every app with an update: ${count} (Ctrl+Shift+U)`;
 	$("update-count").textContent = count > 99 ? "99+" : String(count);
-	document.title = count ? `${baseTitle} (${count})` : baseTitle;
+	if (!detailsOnly) document.title = count ? `${baseTitle} (${count})` : baseTitle;
 }
 
 function showStrip(): void {
@@ -546,6 +560,11 @@ way()
 		state.link = "";
 		showStrip();
 		fetchRows();
+		if (detailsOnly) {
+			// the details window: the details alone (its registries known first)
+			showBrand().finally(() => fetchRows()).finally(() => openDetails(detailsOnly));
+			return;
+		}
 		// the first start's question names the edition: asked once its brand is known
 		showBrand().finally(() => askStartup());
 	})
@@ -559,6 +578,7 @@ onCatalogue(() => {
 	refreshSettings();
 });
 
+if (detailsOnly) document.body.classList.add("details-window");
 showCounts();
 showStrip();
 list.focus();

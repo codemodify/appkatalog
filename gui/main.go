@@ -145,14 +145,20 @@ func gui(startToTray bool) error {
 			}); err != nil {
 				return err
 			}
-			if err := session.Relay("daemon", func(ctx context.Context) (io.ReadWriteCloser, error) {
+			dial := func(ctx context.Context) (io.ReadWriteCloser, error) {
 				var dialer net.Dialer
 				connection, err := dialer.DialContext(ctx, "unix", daemonSocket)
 				if err != nil {
 					backend.Unreachable()
 				}
 				return connection, err
-			}); err != nil {
+			}
+			if err := session.Relay("daemon", dial); err != nil {
+				return err
+			}
+			// an app's details in a window of their own (details.go)
+			details := &detailsWindow{session: session, dial: dial, katalog: backend.Katalog}
+			if err := session.Bind("openDetails", func(id, title string) error { return details.show(id, title) }); err != nil {
 				return err
 			}
 			tell.start(session)

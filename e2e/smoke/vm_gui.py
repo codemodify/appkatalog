@@ -148,22 +148,43 @@ def smoke_gui(s, home, work, publish, release, run, offline):
         updated = settle(s, gui, "updated")
         s.check(pixels(updated) != pixels(listed), "the list changed after the update")
 
-    with s.step("GUI: Enter opens the details, Right shows Versions, Escape closes"):
+    with s.step("GUI: Enter opens the details in a window of their own; Right shows Versions; Escape closes it, the main window has the focus again"):
+        main_id = gui.window()["id"]
         gui.key("Return")
-        overview = settle(s, gui, "details-overview", unlike=updated)
-        # the screenshots, one under the other: Tab through the facts'
-        # links to the first, which the page scrolls to; then the details
-        # again from the start
+        details = s.wait("the details window", lambda: next((w for w in gui.windows() if w["id"] != main_id), None), timeout=30,
+                         seen=lambda: [w["caption"] for w in gui.windows()])
+        titled = s.wait("its title: the app's, App Katalog's", lambda: next((w for w in gui.windows() if w["id"] == details["id"] and w["caption"].startswith("Hello")), None),
+                        timeout=20, seen=lambda: [w["caption"] for w in gui.windows()])
+        s.check("App Katalog" in titled["caption"], "its title", titled["caption"])
+        s.note(f"gui: the details window {details['frame'][2]}x{details['frame'][3]}, the main {gui.window()['frame'][2]}x{gui.window()['frame'][3]}")
+        in_details = lambda *keys, mods=(): (s.session.msg(f"[con_id={details['id']}] focus"), time.sleep(0.2),
+                                              s.wtype_args([a for m in mods for a in ("-M", m)] + [a for k in keys for a in ("-k", k)] + [a for m in reversed(mods) for a in ("-m", m)]))
+        time.sleep(3)  # its page connected, the details drawn
+        gui.shot("details-overview", window=details)
+        in_details("Right")
+        time.sleep(1.5)
+        gui.shot("details-versions", window=details)
+        # the screenshots, one under the other: back on Overview, Tab
+        # through the facts' links to the first, which the page scrolls to
+        in_details("Left")
+        time.sleep(0.5)
         for _ in range(6):
-            gui.key("Tab")
-        settle(s, gui, "details-shots", unlike=overview)
-        gui.key("Escape")
-        settle(s, gui, "details-closed-shots")
-        gui.key("Return")
-        overview = settle(s, gui, "details-overview-again", unlike=updated)
-        gui.key("Right")
-        settle(s, gui, "details-versions", unlike=overview)
-        gui.key("Escape")
+            in_details("Tab")
+        time.sleep(1)
+        gui.shot("details-shots", window=details)
+        in_details("Escape")
+        s.wait("the details window closed", lambda: len(gui.windows()) == 1, timeout=15, seen=lambda: [w["caption"] for w in gui.windows()])
+
+        def focused(node):
+            if node.get("focused"):
+                return node.get("id")
+            for child in node.get("nodes", []) + node.get("floating_nodes", []):
+                found = focused(child)
+                if found:
+                    return found
+            return None
+        s.wait("the main window focused again", lambda: focused(json.loads(s.session.msg("-t", "get_tree", "-r").stdout or "{}")) == main_id, timeout=10)
+        s.note("gui: the details window is not modal yet (desktop-web has no option for it; asked of the framework)")
         closed = settle(s, gui, "details-closed")
         if not alike(closed, updated):
             s.note("gui: the list after the details differs from before them (a focus ring or a toast); see gui-details-closed.png")

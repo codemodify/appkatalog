@@ -169,7 +169,13 @@
     .dialog-head img { width: 24px; height: 24px; }
     .dialog-body { padding: 12px 16px; overflow-y: auto; }
     .dialog-foot { display: flex; gap: 8px; justify-content: flex-end; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); background: var(--titlebar); }
-    #details { width: min(1100px, calc(100vw - 40px)); height: min(660px, calc(100vh - 40px)); }
+    /* the details: in the WUI a dialog over the page (720x640 or the room there is); in the GUI's
+       details window (body.details-window, gui/details.go) the window's whole page */
+    #details { width: min(720px, calc(100vw - 40px)); height: min(640px, calc(100vh - 40px)); }
+    body.details-window > #titlebar, body.details-window > .filters, body.details-window > #strip,
+    body.details-window > #list, body.details-window > #empty, body.details-window > footer { display: none; }
+    body.details-window #details { width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
+    body.details-window #details::backdrop { background: var(--bg); }
     #details[open], #settings[open] { display: flex; flex-direction: column; }
     #details .dialog-body, #settings .dialog-body { flex: 1; }
     #settings { width: min(760px, calc(100vw - 40px)); height: min(680px, calc(100vh - 40px)); }
@@ -231,8 +237,9 @@
     .versions-top { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
     .policy { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
     .version { border-top: 1px solid var(--line); padding: 6px 0; }
-    .version .line { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-    .version .line .v { min-width: 110px; max-width: 46%; }
+    .version .line { display: flex; gap: 12px; align-items: center; flex-wrap: nowrap; }
+    .version .line > span { white-space: nowrap; }
+    .version .line .v { flex: 1 1 0; min-width: 110px; } /* the number and folder give way: the icons stay on the line */
     .version .line .v .number { font-weight: 600; font-family: "GoFramework Code", ui-monospace, monospace; }
     .version .line .v .folder { color: var(--muted); font-size: 12px; font-family: "GoFramework Code", ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .version-icons { display: flex; gap: 2px; }
