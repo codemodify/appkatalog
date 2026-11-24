@@ -267,7 +267,7 @@ function actionsOf(row: Row): HTMLElement {
 		canRun ? `Start ${titleOf(row)}` + (mainAction(row, undefined) === "open" ? " (Ctrl+Enter)" : "")
 			: installed ? `${titleOf(row)} has no menu entry: run ${row.command || "it"} from a terminal` : "Not installed"));
 	if (installed && row.update) {
-		actions.append(iconButton("update", `Update ${titleOf(row)}`, () => update(row.id), { id: "update-" + id, class: "icon-btn update" }, `Update ${titleOf(row)} to ${row.latest} (Ctrl+Enter)`));
+		actions.append(iconButton("update", `Update ${titleOf(row)}`, () => update(row.id), { id: "update-" + id, class: "icon-btn update" }, `Update to ${row.latest} (Ctrl+Enter)`));
 	} else if (!installed && row.latest) {
 		actions.append(iconButton("download", `Install ${titleOf(row)}`, () => install(row.id), { id: "install-" + id, class: "icon-btn download" },
 			installTip(row) + " (Ctrl+Enter)"));
