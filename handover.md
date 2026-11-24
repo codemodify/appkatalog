@@ -514,6 +514,20 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   line full width under the icons; TUI two-line rows. Gate PASS desk and
   w11 (ak-r11b, 472 s; ak-r11a passed too, the combo's label then cut at
   440 and 320 px, widened).
+- **2026-11-23, the installed toggle** (aa25a34): the "installed"
+  checkbox became an icon-only toggle (the pc icon, aria-pressed, accent
+  when on) in the title bar after Refresh; the TUI's "[ ] installed" in
+  its title line; Ctrl+I as before; the filter per session as before.
+  Gate PASS desk and w11 (ak-r12a).
+- **2026-11-23/24, rows and the details' header** (c198cec): the versions
+  back under the icons, right-aligned on line 2, the install line ending
+  before them (the TUI the same, Copy at the right); no Install/Update in
+  the details' header (the row's icon, Versions', Ctrl+Enter). R399
+  adopted: desk's, w11's and the host's fat wrappers rebuilt with
+  desktop-web 886c571; a fresh w11 build's first launch ran desktop-web's
+  e2e 23 of 24 with no access violation; ledger R399 closed (goframework
+  ffdb5fd). Gate PASS desk and w11 (ak-r13a, 1009 s). try/ rebuilt (its
+  wrapper too).
 
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS
