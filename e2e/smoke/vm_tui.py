@@ -47,11 +47,11 @@ def smoke_tui(s, home, app_id):
         tui.type(app_id)
         s.wait("the update waiting: 2.0 -> 1.0, Update, Update all (1)",
                lambda: "2.0 -> 1.0" in tui.screen_text() and "Update all (1)" in tui.screen_text()
-               and re.search(r"Hello +2\.0 -> 1\.0 +Update", tui.screen_text()) is not None, timeout=15,
+               and re.search(r"Hello +Update", tui.screen_text()) is not None and re.search(r"2\.0 -> 1\.0 +Copy", tui.screen_text()) is not None, timeout=15,
                seen=lambda: tui.screen_text()[-800:])
         s.check("[ ] installed" in tui.screen_text() and "Update all (1)" in tui.screen_text(), "installed, the update count on Update all alone", tui.screen_text()[-600:])
-        s.check(re.search(r"\$ appk install " + re.escape(app_id) + r" +Copy", tui.screen_text()) is not None,
-                "the row's second line: $ appk install <id>, Copy", tui.screen_text()[-800:])
+        s.check(re.search(r"\$ appk install " + re.escape(app_id) + r" +2\.0 -> 1\.0 +Copy", tui.screen_text()) is not None,
+                "the row's second line: $ appk install <id>, the versions, Copy", tui.screen_text()[-800:])
         s.check("App Katalog" in tui.screen_text(), "the title bar says App Katalog", tui.screen_text()[:300])
         tui.shot("update")
 

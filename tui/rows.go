@@ -1,6 +1,8 @@
 package main
 
 import (
+	"slices"
+
 	"github.com/codemodify/appkatalog/akapi"
 	colors "goframework.io/terminal-colors"
 	ui "goframework.io/terminal-ui"
@@ -44,10 +46,11 @@ func mainOf(row akapi.Row, job *akapi.Job) action {
 }
 
 // appRow is a row of the list (spec 6.9; two lines, the owner,
-// 2026-11-23): the title, bold, the version pair (agoratool's ×·×·× in red
-// where none is installed) or the job's phase and the badges right after
-// it, the job's bar and the row's action button at the right; the install
-// command after a prompt's $, faint, with Copy at the right. A failed
+// 2026-11-23): the title, bold, the job's bar and the row's action button
+// at the right; the install command after a prompt's $, faint, then
+// right-aligned under the button the badges and the version pair
+// (agoratool's ×·×·× in red where none is installed) or the job's phase,
+// Copy at the right. A failed
 // job's error under them, in red, with Retry. It takes the focus: the row
 // with it is the selected one.
 type appRow struct {
@@ -59,8 +62,7 @@ type appRow struct {
 	copy   *widgets.Button // copies the install command
 	retry  *widgets.Button
 	bar    *widgets.ProgressBar
-	// statusEnd is where the title and the versions end, left of the bar
-	// and the button, as Arrange placed them; copyStart where Copy starts, on the second
+	// statusEnd is where the title ends, left of the bar and the button, as Arrange placed them; copyStart where Copy starts, on the second
 	// line
 	statusEnd int
 	copyStart int
@@ -268,21 +270,20 @@ func (thisRef *appRow) Paint(painter *ui.Painter) {
 	default:
 		status = []ui.Span{{Text: missing + " -> ", Style: on(theme.Muted)}, {Text: missing, Style: on(theme.Error)}}
 	}
-	for _, each := range badges(row) {
+	for _, each := range slices.Backward(badges(row)) {
 		ink := on(theme.Muted)
 		if each.warn {
 			ink = on(theme.Error)
 		}
-		status = append(status, ui.Span{Text: "  " + each.text, Style: ink})
+		status = append([]ui.Span{{Text: each.text + "  ", Style: ink}}, status...)
 	}
 	statusWidth := 0
 	for _, span := range status {
 		statusWidth += painter.Width(span.Text)
 	}
 
-	// the first line (the owner, 2026-11-23): the title, bold, the version
-	// pair and the badges right after it, the button at the right; the
-	// title gives way first
+	// the first line (the owner, 2026-11-23): the title, bold, the button
+	// at the right
 	room := max(min(thisRef.statusEnd, width)-1, 0)
 	first := painter.Area(ui.Rect{Width: room, Height: 1})
 	marker := "  "
@@ -296,21 +297,26 @@ func (thisRef *appRow) Paint(painter *ui.Painter) {
 		title = style
 	}
 	model := painter.Model()
-	name := titleOf(row)
-	if fits := room - x - 2 - statusWidth; painter.Width(name) > fits {
-		name = model.Truncate(name, max(fits, 1), "…")
-	}
-	x += first.Text(x, 0, name, title)
-	x += 2
-	for _, span := range status {
-		x += first.Text(x, 0, span.Text, span.Style)
+	if room-x > 0 {
+		first.Text(x, 0, model.Truncate(titleOf(row), room-x, "…"), title)
 	}
 
-	// the second line: the prompt's $ and the install command, Copy at the right
-	second := painter.Area(ui.Rect{Y: 1, Width: max(min(thisRef.copyStart, width)-1, 0), Height: 1})
+	// the second line: the prompt's $ and the install command, faint, cut
+	// before the badges and the version pair, which end under the button,
+	// left of Copy
+	end := max(min(thisRef.copyStart, width)-1, 0)
+	second := painter.Area(ui.Rect{Y: 1, Width: end, Height: 1})
 	x = 2
 	x += second.Text(x, 0, promptGlyph+" ", on(theme.Muted))
-	second.Text(x, 0, installCommand(row.ID), on(theme.Muted)) // fainter than the title (the owner, 2026-11-22)
+	command := installCommand(row.ID)
+	if fits := end - x - 2 - statusWidth; painter.Width(command) > fits {
+		command = model.Truncate(command, max(fits, 1), "…")
+	}
+	second.Text(x, 0, command, on(theme.Muted)) // fainter than the title (the owner, 2026-11-22)
+	x = max(end-statusWidth-1, x)
+	for _, span := range status {
+		x += second.Text(x, 0, span.Text, span.Style)
+	}
 
 	if thisRef.failed() {
 		line := painter.Area(ui.Rect{Y: rowLines, Width: max(width-10, 0), Height: 1})

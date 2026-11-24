@@ -103,15 +103,15 @@ function showTab(next: "overview" | "versions", focus: boolean): void {
 }
 
 // draw draws the window: the header (the icon, the title over "by" the
-// publisher, install or update and close as icons), the job's progress,
-// the tabs (the install line is the row's alone: the owner, 2026-11-22).
+// publisher, close: no install or update there, the row's and Versions'
+// icons install, Ctrl+Enter here too: the owner, 2026-11-23), the job's
+// progress, the tabs.
 function draw(): void {
 	const details = shown!;
 	const title = titleOf(details);
 	const by = details.publisher_name || details.publisher;
 	const head = h("div", { class: "dialog-head details-head" }, picture(details.icon, title, "icon-head", details.id),
 		h("div", { class: "head-title" }, h("h2", { id: "details-title" }, title), h("div", { class: "by", id: "details-by" }, "by ", by)),
-		h("span", { class: "head-icons", id: "details-actions" }),
 		iconButton("close", "Close", () => dialog.close(), { id: "details-close" }, "Close (Escape)"));
 
 	const progress = h("div", { class: "head-actions", id: "details-progress" });
@@ -126,27 +126,14 @@ function draw(): void {
 }
 
 
-// drawProgress draws the header's icon (install, or update while one
-// waits) and, under the title, this app's job's progress, its failure or
-// its notes.
+// drawProgress draws, under the header, this app's job's progress, its
+// failure or its notes.
 function drawProgress(): void {
 	const details = shown;
-	const icons = document.getElementById("details-actions");
 	const progress = document.getElementById("details-progress");
-	if (!details || !icons || !progress) return;
+	if (!details || !progress) return;
 	const job = jobFor(details.id);
 	const live = job && !over(job) ? job : undefined;
-	const title = titleOf(details);
-	const installed = (details.installed ?? []).length > 0;
-	const busy = !!live;
-	const parts: HTMLElement[] = [];
-	if (installed && details.update) {
-		parts.push(iconButton("update", `Update ${title}`, () => update(details.id), { id: "details-update", class: "icon-btn update", disabled: busy }, `Update to ${details.latest} (Ctrl+Enter)`));
-	} else if (!installed && details.latest) {
-		parts.push(iconButton("download", `Install ${title}`, () => install(details.id), { id: "details-install", class: "icon-btn download", disabled: busy },
-			`Install ${details.latest}${details.size ? ", download " + sizeText(details.size) : ""} (Ctrl+Enter)`));
-	}
-	icons.replaceChildren(...parts);
 
 	const lines: (HTMLElement | null)[] = [];
 	if (live) {

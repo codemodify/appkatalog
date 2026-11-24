@@ -77,12 +77,12 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
         tip = page.eval(f"{row(GREET)}.querySelector('button.download')?.title ?? ''")
         s.check(page.eval(f"{row(GREET)}.querySelectorAll('.not-installed svg.cross').length") == 3 and "download 8 MB" in tip,
                 "greet: not installed as agoratool's three red crosses, the download icon's tip with the size", f"{greet} / {tip}")
-        # the owner's rows (2026-11-23): line 1 the title, the versions after it, the icons at the right; line 2 the install line, full width
+        # the owner's rows (2026-11-23): line 1 the title, the icons at the right; line 2 the install line, then the versions under the icons
         lines = page.eval(f"[...{row(APP)}.children].map(c => c.className).join('|')")
-        s.check(lines.startswith(("icon|head|side|command", "icon tile|head|side|command")) and page.eval(f"!!{row(APP)}.querySelector('.head .title + .versions')"),
-                "hello's lines: the title and the versions, then the install line", lines)
-        s.check(page.eval(f"{row(APP)}.querySelector('.command').getBoundingClientRect().right >= {row(APP)}.querySelector('.side').getBoundingClientRect().right - 2"),
-                "the install line runs under the icons, the row's full width")
+        s.check(lines.startswith(("icon|title|side|command|versions", "icon tile|title|side|command|versions")), "hello's lines: the title, the install line, the versions", lines)
+        s.check(page.eval(f"Math.abs({row(APP)}.querySelector('.versions').getBoundingClientRect().right - {row(APP)}.querySelector('.side').getBoundingClientRect().right) < 3"
+                          f" && {row(APP)}.querySelector('.command').getBoundingClientRect().right <= {row(APP)}.querySelector('.versions').getBoundingClientRect().left"),
+                "the versions right-aligned under the icons, the install line ending before them")
         sizes = page.eval(f"[getComputedStyle({row(APP)}.querySelector('.title .name')).fontSize, getComputedStyle({row(APP)}.querySelector('.command code')).fontSize, getComputedStyle({row(APP)}.querySelector('.pair')).fontSize].join('|')")
         title_px, command_px, pair_px = (float(x.rstrip("px")) for x in sizes.split("|"))
         s.check(command_px <= title_px * 0.8 and pair_px <= title_px * 0.8, "the lines under the title clearly smaller", sizes)

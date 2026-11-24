@@ -109,17 +109,16 @@
     .tile { position: relative; display: block; flex: none; }
     .tile::after { content: ""; position: absolute; inset: 16%; background: #161617; border-radius: 22%; }
     .tile .mono { position: absolute; inset: 16%; z-index: 1; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 15px; letter-spacing: -0.02em; }
-    /* line 1: the title, then the versions right after it (the title gives way), the icons at the right */
-    .row .head { grid-column: 2; grid-row: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
-    .row .title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* line 1: the title, the icons at the right */
+    .row .title { grid-column: 2; grid-row: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .row .title .name { font-weight: 600; }
-    /* line 2: the install command, the row's full width, under the icons too */
-    .command { grid-column: 2 / span 2; grid-row: 2; display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); }
+    /* line 2: the install command, ending before the versions under the icons */
+    .command { grid-column: 2; grid-row: 2; display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); }
     .command code { font-family: "GoFramework Code", ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace; font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
     .command .glyph { width: 12px; height: 12px; flex: none; }
     /* the row's second and third lines smaller than its title (the owner, 2026-11-22) */
     .row .command, .row .versions { font-size: 10.5px; line-height: 1.25; }
-    .row .versions { flex: none; display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; color: var(--muted); }
+    .row .versions { grid-column: 3; grid-row: 2; justify-self: end; display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; color: var(--muted); }
     .row .versions .chip { font-size: 10px; }
     /* the icons at the right of line 1 */
     .row .side { grid-column: 3; grid-row: 1; display: flex; align-items: center; justify-content: flex-end; }

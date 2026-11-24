@@ -178,10 +178,10 @@ function showRows(): void {
 
 // drawRow draws a row anew in its element (kept, so the list never jumps):
 // the icon centred on two lines (the owner, 2026-11-23): the title, the
-// version pair and the badges right after it, the actions as icons (run,
-// download or update, copy, details) or a job's progress at the right;
-// under them, smaller and the row's full width (under the icons too), the
-// install command (it holds the app ID). The title gives way first.
+// actions as icons (run, download or update, copy, details) or a job's
+// progress at the right; under them, smaller, the install command (it
+// holds the app ID) and, right-aligned under the icons, the badges and the
+// version pair. The install line gives way first.
 function drawRow(row: Row): HTMLElement {
 	let element = rowElements.get(row.id);
 	if (!element) {
@@ -206,15 +206,16 @@ function drawRow(row: Row): HTMLElement {
 	} else {
 		side.append(actionsOf(row));
 	}
-	const versions = h("div", { class: "versions" }, versionPair(row));
+	const versions = h("div", { class: "versions" });
 	for (const badge of badges(row)) versions.append(h("span", { class: badge.warn ? "chip warn" : "chip" }, badge.text));
-
+	versions.append(versionPair(row)); // its right edge under the icons
 	const command = installCommand(row.id);
 	element.replaceChildren(
 		picture(row.icon, title, "icon", row.id),
-		h("div", { class: "head" }, h("div", { class: "title", title: `${title}, by ${publisher}` }, h("span", { class: "name" }, title)), versions),
+		h("div", { class: "title", title: `${title}, by ${publisher}` }, h("span", { class: "name" }, title)),
 		side,
 		h("div", { class: "command", title: command }, glyph("terminal"), h("code", {}, command)),
+		versions,
 	);
 	if (failed) {
 		element.append(h("div", { class: "failure", role: "alert" }, h("span", { title: failureText(failed) }, failureText(failed)),

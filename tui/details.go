@@ -39,7 +39,6 @@ type details struct {
 	iconBox   *ui.Flex
 	appTitle  *widgets.Label
 	publisher *widgets.Label
-	main      *widgets.Button // Install <size>, Update to <v>
 	phase     *widgets.Label
 	bar       *widgets.ProgressBar
 	cancelJob *widgets.Button
@@ -109,9 +108,9 @@ func (thisRef *details) show() {
 	// (no install line: the row has it; the owner, 2026-11-22)
 	names := ui.Column(thisRef.appTitle, thisRef.publisher)
 	names.SetWidth(ui.Fill(1))
-	// the app's action at the right: Install or Update; its job under the head
-	thisRef.main = widgets.NewButton("Install", thisRef.mainPressed)
-	head := ui.Row(thisRef.iconBox, names, thisRef.main)
+	// no Install or Update in the head (the owner, 2026-11-23): the row's
+	// button and Versions' install; Ctrl+Enter here too; the job under it
+	head := ui.Row(thisRef.iconBox, names)
 	head.SetGap(2)
 
 	thisRef.phase = widgets.NewLabel("")
@@ -231,20 +230,6 @@ func (thisRef *details) showRow() {
 			thisRef.tile.SetHidden(true)
 		})
 	}
-	installed := len(row.Installed) > 0
-	main := ""
-	switch {
-	case installed && row.Update:
-		main = "Update to " + row.Latest
-	case !installed && row.Latest != "":
-		main = "Install"
-		if row.Size > 0 {
-			main += " " + sizeText(row.Size)
-		}
-	}
-	thisRef.main.SetTitle(main)
-	thisRef.main.SetHidden(main == "")
-	view.tips.Set(thisRef.main, main+" ("+view.keyName("ctrl+enter")+")")
 }
 
 // mainPressed is the app's main action: Install, Update, Open.

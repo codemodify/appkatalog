@@ -68,14 +68,23 @@ func line(driver *uitest.Driver, text string) (string, int) {
 	return "", -1
 }
 
-// rowOf is an app's row on the screen: its two lines (the title with the
-// versions after it, the install command), versions the first again (the
-// owner, 2026-11-23), and the first one's y.
+// rowOf is an app's row on the screen: its two lines (the title, the
+// install command with the versions after it), versions the second again
+// (the owner, 2026-11-23), and the first one's y.
 func rowOf(driver *uitest.Driver, id string) (title, command, versions string, y int) {
 	lines := driver.Lines()
 	for at, each := range lines {
 		if strings.Contains(each, "appk install "+id+" ") && at > 0 {
-			return lines[at-1], each, lines[at-1], at - 1
+			return lines[at-1], each, each, at - 1
+		}
+	}
+	// the install line cut before the versions: "appk install exa…"
+	for at, each := range lines {
+		_, after, found := strings.Cut(each, "appk install ")
+		token, _, _ := strings.Cut(after, " ")
+		token = strings.TrimSuffix(token, "…")
+		if found && at > 0 && token != "" && strings.HasPrefix(id, token) {
+			return lines[at-1], each, each, at - 1
 		}
 	}
 	return "", "", "", -1
@@ -108,12 +117,12 @@ func TestTheList(t *testing.T) {
 	}
 	commander, command, versions, y := rowOf(driver, "codemodify.net/commander")
 	if !inOrder(commander, "Commander", "Update") || !inOrder(command, "$ appk install codemodify.net/commander", "Copy") ||
-		!inOrder(versions, "2026.11.18 -> 2026.11.01", "Approved") {
+		!inOrder(versions, "Approved", "2026.11.18 -> 2026.11.01") {
 		t.Fatalf("the update's row:\n%s\n%s\n%s", commander, command, versions)
 	}
 	at := strings.Index(versions, "2026.11.01")
 	x := len([]rune(versions[:at]))
-	if cell := driver.Cell(x, y); cell.Style.Foreground == driver.Cell(x-5, y).Style.Foreground {
+	if cell := driver.Cell(x, y+1); cell.Style.Foreground == driver.Cell(x-5, y+1).Style.Foreground {
 		t.Errorf("the installed version waiting for an update is not in its own colour (red): %+v", cell.Style)
 	}
 	// the owner, 2026-11-22: title / install line / versions; no ID line, no summary, no registry
@@ -127,14 +136,14 @@ func TestTheList(t *testing.T) {
 	} else {
 		at := strings.Index(versions, "×")
 		x := len([]rune(versions[:at]))
-		if cell := driver.Cell(x, zy); cell.Style.Foreground == driver.Cell(x-5, zy).Style.Foreground {
+		if cell := driver.Cell(x, zy+1); cell.Style.Foreground == driver.Cell(x-5, zy+1).Style.Foreground {
 			t.Errorf("the crosses for not installed are not red: %+v", cell.Style)
 		}
 	}
 	if hello, _, versions, _ := rowOf(driver, "example.com/hello"); !inOrder(hello, "Hello", "Open") || !strings.Contains(versions, "2.0 -> 2.0") || strings.Contains(hello, "Update") {
 		t.Fatalf("the installed row: %q %q", hello, versions)
 	}
-	if old, _, versions, _ := rowOf(driver, "example.com/old"); !inOrder(old, "Old Tool") || !inOrder(versions, "2.1.0", "Withdrawn", "source unavailable") {
+	if old, _, versions, _ := rowOf(driver, "example.com/old"); !inOrder(old, "Old Tool") || !inOrder(versions, "Withdrawn", "source unavailable", "2.1.0") {
 		t.Fatalf("the withdrawn row:\n%s\n%s", old, versions)
 	}
 	// the row's Copy: exactly its install command
@@ -538,7 +547,7 @@ func TestNarrow(t *testing.T) {
 	driver, thisRef, _ := start(t, uitest.Size(80, 24))
 	screen := driver.Screen()
 	for _, want := range []string{"Update all (1)", "Refresh", "Settings", "[ ] installed", "All registries",
-		"codemodify.net/commander", "example.com/hello", "example.com/zeta", "Install 3.1 MB", "Update", "Open", "Clear cache"} {
+		"appk install codemodify.net", "example.com/hello", "example.com/zeta", "Install 3.1 MB", "Update", "Open", "Clear cache"} {
 		if !strings.Contains(screen, want) {
 			t.Errorf("%q not shown at 80 columns:\n%s", want, screen)
 		}
@@ -597,7 +606,7 @@ func TestFirstInstallAsks(t *testing.T) {
 	// the details' Install: tick the file types and the login, Install
 	driver.Press("enter")
 	driver.Wait(func() bool { return thisRef.details != nil && thisRef.details.loaded })
-	driver.Click(columnOf(driver, "Install 3.1 MB"))
+	driver.Press("ctrl+enter") // no Install in the details' head (the owner, 2026-11-23): the key installs
 	driver.Wait(func() bool { return strings.Contains(driver.Screen(), "Zeta asks:") })
 	// from Install (focused): Open… ticked, Handle… not, Start… ticked, Cancel, Install
 	driver.Press("tab", "space", "tab", "tab", "space", "tab", "tab", "enter")
@@ -800,12 +809,12 @@ func TestSixtyColumns(t *testing.T) {
 		thisRef.connected(fake)
 		thisRef.catalogueState(akapi.CatalogueState{Revision: 1, Updates: 1})
 	})
-	driver.Wait(func() bool { return strings.Contains(driver.Screen(), "appk install example.com/zeta") })
+	driver.Wait(func() bool { return strings.Contains(driver.Screen(), "Zeta") })
 	lines := driver.Lines()
 	if !inOrder(lines[0], "Refresh", "[ ] installed", "Settings") || !inOrder(lines[1], "All registries", "Search apps") {
 		t.Fatalf("the toolbar at 60 columns:\n%s", driver.Screen())
 	}
-	if _, command, versions, _ := rowOf(driver, "example.com/zeta"); !strings.Contains(command, "Copy") || !strings.Contains(versions, "1.4.0 -> ×·×·×") {
+	if _, command, versions, _ := rowOf(driver, "example.com/zeta"); !inOrder(command, "appk install", "1.4.0 -> ×·×·×", "Copy") || !strings.Contains(versions, "1.4.0 -> ×·×·×") {
 		t.Fatalf("a row at 60 columns:\n%s", driver.Screen())
 	}
 }
