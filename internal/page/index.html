@@ -73,14 +73,17 @@
 
     /* the title bar: the GUI's window title bar (the page draws it: the
        drag region, its buttons no-drag), the WUI's top bar */
-    #titlebar {
+    .titlebar {
       display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; min-height: 38px;
       background: var(--titlebar); color: var(--titlebar-text); border-bottom: 1px solid var(--line); flex: none;
       --desktop-web-app-region: drag; -webkit-app-region: drag; user-select: none;
     }
-    #titlebar button, #titlebar select, #titlebar input { --desktop-web-app-region: no-drag; -webkit-app-region: no-drag; }
-    #titlebar .brand { font-weight: 600; display: flex; align-items: center; gap: 8px; }
-    #titlebar .brand img { width: 20px; height: 20px; }
+    .titlebar button, .titlebar select, .titlebar input { --desktop-web-app-region: no-drag; -webkit-app-region: no-drag; }
+    .titlebar .brand { font-weight: 600; display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .titlebar .brand img, .titlebar .brand .tile { width: 20px; height: 20px; border-radius: 4px; flex: none; }
+    .titlebar .brand .title-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .titlebar.inactive { color: var(--muted); }
+    .titlebar.inactive .brand img, .titlebar.inactive .brand .tile { opacity: .6; }
     .spacer { flex: 1; }
     .window-buttons { display: flex; gap: 2px; margin-left: 6px; }
     .window-buttons button { border: none; background: transparent; width: 30px; height: 26px; padding: 0; display: grid; place-items: center; }
@@ -299,23 +302,16 @@
       .row:not(:hover):not(.selected) .actions[data-primary=""] button:not([id^="info-"]) { display: none; }
       .filters { font-size: 12px; }
       .filters #registry-filter { max-width: 108px; padding: 2px 2px; }
-      #titlebar .brand span { display: none; }
+      #titlebar .brand .title-text { display: none; }
     }
   </style>
 </head>
 <body>
-  <header id="titlebar">
-    <span class="brand"><img src="/favicon.svg" alt=""><span id="brand-name">App Katalog</span></span>
-    <span class="spacer"></span>
+  <header id="titlebar" class="titlebar">
     <button id="update-all" type="button" class="icon-btn tool update-all" hidden aria-label="Update all (0)" title="Update every app with an update (Ctrl+Shift+U)"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.5v9M8.5 13 12 16.5l3.5-3.5"/></svg><span id="update-count" class="count" aria-hidden="true">0</span></button>
     <button id="refresh" type="button" class="icon-btn tool" aria-label="Refresh" title="Refresh the registries (F5)"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/></svg></button>
     <button id="installed-only" type="button" class="icon-btn tool toggle" aria-pressed="false" aria-label="Show installed only" title="Show installed only (Ctrl+I)"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H3zM8 21h8M12 17v4"/></svg></button>
     <button id="settings-button" type="button" class="icon-btn tool" aria-label="Settings" title="Settings: appearance, registries, updates, storage, trust (Ctrl+,)"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
-    <span class="window-buttons" id="window-buttons" hidden>
-      <button type="button" id="win-min" title="Minimize" aria-label="Minimize"><svg viewBox="0 0 12 12"><path d="M2 6.5h8"/></svg></button>
-      <button type="button" id="win-max" title="Maximize" aria-label="Maximize" data-desktop-web-app-region="maximize"><svg viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8"/></svg></button>
-      <button type="button" id="win-close" class="close" title="Close" aria-label="Close"><svg viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button>
-    </span>
   </header>
   <div class="filters">
     <select id="registry-filter" aria-label="Registries" title="Show one registry's apps, or all"><option value="">All registries</option></select>

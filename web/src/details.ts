@@ -11,6 +11,7 @@
 
 import type { Details, Job, VersionInfo } from "./akapi.ts";
 import { button, glyph, h, iconButton, picture, urlText } from "./dom.ts";
+import { mountTitleBar } from "./titlebar.ts";
 import { openRemove } from "./remove.ts";
 import { call, cancel, install, jobFor, onJobs, openApp, registryName, running, state, toast, update } from "./store.ts";
 import {
@@ -31,6 +32,14 @@ export const detailsOpen = (): boolean => dialog.open;
 // detailsOnly is the app the page shows the details of alone: the GUI's
 // details window (gui/details.go) loads the page at /?details=<id>.
 export const detailsOnly = new URLSearchParams(location.search).get("details") ?? "";
+
+// framelessDetails: the details window is frameless (desktop-web R401,
+// gui/details.go passes &frameless=1 once it asks for it): the page draws
+// its title bar with the shared component (titlebar.ts), as the main
+// window's: the app's icon, "<App>, App Katalog", close alone, dimmed while
+// inactive; the details' own header keeps its icon, title and "by" line.
+const framelessDetails = !!detailsOnly && new URLSearchParams(location.search).get("frameless") === "1";
+let titleBar: HTMLElement | undefined;
 
 export async function openDetails(id: string, at: "overview" | "versions" = "overview"): Promise<void> {
 	tab = at;
@@ -123,7 +132,17 @@ function draw(): void {
 	const by = details.publisher_name || details.publisher;
 	const head = h("div", { class: "dialog-head details-head" }, picture(details.icon, title, "icon-head", details.id),
 		h("div", { class: "head-title" }, h("h2", { id: "details-title" }, title), h("div", { class: "by", id: "details-by" }, "by ", by)),
-		iconButton("close", "Close", () => dialog.close(), { id: "details-close" }, "Close (Escape)"));
+		framelessDetails ? null : iconButton("close", "Close", () => dialog.close(), { id: "details-close" }, "Close (Escape)"));
+	let bar: HTMLElement | null = null;
+	if (framelessDetails) {
+		// made once (its listeners), its icon and title brought up to date
+		titleBar ??= mountTitleBar(h("header", { class: "details-titlebar" }), {
+			icon: picture(details.icon, title, "", details.id), title: `${title}, App Katalog`, controls: ["close"],
+			onClose: () => dialog.close(), dimInactive: true,
+		});
+		titleBar.querySelector(".title-text")!.textContent = `${title}, App Katalog`;
+		bar = titleBar;
+	}
 
 	const progress = h("div", { class: "head-actions", id: "details-progress" });
 	const tabs = h("div", { role: "tablist", "aria-label": "Details" },
@@ -132,7 +151,7 @@ function draw(): void {
 	const body = h("div", { class: "dialog-body details-body", role: "tabpanel", "aria-labelledby": "tab-" + tab });
 	if (tab === "overview") overview(body, details);
 	else versions(body, details);
-	dialog.replaceChildren(head, progress, tabs, body);
+	dialog.replaceChildren(...(bar ? [bar] : []), head, progress, tabs, body);
 	drawProgress();
 }
 

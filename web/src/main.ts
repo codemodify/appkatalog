@@ -11,6 +11,7 @@ import { button, glyph, h, icon, iconButton, picture } from "./dom.ts";
 import { detailsOnly, openDetails, refreshDetails, detailsOpen } from "./details.ts";
 import { openRemove } from "./remove.ts";
 import { restore } from "./appearance.ts";
+import { mountTitleBar } from "./titlebar.ts";
 import { openSettings, refreshSettings } from "./settings.ts";
 import { cancel, call, copyButton, guiCall, install, jobFor, onCatalogue, onJobs, openApp, retry, running, state, tellCatalogue, tellJobs, update, updateAll } from "./store.ts";
 import { badges, failureText, installCommand, installTip, isInstalled, mainAction, managed, over, phaseText, progressOf, sortRows, storageText, titleOf } from "./words.ts";
@@ -42,22 +43,16 @@ restore();
 
 interface DesktopWeb {
 	relay?: (name: string) => Promise<Link>;
-	minimize?: () => unknown;
-	toggleMaximize?: () => unknown;
-	close?: () => unknown;
 	on?: (event: string, handler: (payload: unknown) => void) => unknown;
 }
-function windowButtons(): void {
-	const bridge = (window as unknown as { desktopWeb?: DesktopWeb }).desktopWeb;
-	if (!bridge?.close) return;
-	$("window-buttons").hidden = false;
-	$("win-min").onclick = () => bridge.minimize?.();
-	$("win-max").onclick = () => bridge.toggleMaximize?.();
-	$("win-close").onclick = () => bridge.close?.();
-}
+// the shared component (titlebar.ts): the brand's mark and name, the tools
+// index.html holds, minimise, maximise and close
+mountTitleBar($("titlebar"), {
+	icon: h("img", { src: "/favicon.svg", alt: "" }), title: "App Katalog", titleID: "brand-name",
+	controls: ["minimize", "maximize", "close"],
+});
 let bridged = false;
 function bridge(): void {
-	windowButtons();
 	const desktop = (window as unknown as { desktopWeb?: DesktopWeb }).desktopWeb;
 	if (bridged || !desktop?.on) return;
 	bridged = true;
