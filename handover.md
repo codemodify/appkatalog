@@ -562,6 +562,16 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   from a copy of the backup registry, the copy removed after) were both
   offered 2026.11.23 and updated to it. The owner runs `appkatalog
   registry refresh`.
+- **2026-11-24, the GUI's details in a window of their own** (f3f90dd):
+  gui/details.go opens desktop-web's NewWindow of /?details=<id>
+  (720x640, "<App>, App Katalog", its own relay and Open, one at a time);
+  the page shows the details alone there and closeDetails closes it. The
+  WUI's dialog 720x640. **Waiting on desktop-web:** modality (owner,
+  parent disabled), placement over the main window, a secondary window's
+  size remembered and bounded: proposed to the coordinator as
+  WindowOptions.Modal/Owner, CenterOnOwner, RememberAs, Min/Max*. Gate PASS
+  desk and w11 (ak-r16c; ak-r16a: the window's title was the page's,
+  fixed; ak-r16b passed, Versions' icons then wrapped, fixed).
 
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS
