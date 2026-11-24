@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -1027,5 +1028,104 @@ func TestProofReasons(t *testing.T) {
 	trust := eventually("the proof read", func(trust akapi.Publisher) bool { return trust.Checked != "" })
 	if trust.ProofError != "" || trust.KeyMissing {
 		t.Fatalf("the proof read: %+v", trust)
+	}
+}
+
+// TestRemoveVersion: a version dropped from the registry (the owner,
+// 2026-11-23; appkatalog-packager registry remove) is simply gone: its
+// manifest entry, its hosted files and its yank record; the next index's
+// serial is higher, an older index is still refused as a rollback; a
+// client holding it keeps it, shown from its own records, no "Withdrawn"
+// badge, the newer seq offered as the update; the only release left in a
+// channel goes only with Force, and with the app's last release its
+// manifest goes. No network: the daemon's client never leaves the
+// process.
+func TestRemoveVersion(t *testing.T) {
+	id := "example.com/hello"
+	w := newWorld(t)
+	w.publish(w.release(app{name: "hello", version: "1.0", seq: 1}))
+	d := newDaemon(t, nil)
+	d.join(w, false)
+	done(t, d.install(akapi.InstallRequest{ID: id}))
+
+	w.now = w.now.Add(time.Minute)
+	must(t, pack.Yank(w.reg, id, "1.0", format.Text{"en": "Broken"}, w.now))
+	w.publish(w.release(app{name: "hello", version: "2.0", seq: 2}))
+	_, err := d.s.Refresh(background, w.registryID)
+	must(t, err)
+	if rows, _ := d.s.Catalogue(background, akapi.Filter{Installed: true}); len(rows) != 1 || !slices.Contains(rows[0].Marks, "yanked") {
+		t.Fatalf("before the removal, 1.0 yanked: %+v", rows)
+	}
+	before, err := os.ReadFile(filepath.Join(w.reg, "index.json"))
+	must(t, err)
+	_, previous, err := format.ParseIndex(before)
+	must(t, err)
+
+	removed, err := pack.RemoveVersion(w.reg, id, "1.0", pack.RemoveOptions{})
+	must(t, err)
+	if removed.Version != "1.0" || len(removed.Files) == 0 || removed.AppGone {
+		t.Fatalf("removed: %+v", removed)
+	}
+	if _, err := os.Stat(filepath.Join(w.reg, "files", "example.com", "hello", "1.0")); !os.IsNotExist(err) {
+		t.Fatalf("1.0's hosted files left: %v", err)
+	}
+	w.now = w.now.Add(time.Minute)
+	w.build()
+	after, err := os.ReadFile(filepath.Join(w.reg, "index.json"))
+	must(t, err)
+	_, next, err := format.ParseIndex(after)
+	must(t, err)
+	if next.Serial <= previous.Serial || len(next.Yanked) != 0 {
+		t.Fatalf("the next index: serial %d after %d, yanked %+v", next.Serial, previous.Serial, next.Yanked)
+	}
+	_, err = d.s.Refresh(background, w.registryID)
+	must(t, err)
+	rows, _ := d.s.Catalogue(background, akapi.Filter{Installed: true})
+	if len(rows) != 1 || rows[0].Active != "1.0" || rows[0].Latest != "2.0" || !rows[0].Update || slices.Contains(rows[0].Marks, "yanked") {
+		t.Fatalf("the installed 1.0 after its removal: %+v", rows)
+	}
+	details, err := d.s.App(background, id)
+	must(t, err)
+	var states []string
+	for _, version := range details.Versions {
+		states = append(states, version.Version+":"+version.State)
+		if version.Version == "1.0" && version.Yanked {
+			t.Fatalf("1.0 shown withdrawn: %+v", version)
+		}
+	}
+	if !slices.Contains(states, "1.0:active") || !slices.Contains(states, "2.0:available") {
+		t.Fatalf("the versions: %v", states)
+	}
+
+	// an older index is still a rollback
+	must(t, os.WriteFile(filepath.Join(w.reg, "index.json"), before, 0o644))
+	if _, err := d.s.Refresh(background, w.registryID); err == nil || !strings.Contains(err.Error(), "rollback") {
+		t.Fatalf("the index from before the removal accepted: %v", err)
+	}
+	must(t, os.WriteFile(filepath.Join(w.reg, "index.json"), after, 0o644))
+
+	// the update to 2.0 still works
+	jobs, err := d.s.Update(background, akapi.UpdateRequest{IDs: []string{id}})
+	must(t, err)
+	done(t, d.wait(jobs[0], nil))
+
+	// the only release left in stable: refused, then forced (the app gone)
+	if _, err := pack.RemoveVersion(w.reg, id, "2.0", pack.RemoveOptions{}); err == nil || !strings.Contains(err.Error(), "only release left") {
+		t.Fatalf("the only release removed without --force: %v", err)
+	}
+	removed, err = pack.RemoveVersion(w.reg, id, "2.0", pack.RemoveOptions{Force: true})
+	must(t, err)
+	if !removed.AppGone {
+		t.Fatalf("the last release removed, the app kept: %+v", removed)
+	}
+	if _, err := os.Stat(filepath.Join(w.reg, "apps", "example.com", "hello.json")); !os.IsNotExist(err) {
+		t.Fatalf("the app's manifest left: %v", err)
+	}
+	w.now = w.now.Add(time.Minute)
+	w.build()
+	_, err = d.s.Refresh(background, w.registryID)
+	must(t, err)
+	if rows, _ := d.s.Catalogue(background, akapi.Filter{Installed: true}); len(rows) != 1 || rows[0].Active != "2.0" {
+		t.Fatalf("the installed 2.0 after its app left the registry: %+v", rows)
 	}
 }

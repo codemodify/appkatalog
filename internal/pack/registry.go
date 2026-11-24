@@ -637,6 +637,109 @@ func Yank(dir, app, version string, reason format.Text, now time.Time) error {
 	return registryFolder.saveSource()
 }
 
+// RemoveOptions are RemoveVersion's.
+type RemoveOptions struct {
+	// Force removes the only release left in one of its channels too (and
+	// the app's last release: its manifest goes, the app is no longer
+	// listed).
+	Force bool
+}
+
+// Removed is what RemoveVersion took away.
+type Removed struct {
+	// Version is the version as the manifest wrote it.
+	Version string
+	// Files are the registry's own copies of the release's files removed
+	// (files/<publisher>/<name>/<version>/...), as paths in the folder.
+	Files []string
+	// AppGone: it was the app's last release, its manifest removed.
+	AppGone bool
+}
+
+// RemoveVersion drops app's version from the registry (the owner,
+// 2026-11-23): its entry in the app's working manifest and the registry's
+// own copies of its files (what add --host put under files/); its yank or
+// revocation record goes with it. A removed version is gone: not a yank
+// (clients show nothing of it; an installed copy stays, from the client's
+// own records) and not a revocation. It refuses the only release left in
+// one of its channels unless Force. Nothing in the format depends on a
+// release (no release names another), so nothing else refuses. The next
+// BuildIndex publishes it, its serial one higher, as after Add.
+func RemoveVersion(dir, app, version string, options RemoveOptions) (Removed, error) {
+	ctx := context.Background()
+	var removed Removed
+	registryFolder, err := openFolder(ctx, dir)
+	if err != nil {
+		return removed, err
+	}
+	defer registryFolder.Close()
+	parsed, found, err := registryFolder.manifest(app)
+	if err != nil {
+		return removed, err
+	}
+	if !found {
+		return removed, fmt.Errorf("%s is not in this registry", app)
+	}
+	i, ok := findVersion(parsed, version)
+	if !ok {
+		return removed, fmt.Errorf("%s has no version %s here", app, version)
+	}
+	release := parsed.Releases[i]
+	removed.Version = release.Version
+	if !options.Force {
+		for _, channel := range release.Channels {
+			others := 0
+			for j, other := range parsed.Releases {
+				if j != i && slices.Contains(other.Channels, channel) {
+					others++
+				}
+			}
+			if others == 0 {
+				return removed, fmt.Errorf("%s %s is the only release left in the channel %s: give --force to remove it all the same", app, release.Version, channel)
+			}
+		}
+	}
+
+	// the registry's own copies of its files, where add --host put them
+	_, name, _ := format.SplitAppID(app)
+	hosted := path.Join("files", parsed.App.Publisher.ID, name, release.Version)
+	for entry, err := range vfs.Walk(ctx, registryFolder.fsys, hosted) {
+		if errors.Is(err, fs.ErrNotExist) {
+			break
+		}
+		if err != nil {
+			return removed, err
+		}
+		if entry.Kind == vfs.FileKind {
+			removed.Files = append(removed.Files, entry.Path)
+		}
+	}
+	slices.Sort(removed.Files)
+
+	manifest := parsed.Manifest
+	manifest.Versions = slices.Delete(slices.Clone(manifest.Versions), i, i+1)
+	if len(manifest.Versions) == 0 {
+		if err := registryFolder.fsys.Remove(ctx, manifestPath(app)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return removed, err
+		}
+		removed.AppGone = true
+	} else if err := registryFolder.saveManifest(app, manifest); err != nil {
+		return removed, err
+	}
+	for _, file := range removed.Files {
+		if err := registryFolder.fsys.Remove(ctx, file); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return removed, err
+		}
+	}
+	if len(removed.Files) > 0 {
+		_ = registryFolder.fsys.Remove(ctx, hosted) // the version's folder, now empty
+	}
+	gone := func(app2, version2 string) bool { return app2 == app && strings.EqualFold(version2, release.Version) }
+	registryFolder.source.Yanked = slices.DeleteFunc(registryFolder.source.Yanked, func(each format.Yank) bool { return gone(each.App, each.Version) })
+	registryFolder.source.Revoked.Versions = slices.DeleteFunc(registryFolder.source.Revoked.Versions, func(each format.RevokedVersion) bool { return gone(each.App, each.Version) })
+	return removed, registryFolder.saveSource()
+}
+
 // RevokeVersion marks app's version dangerous (clients warn and offer
 // its removal): recorded in registry.json, copied into the next index.
 func RevokeVersion(dir, app, version string, reason format.Text, now time.Time) error {

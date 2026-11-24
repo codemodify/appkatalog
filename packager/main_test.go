@@ -134,7 +134,18 @@ func TestTheWholeFlow(t *testing.T) {
 	// the next version in one step, into the self-hosted registry
 	call(t, 0, "release", app, "--version", "1.1.0", "--key", filepath.Join(work, "publisher.key"), "--to", site, "--index-key", filepath.Join(work, "index.key"))
 	call(t, 0, "registry", "check", site, "--root", root, "--files", "--proof", filepath.Join(work, "appkatalog.json"))
-	call(t, 0, "registry", "yank", site, "example.com/hello@1.0.0", "--reason", "Broken")
+	// remove (the owner, 2026-11-23): 1.1.0 is the only release left in
+	// stable once 1.0.0 goes, so it refuses without --force
+	call(t, 1, "registry", "remove", site, "example.com/hello@9.9.9")
+	call(t, 0, "registry", "remove", site, "example.com/hello@1.0.0")
+	if _, err := os.Stat(filepath.Join(site, "files", "example.com", "hello", "1.0.0")); !os.IsNotExist(err) {
+		t.Fatalf("1.0.0's hosted files left: %v", err)
+	}
+	call(t, 1, "registry", "remove", site, "example.com/hello@1.1.0")
+	call(t, 0, "registry", "build", site, "--index-key", filepath.Join(work, "index.key"))
+	call(t, 0, "registry", "check", site, "--root", root, "--files", "--proof", filepath.Join(work, "appkatalog.json"))
+	call(t, 1, "registry", "yank", site, "example.com/hello@1.0.0", "--reason", "Broken") // gone, not yanked
+	call(t, 0, "registry", "yank", site, "example.com/hello@1.1.0", "--reason", "Broken")
 	call(t, 0, "registry", "revoke-key", site, "example.com", "5be1c0de44a1f2e9", "--since", "2026-10-30T00:00:00Z", "--reason", "Stolen")
 	call(t, 0, "registry", "build", site, "--index-key", filepath.Join(work, "index.key"))
 	call(t, 0, "registry", "check", site, "--root", root)

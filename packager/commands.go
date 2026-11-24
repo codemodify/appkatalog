@@ -140,6 +140,12 @@ type registryTakedownFlags struct {
 	Reason  string `flagName:"reason" flagRequired:"true" flagDescription:"why, in English"`
 }
 
+type registryRemoveFlags struct {
+	Dir     string `argName:"dir" flagRequired:"true" flagDescription:"the registry folder"`
+	Release string `argName:"release" flagRequired:"true" flagDescription:"<app>@<version>"`
+	Force   bool   `flagName:"force" flagDescription:"remove the only release left in a channel too"`
+}
+
 type registryRevokeKeyFlags struct {
 	Dir       string `argName:"dir" flagRequired:"true" flagDescription:"the registry folder"`
 	Publisher string `argName:"publisher" flagRequired:"true" flagDescription:"the publisher ID"`
@@ -231,6 +237,9 @@ func newCLI(out io.Writer) (*cliflags.Command, error) {
 		command("revoke", "Mark a version dangerous: clients warn and offer its removal (DIR APP@VERSION --reason TEXT)",
 			registryTakedownFlags{}, func(flags any) error { return registryTakedown(out, flags.(registryTakedownFlags), true) },
 			name+" registry revoke site/ example.com/hello@1.2.0 --reason \"Uploads files\""),
+		command("remove", "Drop a version from the registry: its manifest entry and its hosted files; not a yank (DIR APP@VERSION)",
+			registryRemoveFlags{}, func(flags any) error { return registryRemove(out, flags.(registryRemoveFlags)) },
+			name+" registry remove site/ example.com/hello@1.2.0"),
 		command("revoke-key", "Mark a publisher's key compromised since a time (DIR PUBLISHER KEYID --since TIME --reason TEXT)",
 			registryRevokeKeyFlags{}, func(flags any) error { return registryRevokeKey(out, flags.(registryRevokeKeyFlags)) },
 			name+" registry revoke-key site/ example.com 5be1c0de44a1f2e9 --since 2026-10-30T00:00:00Z --reason \"Stolen\""),
@@ -616,6 +625,26 @@ func registryTakedown(out io.Writer, flags registryTakedownFlags, revoke bool) e
 		return err
 	}
 	fmt.Fprintf(out, "%s %s@%s; the next registry build publishes it\n", what, app, version)
+	return nil
+}
+
+func registryRemove(out io.Writer, flags registryRemoveFlags) error {
+	if err := required(flags.Dir, "DIR"); err != nil {
+		return err
+	}
+	app, version, err := appVersion(flags.Release)
+	if err != nil {
+		return err
+	}
+	removed, err := pack.RemoveVersion(flags.Dir, app, version, pack.RemoveOptions{Force: flags.Force})
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "removed %s@%s (%d hosted files)", app, removed.Version, len(removed.Files))
+	if removed.AppGone {
+		fmt.Fprintf(out, "; it was the app's last release: %s is no longer listed", app)
+	}
+	fmt.Fprintln(out, "; the next registry build publishes it")
 	return nil
 }
 

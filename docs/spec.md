@@ -2457,7 +2457,8 @@ publish; filled in: `{file}` too).
 | `verify <archive or out dir>` | checks signatures and checksums (also how users check appkatalog's own downloads) |
 | `registry add <DIR> <out/version or signed upload>` | adds a signed release to a company's static registry folder (decision) |
 | `registry approve <DIR> <app>@<v> --key FILE` | adds an approval signature (decision) |
-| `registry yank\|revoke\|remove ...` | the takedowns in the company's own registry (filled in) |
+| `registry yank\|revoke <DIR> <app>@<v> --reason TEXT` | the takedowns in the company's own registry (filled in): hidden from new installs (yank), or marked dangerous (revoke) |
+| `registry remove <DIR> <app>@<v> [--force]` | drops the version (the owner, 2026-11-23): its manifest entry, the registry's own copies of its files (`files/<publisher>/<name>/<v>/`, what `add --host` put there) and any yank or revocation record of it; the next `registry build` publishes the index with its serial one higher, as after `add`. Not a yank and not a revocation: the version is simply gone; a client holding it keeps it (shown from its own records, no Withdrawn mark) and is offered the newest seq left. Refuses the only release left in one of its channels unless `--force`; the app's last release with `--force` removes its manifest (the app is no longer listed). Nothing in the format depends on a release, so nothing else refuses |
 | `registry build <DIR> --index-key FILE [--expiry 168h]` | writes index.json, listing.json and hash-named manifests; signs the index; to be run again before `expires` (a cron job; filled in: `--keyring FILE` takes the root-signed keyring) |
 | `registry init <DIR> <ID> --url URL` | makes the registry folder: registry.json |
 | `registry keyring <DIR> --root FILE --index PUB --approval PUB` | makes the keyring (filled in) |
@@ -2746,6 +2747,10 @@ curators, decision):
   clients warn and offer removal.
 - **Remove publisher**: dropped from the index with all their apps; their
   installed apps show "no longer listed".
+- **Remove a version** (the packager's `registry remove`, 8.2; the owner,
+  2026-11-23): the version is gone from the manifest and its hosted files;
+  neither a yank nor a revocation, so clients show nothing of it but an
+  installed copy, from their own records.
 - **Accept a new key** (the owner, 2026-11-19): a publisher who lost their
   key cannot sign a rotation, so the store refuses their uploads (403)
   and lists the new key under "New keys refused"; a curator checks the
