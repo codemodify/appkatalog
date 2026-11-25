@@ -33,9 +33,11 @@ func (thisRef *detailsWindow) show(id, title string) error {
 	defer thisRef.lock.Unlock()
 	// &frameless=1: the page draws the window's title bar (web/src/titlebar.ts)
 	address := Origin + "/?details=" + url.QueryEscape(id) + "&frameless=1"
+	// the page's title ("App Katalog - <app> - <publisher>", words.ts
+	// detailsTitle), which the page sets again once drawn
 	name := "App Katalog"
 	if title != "" {
-		name = title + ", App Katalog"
+		name = title
 	}
 	if thisRef.open != nil {
 		thisRef.open.SetTitle(name)

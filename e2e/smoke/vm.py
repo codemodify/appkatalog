@@ -113,8 +113,10 @@ def release(s, work, version, seq, name="hello", big=0):
         del source["commands"][0]["menu"]["icon"]
     if name == "hello":
         shots = []
-        for index, shade in enumerate((70, 150, 210)):
-            (src / f"art/shot-{index + 1}.png").write_bytes(shot_png(480, 300, shade))
+        # a small one, one the window's width, a large one: each at its own
+        # size, the large made smaller to fit (the owner, 2026-11-25)
+        for index, (shade, size) in enumerate(((70, (240, 150)), (150, (480, 300)), (210, (1600, 900)))):
+            (src / f"art/shot-{index + 1}.png").write_bytes(shot_png(*size, shade))
             shots.append({"file": f"art/shot-{index + 1}.png", "caption": {"en": f"Screen {index + 1}"}})
         source["media"]["screenshots"] = shots
         source["description"] = {"en": "# Hello\n\nSays **hello** to whoever runs it.\n\n- one line\n- no dependencies\n\n[Home](https://example.com)"}

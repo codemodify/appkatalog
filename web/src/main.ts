@@ -14,7 +14,7 @@ import { restore } from "./appearance.ts";
 import { mountTitleBar } from "./titlebar.ts";
 import { openSettings, refreshSettings } from "./settings.ts";
 import { cancel, call, copyButton, guiCall, install, jobFor, onCatalogue, onJobs, openApp, retry, running, state, tellCatalogue, tellJobs, update, updateAll } from "./store.ts";
-import { badges, failureText, installCommand, installTip, isInstalled, mainAction, managed, over, phaseText, progressOf, sortRows, storageText, titleOf } from "./words.ts";
+import { badges, failureText, installCommand, installTip, isInstalled, mainAction, managed, over, phaseText, progressOf, sortRows, storageText, detailsTitle, titleOf } from "./words.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const list = $("list");
@@ -69,7 +69,7 @@ window.addEventListener("desktopWebReady", bridge);
 function showDetails(id: string): void {
 	if (inGUI() && !detailsOnly) {
 		const row = state.rows.find((each) => each.id === id);
-		const asked = guiCall<void>("openDetails", id, row ? titleOf(row) : "");
+		const asked = guiCall<void>("openDetails", id, row ? detailsTitle(row) : "");
 		if (asked) {
 			asked.catch(() => openDetails(id));
 			return;

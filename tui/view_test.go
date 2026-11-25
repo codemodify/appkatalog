@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/codemodify/appkatalog/akapi"
 	ui "goframework.io/terminal-ui"
@@ -317,7 +318,8 @@ func TestPatchedInPlace(t *testing.T) {
 	}
 }
 
-// TestDetails: Enter opens the details with the icon and title, Overview
+// TestDetails: Enter opens the details titled "App Katalog - <app> -
+// <publisher>" (no head: the tabs under the title), Overview
 // (the description, the screenshots as pictures, permissions, data,
 // links, the app ID, Copy install command, the key), Right shows Versions
 // (newest first, the states in words), Make active asks the daemon,
@@ -327,13 +329,13 @@ func TestDetails(t *testing.T) {
 	driver.Press("ctrl+f", "down", "down", "enter")
 	driver.Wait(func() bool {
 		return thisRef.details != nil && thisRef.details.loaded && strings.Contains(driver.Screen(), "Says hello") &&
-			len(thisRef.details.shots.Children()) == 2 && thisRef.details.icon != nil
+			len(thisRef.details.shots.Children()) == 2
 	})
 	driver.Wait(func() bool { return driver.Terminal.Images() >= 1 }) // one under the other: the second below the fold
 	screen := driver.Screen()
 	for _, want := range []string{"Hello", "example.com/hello", "Overview", "Versions", "Asks for: network, your home folder's files",
 		"Data: ~/.config/hello (12 MB)", "Licence", "MIT", "App", "Hello (example.com/hello)", "Status", "! proof host unreachable: no such host", "Publisher", "Example example.com",
-		"Proof", "https://example.com/.well-known/appkatalog.json  Open", "Vouched by", "Key", "pinned 2026-11-01", "Screen 1", "by Example", "Registry "} {
+		"Proof", "https://example.com/.well-known/appkatalog.json  Open", "Vouched by", "Key", "pinned 2026-11-01", "Screen 1", "App Katalog - Hello - Example", "Registry "} {
 		if !strings.Contains(screen, want) {
 			t.Errorf("%q not in the details:\n%s", want, screen)
 		}
@@ -352,15 +354,19 @@ func TestDetails(t *testing.T) {
 	driver.Click(openX+len("appkatalog.json  "), openY)
 	driver.Wait(func() bool { return fake.called("open https://example.com/.well-known/appkatalog.json") })
 
-	// the large picture, Left and Right
-	thisRef.details.tabs.Focus()
-	driver.App.Do(func() { thisRef.details.openShot(0) })
-	driver.Wait(func() bool { return strings.Contains(driver.Screen(), "Screen 1  (1 of 2)") })
-	driver.Press("right")
-	driver.Wait(func() bool { return strings.Contains(driver.Screen(), "Screen 2  (2 of 2)") })
-	driver.Press("escape")
-	driver.Wait(func() bool { return !strings.Contains(driver.Screen(), "(2 of 2)") })
+	// no head: the tabs' bar is the dialog's first line under its title
+	if strings.Contains(screen, "by Example") {
+		t.Errorf("the head's \"by\" line in the details:\n%s", screen)
+	}
+	// a screenshot opens nothing: a click on it leaves the details as they are
+	shotX, shotY := columnOf(driver, "Screen 1")
+	driver.Click(shotX, shotY+2)
+	time.Sleep(200 * time.Millisecond)
+	if strings.Contains(driver.Screen(), "Screenshots of") || strings.Contains(driver.Screen(), "(1 of 2)") {
+		t.Errorf("a click on a screenshot opened something:\n%s", driver.Screen())
+	}
 
+	thisRef.details.tabs.Focus()
 	driver.Press("right")
 	driver.Wait(func() bool {
 		return thisRef.details.tabs.Selected() == 1 && strings.Contains(driver.Screen(), "Make active")

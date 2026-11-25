@@ -142,6 +142,12 @@ export function sortRows(rows: Row[], words: string): Row[] {
 
 export const titleOf = (row: Row): string => row.title || row.id;
 
+// detailsTitle is the details' title (the owner, 2026-11-25): "App Katalog
+// - <app> - <publisher>", in the GUI's window title and its page's title
+// bar, the WUI's dialog and the TUI's head alike.
+export const detailsTitle = (row: Pick<Row, "id" | "title" | "publisher" | "publisher_name">): string =>
+	`App Katalog - ${row.title || row.id} - ${row.publisher_name || row.publisher}`;
+
 // mainAction is the row's main action (Ctrl+Enter): Install, Update, Open
 // (a desktop app), or none.
 export function mainAction(row: Row, job: Job | undefined): "install" | "update" | "open" | "cancel" | "" {

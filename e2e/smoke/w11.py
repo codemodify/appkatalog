@@ -379,7 +379,7 @@ def run(s, progid):
                 gui.press("Details", "button")
                 made = s.wait("the details window", lambda: next((w for w in gui.windows() if w["hwnd"] != main["hwnd"]), None), timeout=30, every=1,
                               seen=lambda: [w["caption"] for w in gui.windows()])
-                return s.wait("its title", lambda: next((w for w in gui.windows() if w["hwnd"] == made["hwnd"] and w["caption"].startswith("AK Note")), None),
+                return s.wait("its title", lambda: next((w for w in gui.windows() if w["hwnd"] == made["hwnd"] and w["caption"] == "App Katalog - AK Note - Example"), None),
                               timeout=20, every=1, seen=lambda: [w["caption"] for w in gui.windows()])
             details = open_details()
             s.check("App Katalog" in details["caption"], "its title", details["caption"])

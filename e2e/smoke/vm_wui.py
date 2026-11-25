@@ -15,6 +15,7 @@ version when done.
 """
 
 import json
+import time
 import subprocess
 
 APP = "example.com/hello"
@@ -168,11 +169,11 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
         page.wait("both updated", f"{row(APP)}.querySelector('.installed')?.textContent === '2.2' && {row(GREET)}.querySelector('.installed')?.textContent === '1.1'", timeout=120)
         s.check(shim() == "hello 2.2", "the shim runs 2.2", shim())
 
-    with s.step("WUI: Enter opens the details: Overview, the screenshot strip, the large picture"):
+    with s.step("WUI: Enter opens the details: titled App Katalog - Hello - Example, the tabs under it, Overview, the screenshots at their own sizes (a click opens nothing), the status bar at the bottom"):
         page.eval(f"document.getElementById('list').focus(); {row(APP)}.click()")
         page.key("Enter")
-        page.wait("the details", "document.getElementById('details').open && document.getElementById('details-title').textContent === 'Hello'", timeout=15)
-        page.wait("the screenshots", "[...document.querySelectorAll('.strip-shots img')].length === 3 && [...document.querySelectorAll('.strip-shots img')].every(i => i.naturalWidth === 480)", timeout=20)
+        page.wait("the details", "document.getElementById('details').open && document.getElementById('details-title').textContent === 'App Katalog - Hello - Example'", timeout=15)
+        page.wait("the screenshots", "[...document.querySelectorAll('.strip-shots img')].map(i => i.naturalWidth).join() === '240,480,1600'", timeout=20)
         body = page.eval("document.getElementById('details').innerText")
         for words in ("Overview", "Versions", "Asks for", "network", "Hello (example.com/hello)", "Says hello", "Registry", "Test registry",
                       "Publisher", "Proof", "https://example.com/.well-known/appkatalog.json", "Vouched by", "test.example", "Key", "pinned ",
@@ -180,7 +181,8 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
             s.check(words in body, f"the details say {words!r}", body[:800])
         heads = page.eval("[...document.querySelectorAll('#details .dialog-head button')].map(b => b.getAttribute('aria-label')).join('|')")
         s.check(heads == "Close", "the details' header: no run, no remove (the row's run, Versions' trash), close", heads)
-        s.check(page.eval("document.getElementById('details-by')?.textContent") == "by Example", "the header: by the publisher", page.eval("document.getElementById('details-by')?.textContent ?? ''"))
+        s.check(page.eval("!document.getElementById('details-by') && document.querySelector('#details > [role=tablist]').previousElementSibling.classList.contains('dialog-head')"),
+                "no header: the tabs right under the title line")
         s.check(not page.eval("!!document.querySelector('#details .head-command')") and "appk install" not in body, "no install line in the details (the row has it)")
         s.check(page.eval("document.getElementById('publisher-status')?.classList.contains('warn')"), "vouched for by a registry: the amber warning")
         proof = page.eval("(() => { const a = document.getElementById('open-proof'); return a ? a.getAttribute('href') + '|' + a.getAttribute('target') : '' })()")
@@ -194,21 +196,29 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
         page.shot("details-overview")
         page.eval("document.querySelector('#details .panel-publisher').scrollIntoView()")
         page.shot("details-publisher")
-        # the screenshots one under the other, the dialog's width each (the owner, 2026-11-23)
+        # the status bar: the main window's footer's height, the line over it, at the dialog's bottom
+        bars = page.eval("(() => { const d = document.getElementById('details').getBoundingClientRect(), b = document.getElementById('details-status')?.getBoundingClientRect(), m = document.querySelector('body > footer').getBoundingClientRect(); return b ? [Math.round(b.height), Math.round(m.height), Math.round(d.bottom - b.bottom), getComputedStyle(document.getElementById('details-status')).borderTopWidth, document.getElementById('details-status').textContent] : null })()")
+        s.check(bars and bars[0] == bars[1] + 1 and bars[2] <= 2 and bars[3] == "1px" and bars[4] == "", "the status bar: empty, the main footer's height and a line over it, at the bottom", bars)
+        # the screenshots one under the other, each at its own size (plus its 1 px frame), the large made smaller to fit (the owner, 2026-11-25)
         page.eval("document.querySelector('#details .strip-shots').scrollIntoView()")
-        boxes = page.eval("[...document.querySelectorAll('#details .strip-shots img')].map(i => { const b = i.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom), Math.round(b.width)]; })")
-        body = page.eval("Math.round(document.querySelector('#details .details-body').clientWidth)")
-        s.check(len(boxes) == 3 and all(b[2] >= body - 60 for b in boxes) and boxes[1][0] >= boxes[0][1] and boxes[2][0] >= boxes[1][1],
-                "the screenshots one under the other, each the dialog's width", f"{boxes} in {body}")
-        page.shot("details-shots")
+        boxes = page.eval("[...document.querySelectorAll('#details .strip-shots img')].map(i => { const b = i.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom), Math.round(b.width), Math.round(b.left)]; })")
+        body = page.eval("Math.round(document.querySelector('#details .strip-shots').clientWidth)")
+        s.check(len(boxes) == 3 and boxes[0][2] == 240 + 2 and boxes[1][2] == 480 + 2 and boxes[2][2] == body and boxes[1][0] >= boxes[0][1] and boxes[2][0] >= boxes[1][1]
+                and len({b[3] for b in boxes}) == 1, "the screenshots one under the other at the left: 240 and 480 at their sizes, 1600 made smaller to fit", f"{boxes} in {body}")
+        page.shot("details-shots-small")
+        page.eval("document.querySelector('#details .strip-shots img:last-child').scrollIntoView()")
+        page.shot("details-shots-large")
+        moved = page.eval("Math.round(document.getElementById('details').getBoundingClientRect().bottom - document.getElementById('details-status').getBoundingClientRect().bottom)")
+        s.check(moved <= 2, "the status bar stays at the bottom while the content scrolls", moved)
+        page.eval("document.querySelector('#details .details-body').scrollTo(0, 1e6)")
+        page.shot("details-status")
+        # a click on a screenshot does nothing: no dialog, no new window, no pointer
+        page.click(".strip-shots img")
+        time.sleep(0.5)
+        opened = page.eval("[...document.querySelectorAll('dialog[open]')].map(d => d.id).join()")
+        cursor = page.eval("getComputedStyle(document.querySelector('.strip-shots img')).cursor")
+        s.check(opened == "details" and cursor != "pointer", "a click on a screenshot opens nothing (no pointer cursor)", f"{opened} {cursor}")
         page.eval("document.querySelector('#details .details-body').scrollTop = 0")
-        page.click(".strip-shots button")
-        page.wait("the large picture", "document.getElementById('viewer').open && document.querySelector('#viewer img').naturalWidth === 480", timeout=10)
-        page.key("ArrowRight")
-        page.wait("the next picture", "document.querySelector('#viewer .dialog-head h2').textContent === 'Screen 2'", timeout=5)
-        page.shot("picture")
-        page.key("Escape")
-        page.wait("the picture closed", "!document.getElementById('viewer').open", timeout=5)
 
     with s.step("WUI: Versions (Right on the tabs), Make active 1.0 and back to 2.2"):
         page.eval("document.getElementById('tab-overview').focus()")

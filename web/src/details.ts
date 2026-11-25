@@ -1,6 +1,7 @@
 // The details window (spec 6.4) in agoratool's look (the owner,
-// 2026-11-22): a header with the app's icon, its title and "by" its
-// publisher, install or update and close; the install line; two tabs,
+// 2026-11-22; 2026-11-25: no header, the title "App Katalog - <app> -
+// <publisher>" in the title bar with the app's icon, a status bar at the
+// bottom); two tabs,
 // Overview (panels: the description, the facts, the registries, the
 // screenshots) and Versions (a row per version: its number and state, its
 // release date, check, trash, download and its changelog); this app's
@@ -16,11 +17,10 @@ import { openRemove } from "./remove.ts";
 import { call, cancel, install, jobFor, onJobs, openApp, registryName, running, state, toast, update } from "./store.ts";
 import {
 	allowedChannels, failureText, keyShort, licenceName, over, permissionsText, phaseText, policies, policyWords,
-	licenceURL, progressOf, proofResult, shortDate, sizeText, titleOf, trustReason, versionState,
+	detailsTitle, licenceURL, progressOf, proofResult, shortDate, sizeText, titleOf, trustReason, versionState,
 } from "./words.ts";
 
 const dialog = document.getElementById("details") as HTMLDialogElement;
-const viewer = document.getElementById("viewer") as HTMLDialogElement;
 let shown: Details | undefined;
 let tab: "overview" | "versions" = "overview";
 let allChannels = false;
@@ -34,10 +34,10 @@ export const detailsOpen = (): boolean => dialog.open;
 export const detailsOnly = new URLSearchParams(location.search).get("details") ?? "";
 
 // framelessDetails: the details window is frameless (desktop-web R401,
-// gui/details.go passes &frameless=1 once it asks for it): the page draws
-// its title bar with the shared component (titlebar.ts), as the main
-// window's: the app's icon, "<App>, App Katalog", close alone, dimmed while
-// inactive; the details' own header keeps its icon, title and "by" line.
+// gui/details.go passes &frameless=1): the page draws its title bar with
+// the shared component (titlebar.ts), as the main window's: the app's
+// icon, detailsTitle, close alone, dimmed while inactive. The WUI's dialog
+// has a head line of the same: the icon, the title, close.
 const framelessDetails = !!detailsOnly && new URLSearchParams(location.search).get("frameless") === "1";
 let titleBar: HTMLElement | undefined;
 
@@ -121,42 +121,45 @@ function showTab(next: "overview" | "versions", focus: boolean): void {
 	if (focus) (dialog.querySelector(`[role=tab][aria-selected=true]`) as HTMLElement | null)?.focus();
 }
 
-// draw draws the window: the header (the icon, the title over "by" the
-// publisher, close: no install or update there, the row's and Versions'
-// icons install, Ctrl+Enter here too: the owner, 2026-11-23), the job's
-// progress, the tabs.
+// draw draws the window: the title bar (the GUI's window, frameless) or
+// the dialog's head line (the WUI): the app's icon, the title, close; the
+// tabs right under it, the job's progress or notes, the tab's body, then
+// the status bar (empty for now: the owner, 2026-11-25).
 function draw(): void {
 	const details = shown!;
-	const title = titleOf(details);
-	if (detailsOnly) document.title = `${title}, App Katalog`; // the details window's title (its engine shows the page's)
-	const by = details.publisher_name || details.publisher;
-	const head = h("div", { class: "dialog-head details-head" }, picture(details.icon, title, "icon-head", details.id),
-		h("div", { class: "head-title" }, h("h2", { id: "details-title" }, title), h("div", { class: "by", id: "details-by" }, "by ", by)),
-		framelessDetails ? null : iconButton("close", "Close", () => dialog.close(), { id: "details-close" }, "Close (Escape)"));
-	let bar: HTMLElement | null = null;
+	const title = detailsTitle(details);
+	if (detailsOnly) document.title = title; // the details window's title (its engine shows the page's)
+	let bar: HTMLElement;
 	if (framelessDetails) {
 		// made once (its listeners), its icon and title brought up to date
 		titleBar ??= mountTitleBar(h("header", { class: "details-titlebar" }), {
-			icon: picture(details.icon, title, "", details.id), title: `${title}, App Katalog`, controls: ["close"], // desktopWeb.close()
+			icon: h("span"), title, titleID: "details-title", controls: ["close"], // desktopWeb.close()
 			dimInactive: true,
 		});
-		titleBar.querySelector(".title-text")!.textContent = `${title}, App Katalog`;
+		titleBar.querySelector(".brand")!.firstElementChild!.replaceWith(picture(details.icon, titleOf(details), "", details.id));
+		titleBar.querySelector(".title-text")!.textContent = title;
 		bar = titleBar;
+	} else {
+		bar = h("div", { class: "dialog-head details-head" }, picture(details.icon, titleOf(details), "", details.id),
+			h("h2", { id: "details-title" }, title),
+			iconButton("close", "Close", () => dialog.close(), { id: "details-close" }, "Close (Escape)"));
 	}
 
 	const progress = h("div", { class: "head-actions", id: "details-progress" });
 	const tabs = h("div", { role: "tablist", "aria-label": "Details" },
 		h("button", { type: "button", role: "tab", id: "tab-overview", "aria-selected": String(tab === "overview"), tabindex: tab === "overview" ? 0 : -1, onclick: () => showTab("overview", true) }, "Overview"),
 		h("button", { type: "button", role: "tab", id: "tab-versions", "aria-selected": String(tab === "versions"), tabindex: tab === "versions" ? 0 : -1, onclick: () => showTab("versions", true) }, "Versions"));
-	const body = h("div", { class: "dialog-body details-body", role: "tabpanel", "aria-labelledby": "tab-" + tab });
+	// focusable: the keys scroll it (the screenshots take no focus now)
+	const body = h("div", { class: "dialog-body details-body", role: "tabpanel", "aria-labelledby": "tab-" + tab, tabindex: 0 });
 	if (tab === "overview") overview(body, details);
 	else versions(body, details);
-	dialog.replaceChildren(...(bar ? [bar] : []), head, progress, tabs, body);
+	const status = h("footer", { class: "statusbar", id: "details-status" });
+	dialog.replaceChildren(bar, tabs, progress, body, status);
 	drawProgress();
 }
 
 
-// drawProgress draws, under the header, this app's job's progress, its
+// drawProgress draws, under the tabs, this app's job's progress, its
 // failure or its notes.
 function drawProgress(): void {
 	const details = shown;
@@ -242,11 +245,15 @@ function overview(body: HTMLElement, details: Details): void {
 
 	const shots = details.screenshots ?? [];
 	if (shots.length) {
+		// each at its own size, one image pixel a CSS pixel (the format gives
+		// no scale), only made smaller to fit the width; a click does nothing
+		// (the owner, 2026-11-25)
 		const strip = h("div", { class: "strip-shots", role: "list", "aria-label": "Screenshots" });
 		shots.forEach((shot, index) => {
-			const thumb = h("button", { type: "button", role: "listitem", title: shot.caption || `Screenshot ${index + 1}`, "aria-label": shot.caption || `Screenshot ${index + 1}`, onclick: () => openViewer(index) },
-				h("img", { src: `/media/${shot.media}.png`, alt: shot.caption ?? "", loading: "lazy" }));
-			strip.append(thumb);
+			strip.append(h("img", {
+				role: "listitem", src: `/media/${shot.media}.png`, alt: shot.caption || `Screenshot ${index + 1}`, title: shot.caption || undefined, loading: "lazy",
+				width: shot.width || undefined, height: shot.height || undefined,
+			}));
 		});
 		body.append(panel("panel-screenshots", strip));
 	}
@@ -298,40 +305,6 @@ async function acceptKey(details: Details, key: string): Promise<void> {
 		refreshDetails();
 	}
 }
-
-// --- the large picture, Left/Right --------------------------------------------------
-
-let viewing = 0;
-function openViewer(index: number): void {
-	viewing = index;
-	drawViewer();
-	if (!viewer.open) viewer.showModal();
-}
-function drawViewer(): void {
-	const shots = shown?.screenshots ?? [];
-	const shot = shots[viewing];
-	if (!shot) return;
-	viewer.replaceChildren(
-		h("div", { class: "dialog-head" }, h("h2", {}, shot.caption || `Screenshot ${viewing + 1}`), button("Close", () => viewer.close(), { title: "Close (Escape)" })),
-		h("div", { class: "dialog-body" }, h("img", { src: `/media/${shot.media}.png`, alt: shot.caption ?? "" })),
-		h("div", { class: "dialog-foot" }, h("span", { class: "muted" }, `${viewing + 1} of ${shots.length}`),
-			button("Previous", () => step(-1), { disabled: viewing === 0, title: "Previous (Left)" }),
-			button("Next", () => step(1), { disabled: viewing === shots.length - 1, title: "Next (Right)" })));
-}
-function step(by: number): void {
-	const shots = shown?.screenshots ?? [];
-	viewing = Math.max(0, Math.min(shots.length - 1, viewing + by));
-	drawViewer();
-}
-viewer.addEventListener("keydown", (event) => {
-	if (event.key === "ArrowLeft") {
-		event.preventDefault();
-		step(-1);
-	} else if (event.key === "ArrowRight") {
-		event.preventDefault();
-		step(1);
-	}
-});
 
 // --- Versions -----------------------------------------------------------------------
 

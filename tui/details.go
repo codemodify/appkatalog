@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"github.com/codemodify/appkatalog/akapi"
-	colors "goframework.io/terminal-colors"
 	ui "goframework.io/terminal-ui"
 	widgets "goframework.io/terminal-ui-widgets"
 	"goframework.io/terminal-ui-widgets/markdown"
@@ -34,11 +33,6 @@ type details struct {
 	loaded bool
 	dialog *widgets.Dialog
 
-	icon      *widgets.Image
-	tile      *widgets.Label // the letter tile while the icon loads, or when there is none
-	iconBox   *ui.Flex
-	appTitle  *widgets.Label
-	publisher *widgets.Label
 	phase     *widgets.Label
 	bar       *widgets.ProgressBar
 	cancelJob *widgets.Button
@@ -92,26 +86,10 @@ func (thisRef *view) openDetails(id string) *details {
 
 func (thisRef *details) show() {
 	view := thisRef.view
-	// the head: the icon, the title, "by" the publisher
-	thisRef.tile = widgets.NewLabel(" " + strings.ToUpper(firstLetter(titleOf(thisRef.data.Row))) + " ")
-	thisRef.tile.SetTone(widgets.ToneAccent)
-	thisRef.icon = widgets.NewImage(nil)
-	thisRef.icon.SetWidth(ui.Cells(6))
-	thisRef.icon.SetHeight(ui.Cells(3))
-	thisRef.icon.SetHidden(true)
-	thisRef.iconBox = ui.Column(thisRef.tile, thisRef.icon)
-	thisRef.iconBox.SetWidth(ui.Cells(6))
-	thisRef.appTitle = widgets.NewLabel(titleOf(thisRef.data.Row))
-	thisRef.appTitle.SetTextStyle(ui.Style{Attributes: colors.Bold})
-	thisRef.publisher = widgets.NewLabel("")
-	thisRef.publisher.SetTone(widgets.ToneMuted)
-	// (no install line: the row has it; the owner, 2026-11-22)
-	names := ui.Column(thisRef.appTitle, thisRef.publisher)
-	names.SetWidth(ui.Fill(1))
-	// no Install or Update in the head (the owner, 2026-11-23): the row's
-	// button and Versions' install; Ctrl+Enter here too; the job under it
-	head := ui.Row(thisRef.iconBox, names)
-	head.SetGap(2)
+	// no head (the owner, 2026-11-25): the dialog's title says "App
+	// Katalog - <app> - <publisher>", the tabs right under it; no Install
+	// or Update (2026-11-23): the row's button and Versions' install,
+	// Ctrl+Enter here too; the job's progress and notes under the tabs' bar
 
 	thisRef.phase = widgets.NewLabel("")
 	thisRef.bar = widgets.NewProgressBar()
@@ -144,13 +122,18 @@ func (thisRef *details) show() {
 	thisRef.tabs.SetTabTip(0, "Overview: the description, screenshots, permissions, data, links (Left, Right)")
 	thisRef.tabs.SetTabTip(1, "Versions: the channel, updates, every version (Left, Right)")
 
-	content := ui.Column(head, thisRef.progress, thisRef.failed, thisRef.tabs)
+	// the status line at the bottom, as the main window's footer: empty for
+	// now (the owner, 2026-11-25), shown when the terminal has room
+	size := view.app.Size()
+	status := ui.Row()
+	status.SetHeight(ui.Cells(1))
+	status.SetHidden(size.Height < 24)
+	content := ui.Column(thisRef.progress, thisRef.failed, thisRef.tabs, status)
 	content.SetGap(1)
 	content.SetHeight(ui.Fill(1))
 	close := widgets.NewButton("Close", func() { thisRef.dialog.Close() })
-	thisRef.dialog = widgets.ShowDialog(view.app, titleOf(thisRef.data.Row), content, close)
+	thisRef.dialog = widgets.ShowDialog(view.app, detailsTitle(thisRef.data.Row), content, close)
 	thisRef.dialog.SetClosable(true)
-	size := view.app.Size()
 	thisRef.dialog.SetWidth(ui.Cells(min(max(size.Width-4, 40), 110)))
 	thisRef.dialog.SetHeight(ui.Cells(min(max(size.Height-2, 16), 42)))
 	thisRef.dialog.OnClose(func() {
@@ -182,14 +165,6 @@ func (thisRef *details) show() {
 	thisRef.showJob()
 }
 
-// firstLetter is the letter of a title's tile.
-func firstLetter(text string) string {
-	for _, r := range text {
-		return string(r)
-	}
-	return "?"
-}
-
 // reload asks the daemon for the app's details again.
 func (thisRef *details) reload() {
 	id := thisRef.id
@@ -212,24 +187,9 @@ func (thisRef *details) reload() {
 	}, nil)
 }
 
-// showRow shows the head and the actions as the app stands.
+// showRow shows the title as the app stands.
 func (thisRef *details) showRow() {
-	view, row := thisRef.view, thisRef.data.Row
-	thisRef.appTitle.SetText(titleOf(row))
-	thisRef.dialog.SetTitle(titleOf(row))
-	publisher := row.PublisherName
-	if publisher == "" {
-		publisher = row.Publisher
-	}
-	thisRef.publisher.SetText("by " + publisher)
-	if row.Icon != "" && thisRef.icon.Source() == nil {
-		view.picture(row.Icon, func(picture image.Image) {
-			thisRef.icon.SetImage(picture)
-			thisRef.icon.SetAlt(titleOf(row) + "'s icon")
-			thisRef.icon.SetHidden(false)
-			thisRef.tile.SetHidden(true)
-		})
-	}
+	thisRef.dialog.SetTitle(detailsTitle(thisRef.data.Row))
 }
 
 // mainPressed is the app's main action: Install, Update, Open.
@@ -271,6 +231,7 @@ func (thisRef *details) buildOverview() ui.Widget {
 	thisRef.description.SetLinkMode(markdown.LinksShown)
 	thisRef.shots = ui.Column() // one under the other (the owner, 2026-11-23)
 	thisRef.shots.SetGap(1)
+	thisRef.shots.SetAlign(ui.Start) // each its own width, at the left (2026-11-25)
 	thisRef.shots.SetHidden(true)
 	thisRef.permissions = widgets.NewLabel("")
 	thisRef.permissions.SetWrap(true)
@@ -757,100 +718,29 @@ func (thisRef *versionRow) set(version akapi.VersionInfo, pins []akapi.Pin, late
 	thisRef.pins.SetHidden(len(dirs) == 0)
 }
 
-// thumb is a screenshot in the Overview's strip: a picture, focusable;
-// Enter or a click opens it large.
+// thumb is a screenshot in the Overview's strip: a picture at its own
+// size in cells (the terminal's cell in pixels), only made smaller to fit,
+// its caption under it; focusable (Tab scrolls to it), a click or a
+// key does nothing (the owner, 2026-11-25).
 type thumb struct {
 	*ui.Flex
-	details *details
-	index   int
 	picture *widgets.Image
 }
 
 func newThumb(details *details, index int) *thumb {
 	shot := details.data.Screenshots[index]
-	made := &thumb{details: details, index: index, picture: widgets.NewImage(nil)}
-	made.picture.SetWidth(ui.Fill(1))
-	made.picture.SetHeight(ui.Cells(8)) // a whole one fits an 80x25 terminal
+	made := &thumb{picture: widgets.NewImage(nil)}
 	caption := shot.Caption
 	if caption == "" {
 		caption = "Screenshot"
 	}
 	made.picture.SetAlt(caption)
-	made.Flex = ui.Column(made.picture)
-	made.SetBorder(true, caption)
+	// the caption under it (a frame's title would be cut to a small one's width)
+	label := widgets.NewLabel(caption)
+	label.SetTone(widgets.ToneMuted)
+	made.Flex = ui.Column(made.picture, label)
+	made.SetAlign(ui.Start)
 	made.SetFocusable(true)
 	details.view.picture(shot.Media, made.picture.SetImage)
 	return made
-}
-
-func (thisRef *thumb) Handle(event ui.Event) bool {
-	switch event := event.(type) {
-	case ui.Key:
-		if event.Matches("enter") || event.Matches("space") {
-			thisRef.details.openShot(thisRef.index)
-			return true
-		}
-	case ui.Mouse:
-		if event.Button == ui.MouseLeft && event.Action == ui.MouseRelease {
-			thisRef.details.openShot(thisRef.index)
-			return true
-		}
-		return event.Button == ui.MouseLeft
-	}
-	return false
-}
-
-// openShot opens a screenshot large, inside the window (spec 6.4), with
-// its caption; Left and Right show the one before and after.
-func (thisRef *details) openShot(index int) *widgets.Dialog {
-	view := thisRef.view
-	shots := thisRef.data.Screenshots
-	if index < 0 || index >= len(shots) {
-		return nil
-	}
-	size := view.app.Size()
-	picture := widgets.NewImage(nil)
-	picture.SetWidth(ui.Fill(1))
-	picture.SetHeight(ui.Fill(1))
-	caption := widgets.NewLabel("")
-	caption.SetAlign(ui.Center)
-	caption.SetWidth(ui.Fill(1))
-	at := index
-	var dialog *widgets.Dialog
-	show := func() {
-		shot := shots[at]
-		text := shot.Caption
-		if text == "" {
-			text = "Screenshot"
-		}
-		caption.SetText(text + "  (" + itoa(at+1) + " of " + itoa(len(shots)) + ")")
-		picture.SetAlt(text)
-		picture.SetImage(nil)
-		view.picture(shot.Media, picture.SetImage)
-	}
-	step := func(by int) {
-		at = (at + by + len(shots)) % len(shots)
-		show()
-	}
-	previous := widgets.NewButton("Previous", func() { step(-1) })
-	next := widgets.NewButton("Next", func() { step(+1) })
-	close := widgets.NewButton("Close", func() { dialog.Close() })
-	content := ui.Column(picture, caption)
-	content.SetHeight(ui.Fill(1))
-	dialog = widgets.ShowDialog(view.app, "Screenshots of "+titleOf(thisRef.data.Row), content, previous, next, close)
-	dialog.SetClosable(true)
-	dialog.SetWidth(ui.Cells(min(max(size.Width-2, 30), 140)))
-	dialog.SetHeight(ui.Cells(min(max(size.Height-2, 10), 50)))
-	dialog.AddCommand(ui.Command{Name: "shot.previous", Keys: []string{"left"}, Hidden: true, Run: func() { step(-1) }})
-	dialog.AddCommand(ui.Command{Name: "shot.next", Keys: []string{"right"}, Hidden: true, Run: func() { step(+1) }})
-	show()
-	return dialog
-}
-
-// itoa is a number in words' digits.
-func itoa(n int) string {
-	if n < 10 {
-		return string(rune('0' + n))
-	}
-	return itoa(n/10) + string(rune('0'+n%10))
 }

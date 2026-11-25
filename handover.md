@@ -603,6 +603,17 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   daemon and CLI now get HTTPS_PROXY/HTTP_PROXY=127.0.0.1:9 (OFFLINE in
   e2e/smoke/w11.py), as on desk; the proof now reads "unreachable"
   (gate-r401c PASS).
+- **2026-11-25, the details as the owner asked:** the title "App Katalog -
+  <app> - <publisher>" (words.ts/words.go detailsTitle) in the GUI window's
+  title, its page title bar (with the app's icon), the WUI dialog's head
+  line and the TUI dialog's title; the big header (icon, name, by) gone,
+  the tabs right under the title, the job's notes under the tabs;
+  screenshots at their own size (an image pixel a CSS pixel, max-width
+  100%, left-aligned, stacked; the TUI's at their size in cells, caption
+  under), a click opens nothing (the viewer and the TUI's openShot gone);
+  an empty status bar at the bottom (main footer's 40 px plus its line;
+  TUI: an empty bottom line when 24+ rows). The tab panel is focusable
+  (keys scroll it). Gate offline (pretry --offline, the owner's rule).
 
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS

@@ -153,7 +153,7 @@ def smoke_gui(s, home, work, publish, release, run, offline):
         gui.key("Return")
         details = s.wait("the details window", lambda: next((w for w in gui.windows() if w["id"] != main_id), None), timeout=30,
                          seen=lambda: [w["caption"] for w in gui.windows()])
-        titled = s.wait("its title: the app's, App Katalog's", lambda: next((w for w in gui.windows() if w["id"] == details["id"] and w["caption"].startswith("Hello")), None),
+        titled = s.wait("its title: the app's, App Katalog's", lambda: next((w for w in gui.windows() if w["id"] == details["id"] and w["caption"] == "App Katalog - Hello - Example"), None),
                         timeout=20, seen=lambda: [w["caption"] for w in gui.windows()])
         s.check("App Katalog" in titled["caption"], "its title", titled["caption"])
         s.note(f"gui: the details window {details['frame'][2]}x{details['frame'][3]}, the main {gui.window()['frame'][2]}x{gui.window()['frame'][3]}")
@@ -173,14 +173,15 @@ def smoke_gui(s, home, work, publish, release, run, offline):
         in_details("Right")
         time.sleep(1.5)
         gui.shot("details-versions", window=details)
-        # the screenshots, one under the other: back on Overview, Tab
-        # through the facts' links to the first, which the page scrolls to
+        # the screenshots at their own sizes, one under the other, and the
+        # status bar: back on Overview, Tab to its panel, End scrolls down
         in_details("Left")
         time.sleep(0.5)
-        for _ in range(6):
-            in_details("Tab")
+        in_details("Tab")
+        in_details("End")
         time.sleep(1)
         gui.shot("details-shots", window=details)
+        in_details("Home")
         # modal (R400): the main window's keys do nothing while the details are open
         before = grab(s, gui, "details-main-before")
         s.session.msg(f"[con_id={main_id}] focus")
@@ -398,7 +399,7 @@ def kwin_details(s, out, program):
     press("click", mx + 60, my + 16)  # the title bar's brand: the window active, the list's focus kept
     time.sleep(1)
     press("key", "Return")
-    details = s.wait("the details window", lambda: next((v for k, v in windows().items() if k.startswith("Hello")), None), timeout=30, seen=windows)
+    details = s.wait("the details window", lambda: next((v for k, v in windows().items() if k == "App Katalog - Hello - Example"), None), timeout=30, seen=windows)
     title = next(k for k, v in windows().items() if v == details)
     s.check("App Katalog" in title, "its title", title)
     time.sleep(3)

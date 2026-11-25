@@ -206,6 +206,16 @@ func titleOf(row akapi.Row) string {
 	return row.ID
 }
 
+// detailsTitle is the details' title (the owner, 2026-11-25): "App Katalog
+// - <app> - <publisher>", as the page's (web/src/words.ts detailsTitle).
+func detailsTitle(row akapi.Row) string {
+	publisher := row.PublisherName
+	if publisher == "" {
+		publisher = row.Publisher
+	}
+	return "App Katalog - " + titleOf(row) + " - " + publisher
+}
+
 // policyWords are the update policies as Versions offers them.
 func policyWords(hold string) []string {
 	held := "Hold at the active version"

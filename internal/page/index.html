@@ -163,7 +163,11 @@
     .failure { grid-column: 2 / span 2; color: var(--danger); display: flex; gap: 10px; align-items: center; }
     .failure span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-    footer { display: flex; align-items: center; gap: 12px; padding: 6px 12px; flex: none; color: var(--muted); }
+    footer { display: flex; align-items: center; gap: 12px; padding: 6px 12px; flex: none; color: var(--muted); min-height: 40px; box-sizing: border-box; }
+    /* the details' status bar: the main window's (its height, the line over it, its colours), empty for now */
+    #details footer.statusbar { background: var(--bg); border-top: 1px solid var(--line); min-height: 41px; }
+    /* the tab's panel takes the keys that scroll it (Tab to it, then the arrows, Page Up/Down, Home, End) */
+    .details-body:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: -2px; }
     #storage-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
     dialog { border: var(--border-width) solid var(--window-border); border-radius: var(--radius); overflow: hidden; padding: 0; background: var(--view); color: var(--text); box-shadow: var(--shadow); }
@@ -186,14 +190,9 @@
     .icon-small { width: 26px; height: 26px; border-radius: 6px; object-fit: contain; flex: none; }
     .icon-small.tile .mono { font-size: 9px; }
     .head-icons { display: flex; gap: 2px; align-items: center; }
-    /* the details in agoratool's look: a header (icon, title, by), panels, a versions table */
-    .details-head { padding-top: 10px; padding-bottom: 10px; }
-    .dialog-head .icon-head { width: 44px; height: 44px; border-radius: 9px; object-fit: contain; flex: none; }
-    .dialog-head .icon-head.tile .mono { font-size: 15px; }
+    /* the details in agoratool's look: a title line (icon, title, close), the tabs, panels, a versions table */
+    .details-head img, .details-head .tile { width: 20px; height: 20px; border-radius: 4px; object-fit: contain; flex: none; }
     .version-icons .slot { width: 30px; height: 28px; flex: none; }
-    .head-title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-    .head-title h2 { font-size: 16px; }
-    .head-title .by { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .details-body { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; }
     .panel { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 8px 12px; flex: none; }
     .panel-description .summary { margin: 0 0 6px; font-weight: 600; }
@@ -231,9 +230,10 @@
     [role=tab] { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 6px 14px; color: var(--muted); }
     [role=tab][aria-selected=true] { border-bottom-color: var(--pick-ring); color: var(--text); }
     /* the screenshots one under the other, the dialog's width each, in its scroll (the owner, 2026-11-23) */
-    .strip-shots { display: flex; flex-direction: column; gap: 8px; padding: 6px 0; }
-    .strip-shots button { padding: 0; border-radius: var(--radius-sm); overflow: hidden; width: 100%; border: 1px solid var(--line); background: var(--view); }
-    .strip-shots img { display: block; width: 100%; height: auto; }
+    /* the screenshots one under the other, each at its own size (an image pixel a CSS pixel),
+       only made smaller to fit; a click does nothing (the owner, 2026-11-25) */
+    .strip-shots { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 6px 0; }
+    .strip-shots img { display: block; max-width: 100%; width: auto; height: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--view); box-sizing: border-box; }
     .description { max-width: 860px; }
     .description h1 { font-size: 18px; } .description h2 { font-size: 16px; }
     .facts p { margin: 4px 0; }
@@ -251,8 +251,6 @@
     .version .notes { margin: 4px 0 4px 12px; padding: 4px 10px; border-left: 3px solid var(--line); }
     .version .line .grow { flex: 1; }
     .version details { margin: 2px 0 0 0; color: var(--muted); }
-    #viewer { max-width: calc(100vw - 40px); max-height: calc(100vh - 40px); }
-    #viewer img { display: block; max-width: min(1000px, calc(100vw - 80px)); max-height: calc(100vh - 200px); margin: auto; }
     /* Settings in agoratool's look: groups with a title bar, grey
        sublabels, pickers whose buttons preview what they pick */
     #settings .dialog-body { display: flex; flex-direction: column; gap: 4px; padding: 6px 6px; }
@@ -330,7 +328,6 @@
   <dialog id="details" aria-labelledby="details-title"></dialog>
   <dialog id="settings" aria-labelledby="settings-title"></dialog>
   <dialog id="remove" aria-labelledby="remove-title"></dialog>
-  <dialog id="viewer" aria-label="Screenshot"></dialog>
   <dialog id="ask" aria-labelledby="ask-title"></dialog>
   <dialog id="first-install" aria-labelledby="first-install-title"></dialog>
   <dialog id="confirm" aria-labelledby="confirm-title"></dialog>
