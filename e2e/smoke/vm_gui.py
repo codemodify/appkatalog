@@ -371,6 +371,19 @@ def xwd_rgb(data):
     return width, height, pixel
 
 
+def blue_in(data):
+    """Whether an xwd picture (32 bits a pixel, BGRX) holds desktop-web's
+    default border blue, #80a5d6, anywhere."""
+    head = struct.unpack(">25I", data[:100])
+    at = head[0] + head[19] * 12
+    found = data.find(b"\xd6\xa5\x80", at)
+    while found >= 0:
+        if (found - at) % 4 == 0:
+            return True
+        found = data.find(b"\xd6\xa5\x80", found + 1)
+    return False
+
+
 def edges(picture, colour=FRAME_BORDER, depth=8):
     """How many pixels of colour lie in from each edge (left, top, right,
     bottom) at the middle of that edge."""
@@ -485,7 +498,7 @@ def kwin_details(s, out, program, gui_env=None):
         with contextlib.suppress(OSError, ValueError):
             os.kill(int(pid), signal.SIGTERM)  # it alone: its group is KWin's
     s.wait("the session's GUI gone", lambda: not windows(), timeout=20, seen=windows)
-    report, missing, thin = [], [], []
+    report, wrong = [], []
 
     def capture(wid, box):
         """The window's picture: xwd of it (rootless Xwayland has no root
@@ -499,7 +512,19 @@ def kwin_details(s, out, program, gui_env=None):
             info = subprocess.run(["xwininfo", "-id", wid], env=env, capture_output=True, text=True, timeout=60).stdout
             raise AssertionError(f"xwd of {wid}: exit {done.returncode} {done.stderr.decode(errors='replace')[-400:]!r}; {info[-600:]!r}")
         width, height, pixel = xwd_rgb(done.stdout)
-        return width, height, pixel, xwd_png(done.stdout)
+        return width, height, pixel, xwd_png(done.stdout), done.stdout
+
+    def bad_edges(name, scale, runs, picture):
+        """What is wrong with a window's frame at a scale (R402): an edge
+        under the configured 2 DIP, right or bottom other than left or top
+        (or one pixel wider), desktop-web's default blue anywhere."""
+        least = int(2 * float(scale))
+        wrong = [f"{name}@{scale} {edge} {run} under {least}" for edge, run in runs.items() if run < least]
+        wrong += [f"{name}@{scale} {edge} {runs[edge]} for {runs[other]}" for edge, other in (("right", "left"), ("bottom", "top"))
+                  if runs[edge] not in (runs[other], runs[other] + 1)]
+        if blue_in(picture[4]):
+            wrong.append(f"{name}@{scale} the default blue (#80a5d6)")
+        return wrong
 
     for scale in ("1", "1.25", "1.5", "2"):
         # (outside the results: they are fetched as a tar, which takes no absolute link)
@@ -525,8 +550,7 @@ def kwin_details(s, out, program, gui_env=None):
             (s.out / f"gui-kwin-scale-{scale}-main.png").write_bytes(picture[3])
             runs = edges(picture)
             report.append(f"main@{scale} {main[3]}x{main[4]} {runs}")
-            missing += [f"main@{scale} {edge}" for edge, run in runs.items() if run == 0]
-            thin += [f"main@{scale} {edge} {runs[edge]} of {runs[other]}" for edge, other in (("right", "left"), ("bottom", "top")) if runs[edge] < runs[other]]
+            wrong += bad_edges("main", scale, runs, picture)
             _, mx, my, mw, mh = main
             press("click", mx + mw // 4, my + 8)  # the title bar: the window active, the list's focus kept
             time.sleep(1)
@@ -538,8 +562,7 @@ def kwin_details(s, out, program, gui_env=None):
             (s.out / f"gui-kwin-scale-{scale}-details.png").write_bytes(picture[3])
             druns = edges(picture)
             report.append(f"details@{scale} {details[3]}x{details[4]} {druns}")
-            missing += [f"details@{scale} {edge}" for edge, run in druns.items() if run == 0]
-            thin += [f"details@{scale} {edge} {druns[edge]} of {druns[other]}" for edge, other in (("right", "left"), ("bottom", "top")) if druns[edge] < druns[other]]
+            wrong += bad_edges("details", scale, druns, picture)
         finally:
             with contextlib.suppress(OSError):
                 os.killpg(proc.pid, signal.SIGTERM)
@@ -549,12 +572,10 @@ def kwin_details(s, out, program, gui_env=None):
                 os.killpg(proc.pid, signal.SIGKILL)
         s.wait(f"its windows gone at scale {scale}", lambda: not windows(), timeout=20, seen=windows)
     s.note("kwin: the frameless border's pixels in from each edge: " + "; ".join(report))
-    # at 1 checked; at a fractional scale noted until desktop-web's fat
-    # frame keeps its right and bottom insets (fat-native's
-    # inside_border_insets in DIP: the browser view's pixels round over them)
-    s.check(not [m for m in missing if "@1 " in m], "the frameless border on all four edges of both windows at scale 1", f"missing: {missing}")
-    if missing or thin:
-        s.note(f"kwin: desktop-web's frame thinner or gone on the right or bottom at a fractional scale (framework gap, reported): gone {missing}, thinner {thin}")
+    # desktop-web f72d3c9 (R402): every edge at least the configured
+    # width at every scale, right and bottom as left and top or one pixel
+    # wider, no default blue
+    s.check(not wrong, "the frameless border on all four edges of both windows at scales 1, 1.25, 1.5 and 2 (R402)", f"wrong: {wrong}")
 
 
 def png_of(width, height, rgba):
@@ -606,7 +627,7 @@ def tray_icon(s, out):
 
 
 def smoke_gui_kwin(s, program, home=None):
-    with s.step("GUI under KWin's Wayland with Plasma's variables: it starts, lives, on Xwayland with one frame (R384); the details window frameless with the page's title bar: a drag moves it, its corner resizes it, its close control closes it, its owner blocked (R401); the frameless border on all four edges at scale 1 (1.25, 1.5 and 2 noted)", timeout=900):
+    with s.step("GUI under KWin's Wayland with Plasma's variables: it starts, lives, on Xwayland with one frame (R384); the details window frameless with the page's title bar: a drag moves it, its corner resizes it, its close control closes it, its owner blocked (R401); the frameless border on all four edges at scales 1, 1.25, 1.5 and 2 (R402)", timeout=900):
         if subprocess.run(["sh", "-c", "command -v kwin_wayland"], capture_output=True).returncode != 0:
             s.note("kwin: no kwin_wayland in desk: not run")
             return
