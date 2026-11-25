@@ -199,12 +199,14 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
         # the status bar: the main window's footer's height, the line over it, at the dialog's bottom
         bars = page.eval("(() => { const d = document.getElementById('details').getBoundingClientRect(), b = document.getElementById('details-status')?.getBoundingClientRect(), m = document.querySelector('body > footer').getBoundingClientRect(); return b ? [Math.round(b.height), Math.round(m.height), Math.round(d.bottom - b.bottom), getComputedStyle(document.getElementById('details-status')).borderTopWidth, document.getElementById('details-status').textContent] : null })()")
         s.check(bars and bars[0] == bars[1] + 1 and bars[2] <= 2 and bars[3] == "1px" and bars[4] == "", "the status bar: empty, the main footer's height and a line over it, at the bottom", bars)
-        # the screenshots one under the other, each at its own size (plus its 1 px frame), the large made smaller to fit (the owner, 2026-11-25)
+        # the screenshots one under the other, each at its own size, centred on a black block, the large made smaller to fit (the owner, 2026-11-25)
         page.eval("document.querySelector('#details .strip-shots').scrollIntoView()")
         boxes = page.eval("[...document.querySelectorAll('#details .strip-shots img')].map(i => { const b = i.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom), Math.round(b.width), Math.round(b.left)]; })")
         body = page.eval("Math.round(document.querySelector('#details .strip-shots').clientWidth)")
-        s.check(len(boxes) == 3 and boxes[0][2] == 240 + 2 and boxes[1][2] == 480 + 2 and boxes[2][2] == body and boxes[1][0] >= boxes[0][1] and boxes[2][0] >= boxes[1][1]
-                and len({b[3] for b in boxes}) == 1, "the screenshots one under the other at the left: 240 and 480 at their sizes, 1600 made smaller to fit", f"{boxes} in {body}")
+        s.check(len(boxes) == 3 and boxes[0][2] == 240 and boxes[1][2] == 480 and boxes[1][0] >= boxes[0][1] and boxes[2][0] >= boxes[1][1]
+                and abs(boxes[2][2] - (body - 16)) <= 1 and max(b[3] * 2 + b[2] for b in boxes) - min(b[3] * 2 + b[2] for b in boxes) <= 2, "the screenshots one under the other, centred: 240 and 480 at their sizes, 1600 made smaller to fit", f"{boxes} in {body}")
+        black = page.eval("getComputedStyle(document.querySelector('#details .strip-shots')).backgroundColor")
+        s.check(black == "rgb(0, 0, 0)", "the screenshots' block is black", black)
         page.shot("details-shots-small")
         page.eval("document.querySelector('#details .strip-shots img:last-child').scrollIntoView()")
         page.shot("details-shots-large")

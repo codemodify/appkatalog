@@ -231,9 +231,9 @@
     [role=tab][aria-selected=true] { border-bottom-color: var(--pick-ring); color: var(--text); }
     /* the screenshots one under the other, the dialog's width each, in its scroll (the owner, 2026-11-23) */
     /* the screenshots one under the other, each at its own size (an image pixel a CSS pixel),
-       only made smaller to fit; a click does nothing (the owner, 2026-11-25) */
-    .strip-shots { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 6px 0; }
-    .strip-shots img { display: block; max-width: 100%; width: auto; height: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--view); box-sizing: border-box; }
+       only made smaller to fit, centred on a black block; a click does nothing (the owner, 2026-11-25) */
+    .strip-shots { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px; background: #000; border-radius: var(--radius-sm); }
+    .strip-shots img { display: block; max-width: 100%; width: auto; height: auto; }
     .description { max-width: 860px; }
     .description h1 { font-size: 18px; } .description h2 { font-size: 16px; }
     .facts p { margin: 4px 0; }

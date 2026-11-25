@@ -332,7 +332,7 @@ command -v plasmashell > $out/plasmashell 2>&1
 # outside (kwin_details), until they are done
 env | grep -E '^(DISPLAY|WAYLAND_DISPLAY|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS|XAUTHORITY)=' > $out/env
 echo done > $out/done
-for i in $(seq 300); do [ -e $out/finish ] && break; sleep 1; done
+for i in $(seq 900); do [ -e $out/finish ] && break; sleep 1; done
 """
 
 
@@ -353,7 +353,44 @@ def xwd_png(data):
     return png_of(width, height, bytes(rgba))
 
 
-def kwin_details(s, out, program):
+# KWin's virtual screen: room for a window of 1366x768 at a device scale of 2
+KWIN_SCREEN = (2800, 1600)
+# desktop-web's frameless border: the page's --window-border (light: #b8bdc2), which it reads
+FRAME_BORDER = (0xb8, 0xbd, 0xc2)
+
+
+def xwd_rgb(data):
+    """An xwd picture (32 bits a pixel, ZPixmap) as (width, height, pixel(x, y) -> (r, g, b))."""
+    head = struct.unpack(">25I", data[:100])
+    size, width, height, order, line, ncolors = head[0], head[4], head[5], head[7], head[12], head[19]
+    at = size + ncolors * 12
+
+    def pixel(x, y):
+        p = data[at + y * line + x * 4:at + y * line + x * 4 + 4]
+        return (p[2], p[1], p[0]) if order == 0 else (p[1], p[2], p[3])
+    return width, height, pixel
+
+
+def edges(picture, colour=FRAME_BORDER, depth=8):
+    """How many pixels of colour lie in from each edge (left, top, right,
+    bottom) at the middle of that edge."""
+    width, height, pixel = picture[:3]
+    near = lambda p: all(abs(a - b) <= 24 for a, b in zip(p, colour))
+    runs = {}
+    for name, points in (("left", [(x, height // 2) for x in range(depth)]),
+                         ("top", [(width // 2, y) for y in range(depth)]),
+                         ("right", [(width - 1 - x, height // 2) for x in range(depth)]),
+                         ("bottom", [(width // 2, height - 1 - y) for y in range(depth)])):
+        run = 0
+        for point in points:
+            if not near(pixel(*point)):
+                break
+            run += 1
+        runs[name] = run
+    return runs
+
+
+def kwin_details(s, out, program, gui_env=None):
     """The details window under KWin on Xwayland (R401): frameless, the
     page's title bar; a drag on it moves it, its corner resizes it, its
     close control closes it, and its owner takes no input while it is
@@ -366,7 +403,7 @@ def kwin_details(s, out, program):
     env = dict(os.environ)
     env.update(line.split("=", 1) for line in (out / "env").read_text().splitlines() if "=" in line)
     sh = lambda *args: subprocess.run(list(args), env=env, capture_output=True, text=True, timeout=60).stdout
-    press = lambda *args: sh(str(pointer), "-extent", "1366x768", *map(str, args))
+    press = lambda *args: sh(str(pointer), "-extent", f"{KWIN_SCREEN[0]}x{KWIN_SCREEN[1]}", *map(str, args))
 
     def windows():
         """The program's top-level X windows with a title: {title: (id, x, y, w, h)}, viewable only."""
@@ -437,6 +474,88 @@ def kwin_details(s, out, program):
     s.check("App Katalog" in windows(), "the main window still there")
     shot("details-closed-main", main[0])
 
+    # the frameless border on all four edges of both windows at device
+    # scales 1, 1.25, 1.5 and 2 (the owner's HiDPI Plasma, 2026-11-25: its
+    # right and bottom missing): the GUI again for each, its scale forced
+    # as Plasma's Xft.dpi gives it (desktop-web's CWV_DEVICE_SCALE_FACTOR)
+    if gui_env is None:
+        return
+    pid = (out / "pid").read_text().strip() if (out / "pid").exists() else ""
+    if pid:
+        with contextlib.suppress(OSError, ValueError):
+            os.kill(int(pid), signal.SIGTERM)  # it alone: its group is KWin's
+    s.wait("the session's GUI gone", lambda: not windows(), timeout=20, seen=windows)
+    report, missing, thin = [], [], []
+
+    def capture(wid, box):
+        """The window's picture: xwd of it (rootless Xwayland has no root
+        picture), padded to its box; why not, noted."""
+        for _ in range(20):  # (BadMatch until the compositor has its buffer)
+            done = subprocess.run(["xwd", "-id", wid, "-silent"], env=env, capture_output=True, timeout=60)
+            if len(done.stdout) >= 100:
+                break
+            time.sleep(1)
+        if len(done.stdout) < 100:
+            info = subprocess.run(["xwininfo", "-id", wid], env=env, capture_output=True, text=True, timeout=60).stdout
+            raise AssertionError(f"xwd of {wid}: exit {done.returncode} {done.stderr.decode(errors='replace')[-400:]!r}; {info[-600:]!r}")
+        width, height, pixel = xwd_rgb(done.stdout)
+        return width, height, pixel, xwd_png(done.stdout)
+
+    for scale in ("1", "1.25", "1.5", "2"):
+        # (outside the results: they are fetched as a tar, which takes no absolute link)
+        runtime = Path(f"/var/tmp/appkatalog-kwin-runtime-{os.getpid()}-{scale}")
+        runtime.mkdir(mode=0o700, exist_ok=True)
+        link = runtime / "appkatalog"
+        if not link.exists():
+            link.symlink_to(Path(gui_env["XDG_RUNTIME_DIR"]) / "appkatalog")
+        launch = dict(gui_env)
+        launch.update((k, v) for k, v in env.items() if k in ("DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS"))
+        launch.update(XDG_RUNTIME_DIR=str(runtime), CWV_DEVICE_SCALE_FACTOR=scale)
+        launch.pop("WAYLAND_DISPLAY", None)
+        log = open(out / f"gui-{scale}.log", "wb")
+        proc = subprocess.Popen([str(program)], env=launch, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+        log.close()
+        try:
+            main = s.wait(f"the main window at scale {scale}", lambda: windows().get("App Katalog"), timeout=60, seen=windows)
+            time.sleep(4)
+            main = windows()["App Katalog"]
+            press("click", main[1] + main[3] // 4, main[2] + 8)  # active, in front
+            time.sleep(2)
+            picture = capture(main[0], main[1:])
+            (s.out / f"gui-kwin-scale-{scale}-main.png").write_bytes(picture[3])
+            runs = edges(picture)
+            report.append(f"main@{scale} {main[3]}x{main[4]} {runs}")
+            missing += [f"main@{scale} {edge}" for edge, run in runs.items() if run == 0]
+            thin += [f"main@{scale} {edge} {runs[edge]} of {runs[other]}" for edge, other in (("right", "left"), ("bottom", "top")) if runs[edge] < runs[other]]
+            _, mx, my, mw, mh = main
+            press("click", mx + mw // 4, my + 8)  # the title bar: the window active, the list's focus kept
+            time.sleep(1)
+            press("key", "Return")
+            details = s.wait(f"the details at scale {scale}", lambda: windows().get(title), timeout=30, seen=windows)
+            time.sleep(4)
+            details = windows()[title]
+            picture = capture(details[0], details[1:])
+            (s.out / f"gui-kwin-scale-{scale}-details.png").write_bytes(picture[3])
+            druns = edges(picture)
+            report.append(f"details@{scale} {details[3]}x{details[4]} {druns}")
+            missing += [f"details@{scale} {edge}" for edge, run in druns.items() if run == 0]
+            thin += [f"details@{scale} {edge} {druns[edge]} of {druns[other]}" for edge, other in (("right", "left"), ("bottom", "top")) if druns[edge] < druns[other]]
+        finally:
+            with contextlib.suppress(OSError):
+                os.killpg(proc.pid, signal.SIGTERM)
+            with contextlib.suppress(Exception):
+                proc.wait(10)
+            with contextlib.suppress(OSError):
+                os.killpg(proc.pid, signal.SIGKILL)
+        s.wait(f"its windows gone at scale {scale}", lambda: not windows(), timeout=20, seen=windows)
+    s.note("kwin: the frameless border's pixels in from each edge: " + "; ".join(report))
+    # at 1 checked; at a fractional scale noted until desktop-web's fat
+    # frame keeps its right and bottom insets (fat-native's
+    # inside_border_insets in DIP: the browser view's pixels round over them)
+    s.check(not [m for m in missing if "@1 " in m], "the frameless border on all four edges of both windows at scale 1", f"missing: {missing}")
+    if missing or thin:
+        s.note(f"kwin: desktop-web's frame thinner or gone on the right or bottom at a fractional scale (framework gap, reported): gone {missing}, thinner {thin}")
+
 
 def png_of(width, height, rgba):
     """A PNG of RGBA rows (bytes, 4 a pixel)."""
@@ -487,7 +606,7 @@ def tray_icon(s, out):
 
 
 def smoke_gui_kwin(s, program, home=None):
-    with s.step("GUI under KWin's Wayland with Plasma's variables: it starts, lives, on Xwayland with one frame (R384); the details window frameless with the page's title bar: a drag moves it, its corner resizes it, its close control closes it, its owner blocked (R401)", timeout=360):
+    with s.step("GUI under KWin's Wayland with Plasma's variables: it starts, lives, on Xwayland with one frame (R384); the details window frameless with the page's title bar: a drag moves it, its corner resizes it, its close control closes it, its owner blocked (R401); the frameless border on all four edges at scale 1 (1.25, 1.5 and 2 noted)", timeout=900):
         if subprocess.run(["sh", "-c", "command -v kwin_wayland"], capture_output=True).returncode != 0:
             s.note("kwin: no kwin_wayland in desk: not run")
             return
@@ -514,7 +633,7 @@ def smoke_gui_kwin(s, program, home=None):
                    HTTPS_PROXY="http://127.0.0.1:9", HTTP_PROXY="http://127.0.0.1:9", PATH=f"{s.bins}:/usr/bin:/bin")
         log = open(out / "kwin.log", "wb")
         kwin = subprocess.Popen(["dbus-run-session", "--", "kwin_wayland", "--virtual", "--xwayland", "--no-lockscreen",
-                                 "--no-global-shortcuts", "--socket", "wayland-ak", "--width", "1366", "--height", "768",
+                                 "--no-global-shortcuts", "--socket", "wayland-ak", "--width", str(KWIN_SCREEN[0]), "--height", str(KWIN_SCREEN[1]),
                                  "--exit-with-session", str(script)], env=env, stdout=log, stderr=subprocess.STDOUT,
                                 stdin=subprocess.DEVNULL, start_new_session=True)
         log.close()
@@ -540,7 +659,7 @@ def smoke_gui_kwin(s, program, home=None):
             s.check("== " in props, "its window is an X client (Xwayland)", tree[-800:])
             s.check("_MOTIF_WM_HINTS" in props and "not found" not in props.split("_MOTIF_WM_HINTS", 1)[1].splitlines()[0],
                     "Motif's hints on it: no frame of KWin's (the page draws its own)", props[:800])
-            kwin_details(s, out, program)
+            kwin_details(s, out, program, env)
         finally:
             with contextlib.suppress(OSError):
                 (out / "finish").write_text("finish")

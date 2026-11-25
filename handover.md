@@ -614,6 +614,16 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   an empty status bar at the bottom (main footer's 40 px plus its line;
   TUI: an empty bottom line when 24+ rows). The tab panel is focusable
   (keys scroll it). Gate offline (pretry --offline, the owner's rule).
+- **2026-11-25, the owner's border and screenshots:** the frameless
+  window's border is desktop-web's (fat: fat-native's root box
+  inside_border_insets in DIP, chromium_webview.cpp:355/827, coloured by the
+  page's --window-border via chrome.go:59), not the page's. At a
+  fractional device scale its right/bottom insets come out thinner or gone
+  (KWin Xwayland, CWV_DEVICE_SCALE_FACTOR: details@1.25 right 1 of 3,
+  bottom 0; @1.5 right/bottom 1 of 3; 1 and 2 even): reported to the
+  coordinator for the framework, not hand-rolled. The gate now checks all
+  four edges at scale 1 and notes 1.25/1.5/2 (kwin_details). w11 at 100%:
+  1 px on all four edges. The screenshots: centred on a black block.
 
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS

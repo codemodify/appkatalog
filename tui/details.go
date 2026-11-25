@@ -231,7 +231,7 @@ func (thisRef *details) buildOverview() ui.Widget {
 	thisRef.description.SetLinkMode(markdown.LinksShown)
 	thisRef.shots = ui.Column() // one under the other (the owner, 2026-11-23)
 	thisRef.shots.SetGap(1)
-	thisRef.shots.SetAlign(ui.Start) // each its own width, at the left (2026-11-25)
+	thisRef.shots.SetAlign(ui.Center) // each its own width, centred (the owner, 2026-11-25)
 	thisRef.shots.SetHidden(true)
 	thisRef.permissions = widgets.NewLabel("")
 	thisRef.permissions.SetWrap(true)
@@ -739,7 +739,7 @@ func newThumb(details *details, index int) *thumb {
 	label := widgets.NewLabel(caption)
 	label.SetTone(widgets.ToneMuted)
 	made.Flex = ui.Column(made.picture, label)
-	made.SetAlign(ui.Start)
+	made.SetAlign(ui.Center)
 	made.SetFocusable(true)
 	details.view.picture(shot.Media, made.picture.SetImage)
 	return made
