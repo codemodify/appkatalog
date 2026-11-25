@@ -624,6 +624,11 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   coordinator for the framework, not hand-rolled. The gate now checks all
   four edges at scale 1 and notes 1.25/1.5/2 (kwin_details). w11 at 100%:
   1 px on all four edges. The screenshots: centred on a black block.
+- **2026-11-25, R402 adopted** (desktop-web f72d3c9, 4301bf3): fat wrappers
+  rebuilt (host via try/, desk, w11); the KWin step's edge checks are hard
+  at 1, 1.25, 1.5 and 2 (each edge >= 2 DIP, right/bottom = left/top or +1,
+  no #80a5d6). Gate offline PASS (gate-r404): 2/3/3/4 px all round, details
+  @1.5 right/bottom 4 for 3. R402 closed (goframework 6f0072e).
 
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS
