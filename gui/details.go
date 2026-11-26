@@ -73,7 +73,16 @@ func (thisRef *detailsWindow) show(id, title string) error {
 		made.Close()
 		return err
 	}
-	if err := made.Bind("closeDetails", func() { made.Close() }); err != nil {
+	// closing forgets the window at once: the next show makes a new one
+	// rather than showing one that is going (OnClosed comes later)
+	if err := made.Bind("closeDetails", func() {
+		thisRef.lock.Lock()
+		if thisRef.open == made {
+			thisRef.open = nil
+		}
+		thisRef.lock.Unlock()
+		made.Close()
+	}); err != nil {
 		made.Close()
 		return err
 	}

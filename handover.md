@@ -629,6 +629,24 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   at 1, 1.25, 1.5 and 2 (each edge >= 2 DIP, right/bottom = left/top or +1,
   no #80a5d6). Gate offline PASS (gate-r404): 2/3/3/4 px all round, details
   @1.5 right/bottom 4 for 3. R402 closed (goframework 6f0072e).
+- **2026-11-25, screenshots with a soft shadow** (the owner, F-Droid's look):
+  no black block; each screenshot centred at natural size with
+  --shot-shadow per theme (Light soft; Dark stronger plus a faint light
+  edge; the HC themes a 1 px outline plus shadow), no frame, radius 6 px
+  when Rounded (--radius-shot), 18 px gaps and padding so no shadow is
+  cut. The GUI gate saves Light/Dark x square/rounded through Settings
+  (Save clicked) and shoots the details window in each; the WUI the same
+  by the root's data-theme/data-rounded. The KWin edge check takes the
+  frame's colour from its corner (the kept theme's --window-border).
+- **2026-11-25, row icons reordered** (the owner): run, info, copy,
+  install/update, left to right, the Tab order the same (GUI and WUI; the
+  TUI row has one action button and Copy, unchanged); versions still
+  right-aligned under them; under 360 px the primary action alone. The
+  WUI gate checks the names, positions and Tab order.
+- **2026-11-25, the details window forgotten on close:** closeDetails drops
+  the GUI's reference before closing, so the next open makes a new window
+  (the new desk step's fourth opening sometimes got no window, 2 of 4
+  runs, the main window left blocked; with the change the gate passed).
 
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS

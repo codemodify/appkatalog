@@ -263,9 +263,9 @@ function versionPair(row: Row): HTMLElement {
 }
 
 // actionsOf are the row's actions as icons, always in the same four
-// places: run (installed apps with a menu entry), download or update
-// (disabled while the active version is the newest: the icons keep their
-// columns from row to row), copy the install command, details.
+// places: run (installed apps with a menu entry), details, copy the
+// install command, download or update (disabled while the active version
+// is the newest: the icons keep their columns from row to row).
 function actionsOf(row: Row): HTMLElement {
 	const actions = h("div", { class: "actions" });
 	actions.dataset.primary = mainAction(row, undefined); // a narrow window shows this one alone (index.html)
@@ -275,6 +275,9 @@ function actionsOf(row: Row): HTMLElement {
 	actions.append(iconButton("run", `Start ${titleOf(row)}`, () => openApp(row), { id: "run-" + id, class: "icon-btn run", disabled: !canRun },
 		canRun ? `Start ${titleOf(row)}` + (mainAction(row, undefined) === "open" ? " (Ctrl+Enter)" : "")
 			: installed ? `${titleOf(row)} has no menu entry: run ${row.command || "it"} from a terminal` : "Not installed"));
+	// run, details, copy, then install or update (the owner, 2026-11-25)
+	actions.append(iconButton("info", "Details", () => showDetails(row.id), { id: "info-" + id }, "Details (Enter)"));
+	actions.append(copyButton(installCommand(row.id), { id: "copy-" + id }));
 	if (installed && row.update) {
 		actions.append(iconButton("update", `Update ${titleOf(row)}`, () => update(row.id), { id: "update-" + id, class: "icon-btn update" }, `Update to ${row.latest} (Ctrl+Enter)`));
 	} else if (!installed && row.latest) {
@@ -285,8 +288,6 @@ function actionsOf(row: Row): HTMLElement {
 			{ id: "install-" + id, class: "icon-btn download", disabled: true },
 			installed ? `${titleOf(row)} ${row.active ?? ""} is the newest`.replace("  ", " ") : "No version of it runs here"));
 	}
-	actions.append(copyButton(installCommand(row.id), { id: "copy-" + id }));
-	actions.append(iconButton("info", "Details", () => showDetails(row.id), { id: "info-" + id }, "Details (Enter)"));
 	return actions;
 }
 

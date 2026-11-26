@@ -68,12 +68,14 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
         s.check("2.1" in hello and "2.0" in hello, "hello's version pair, 2.1 -> 2.0", hello)
         s.check(page.eval(f"!!{row(APP)}.querySelector('.installed.old')"), "the installed version red")
         s.check(page.eval(f"{row(APP)}.querySelector('button.update')?.getAttribute('aria-label') === 'Update Hello'"), "the update icon, named Update")
-        # the owner's row (2026-11-22): the title alone, the ID, the install command; icons run, download/update, copy, info; no registry
+        # the owner's row (2026-11-22): the title alone, the ID, the install command; icons run, info, copy, download/update; no registry
         s.check(page.eval(f"{row(APP)}.querySelector('.title').textContent") == "Hello" and APP in hello and f"appk install {APP}" in hello, "hello's three lines", hello)
         s.check("Says hello" not in hello and "Test registry" not in hello and "test.example" not in hello
                 and not page.eval(f"!!{row(APP)}.querySelector('.summary')"), "no summary, no registry on the row", hello)
         names = page.eval(f"[...{row(APP)}.querySelectorAll('.actions button')].map(b => b.getAttribute('aria-label')).join('|')")
-        s.check(names == "Start Hello|Update Hello|Copy the install command|Details", "the row's icons in order, named", names)
+        s.check(names == "Start Hello|Details|Copy the install command|Update Hello", "the row's icons in order (run, info, copy, update: the owner, 2026-11-25), named", names)
+        order = page.eval(f"(() => {{ const b = [...{row(APP)}.querySelectorAll('.actions button')]; const xs = b.map(e => e.getBoundingClientRect().left); return xs.every((x, i) => i === 0 || x > xs[i - 1]) && b.every(e => e.tabIndex >= 0 || e.disabled); }})()")
+        s.check(order, "left to right in that order, the Tab order the same (the DOM's)")
         greet = text_of(page, GREET)
         tip = page.eval(f"{row(GREET)}.querySelector('button.download')?.title ?? ''")
         s.check(page.eval(f"{row(GREET)}.querySelectorAll('.not-installed svg.cross').length") == 3 and "download 8 MB" in tip,
@@ -199,14 +201,23 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
         # the status bar: the main window's footer's height, the line over it, at the dialog's bottom
         bars = page.eval("(() => { const d = document.getElementById('details').getBoundingClientRect(), b = document.getElementById('details-status')?.getBoundingClientRect(), m = document.querySelector('body > footer').getBoundingClientRect(); return b ? [Math.round(b.height), Math.round(m.height), Math.round(d.bottom - b.bottom), getComputedStyle(document.getElementById('details-status')).borderTopWidth, document.getElementById('details-status').textContent] : null })()")
         s.check(bars and bars[0] == bars[1] + 1 and bars[2] <= 2 and bars[3] == "1px" and bars[4] == "", "the status bar: empty, the main footer's height and a line over it, at the bottom", bars)
-        # the screenshots one under the other, each at its own size, centred on a black block, the large made smaller to fit (the owner, 2026-11-25)
+        # the screenshots one under the other, each at its own size, centred, a soft shadow under each, the large made smaller to fit (the owner, 2026-11-25)
         page.eval("document.querySelector('#details .strip-shots').scrollIntoView()")
         boxes = page.eval("[...document.querySelectorAll('#details .strip-shots img')].map(i => { const b = i.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom), Math.round(b.width), Math.round(b.left)]; })")
         body = page.eval("Math.round(document.querySelector('#details .strip-shots').clientWidth)")
         s.check(len(boxes) == 3 and boxes[0][2] == 240 and boxes[1][2] == 480 and boxes[1][0] >= boxes[0][1] and boxes[2][0] >= boxes[1][1]
-                and abs(boxes[2][2] - (body - 16)) <= 1 and max(b[3] * 2 + b[2] for b in boxes) - min(b[3] * 2 + b[2] for b in boxes) <= 2, "the screenshots one under the other, centred: 240 and 480 at their sizes, 1600 made smaller to fit", f"{boxes} in {body}")
-        black = page.eval("getComputedStyle(document.querySelector('#details .strip-shots')).backgroundColor")
-        s.check(black == "rgb(0, 0, 0)", "the screenshots' block is black", black)
+                and abs(boxes[2][2] - (body - 28)) <= 1 and max(b[3] * 2 + b[2] for b in boxes) - min(b[3] * 2 + b[2] for b in boxes) <= 2, "the screenshots one under the other, centred: 240 and 480 at their sizes, 1600 made smaller to fit", f"{boxes} in {body}")
+        look = page.eval("(() => { const strip = getComputedStyle(document.querySelector('#details .strip-shots')), img = getComputedStyle(document.querySelector('#details .strip-shots img')); return [strip.backgroundColor, img.boxShadow, img.borderTopWidth]; })()")
+        s.check(look[0] == "rgba(0, 0, 0, 0)" and "rgba(0, 0, 0" in look[1] and look[2] == "0px", "the screenshots on the page's background, a soft shadow each, no frame", look)
+        # the shadows in Light and Dark, square and rounded (the looks shown as Settings previews them)
+        for theme in ("light", "dark"):
+            for rounded in ("false", "true"):
+                page.eval(f"document.documentElement.dataset.theme = '{theme}'; document.documentElement.dataset.rounded = '{rounded}'; document.querySelector('#details .strip-shots img:nth-child(2)').scrollIntoView({{block: 'center'}})")
+                time.sleep(0.4)
+                radius = page.eval("getComputedStyle(document.querySelector('#details .strip-shots img')).borderTopLeftRadius")
+                s.check(radius == ("6px" if rounded == "true" else "0px"), f"the screenshots' corners {'rounded' if rounded == 'true' else 'square'} in {theme}", radius)
+                page.shot(f"details-shots-{theme}-{'rounded' if rounded == 'true' else 'square'}")
+        page.eval("document.documentElement.dataset.theme = 'light'; document.documentElement.dataset.rounded = 'false'")
         page.shot("details-shots-small")
         page.eval("document.querySelector('#details .strip-shots img:last-child').scrollIntoView()")
         page.shot("details-shots-large")

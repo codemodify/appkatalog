@@ -246,6 +246,66 @@ def smoke_gui(s, home, work, publish, release, run, offline):
             s.note("gui: the list after Settings differs from before it (a focus ring or a toast); see gui-settings-closed.png")
         s.check(gui.alive(), "the GUI runs")
 
+    with s.step("GUI: the details' screenshots in Light and Dark, square and rounded corners: a soft shadow each (kept by Settings' Save)", timeout=240):
+        main_id = gui.window()["id"]
+        pictures = {}
+        theme, rounded = "light", False
+        order = ["light", "light-hi-contrast", "dark", "dark-hi-contrast"]
+        for want_theme, want_rounded in (("light", True), ("dark", True), ("dark", False), ("light", False)):
+            gui.key("comma", mods=["ctrl"])  # Settings: the focus on Theme's picked button
+            time.sleep(1)
+            steps = order.index(want_theme) - order.index(theme)
+            for _ in range(abs(steps)):
+                gui.key("Right" if steps > 0 else "Left")
+                time.sleep(0.3)
+            if want_rounded != rounded:
+                gui.key("Tab")
+                time.sleep(0.3)
+                gui.key("Right" if want_rounded else "Left")
+                time.sleep(0.3)
+            # Save, the footer's last button: the dialog min(760, w-40) by min(680, h-40) in the window's middle
+            width, height = gui.size()
+            dw, dh = min(760, width - 40), min(680, height - 40)
+            right, bottom = (width + dw) // 2, (height + dh) // 2
+            # (twice apart: a dropped first press; once saved, the second falls on the list's empty end)
+            for _ in range(2):
+                gui.click(right - 15 - 26, bottom - 1 - 10 - 14)
+                time.sleep(0.8)
+            time.sleep(0.7)
+            theme, rounded = want_theme, want_rounded
+            name = f"{theme}-{'rounded' if rounded else 'square'}"
+            # Hello's row (the list's first) picked and the list's focus, then Enter
+            # (two clicks apart: sway's Xwayland may drop the first press; again if no window came)
+            details = None
+            for attempt in range(3):
+                for _ in range(2):
+                    gui.click(150, 118)
+                    time.sleep(0.8)
+                gui.key("Return")
+                try:
+                    details = s.wait(f"the details window ({name})", lambda: next((w for w in gui.windows() if w["id"] != main_id), None), timeout=12,
+                                     seen=lambda: [w["caption"] for w in gui.windows()])
+                    break
+                except Exception:
+                    gui.shot(f"no-details-{name}-{attempt + 1}")
+                    s.note(f"gui: no details window after attempt {attempt + 1} ({name}): the row clicked again (gui-no-details-{name}-{attempt + 1}.png)")
+            if details is None:
+                raise AssertionError(f"no details window ({name}) after three attempts")
+            time.sleep(3)
+            s.session.msg(f"[con_id={details['id']}] focus")
+            time.sleep(0.2)
+            s.wtype_args(["-k", "Tab", "-k", "End"])
+            time.sleep(1.5)
+            gui.shot(f"details-shots-{name}", window=details)
+            pictures[name] = pixels((s.out / f"gui-details-shots-{name}.png").read_bytes())
+            s.session.msg(f"[con_id={details['id']}] focus")
+            time.sleep(0.2)
+            s.wtype_args(["-k", "Escape"])
+            s.wait("the details closed", lambda: len(gui.windows()) == 1, timeout=15, seen=lambda: [w["caption"] for w in gui.windows()])
+        # each look kept by Save and drawn: Dark unlike Light, rounded unlike square
+        for a, b in (("light-rounded", "dark-rounded"), ("light-square", "dark-square"), ("light-square", "light-rounded"), ("dark-square", "dark-rounded")):
+            s.check(pictures[a] != pictures[b], f"the details {a} unlike {b}")
+
     with s.step("GUI: the main window at full width (1366x768), at 320 px with the selected row, and the size kept"):
         wide = gui.resize(1366, 768)
         settle(s, gui, "list-wide")
@@ -355,8 +415,6 @@ def xwd_png(data):
 
 # KWin's virtual screen: room for a window of 1366x768 at a device scale of 2
 KWIN_SCREEN = (2800, 1600)
-# desktop-web's frameless border: the page's --window-border (light: #b8bdc2), which it reads
-FRAME_BORDER = (0xb8, 0xbd, 0xc2)
 
 
 def xwd_rgb(data):
@@ -384,10 +442,12 @@ def blue_in(data):
     return False
 
 
-def edges(picture, colour=FRAME_BORDER, depth=8):
-    """How many pixels of colour lie in from each edge (left, top, right,
-    bottom) at the middle of that edge."""
+def edges(picture, colour=None, depth=8):
+    """How many pixels of colour (the frame's: its top-left corner's, the
+    page's --window-border in the look kept) lie in from each edge (left,
+    top, right, bottom) at the middle of that edge."""
     width, height, pixel = picture[:3]
+    colour = colour or pixel(0, 0)
     near = lambda p: all(abs(a - b) <= 24 for a, b in zip(p, colour))
     runs = {}
     for name, points in (("left", [(x, height // 2) for x in range(depth)]),
