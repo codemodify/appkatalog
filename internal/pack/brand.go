@@ -148,6 +148,46 @@ type BrandBuildOptions struct {
 // (writeIcons). Program names stay appkatalog's (the
 // owner's answer 10).
 func BrandBuild(ctx context.Context, options BrandBuildOptions) error {
+	work, err := os.MkdirTemp("", "appkatalog-brand-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(work)
+	source := filepath.Join(work, "src")
+	if err := BrandBake(options.Brand, options.Source, source, options.Out); err != nil {
+		return err
+	}
+	out, err := filepath.Abs(options.Out)
+	if err != nil {
+		return err
+	}
+	programs := options.Programs
+	if programs == nil {
+		programs = BrandPrograms
+	}
+	for _, program := range programs {
+		args := []string{"build", "-trimpath"}
+		if program.Tags != "" {
+			args = append(args, "-tags", program.Tags)
+		}
+		args = append(args, "-o", filepath.Join(out, program.Name), program.Package)
+		command := exec.CommandContext(ctx, "go", args...)
+		command.Dir, command.Env = source, append(os.Environ(), options.Env...)
+		if output, err := command.CombinedOutput(); err != nil {
+			return fmt.Errorf("go build %s: %v\n%s", program.Package, err, output)
+		}
+	}
+	return nil
+}
+
+// BrandBake is a branded edition's source (spec 8.5): appkatalog's source
+// (from) copied into to, the brand (its folder) baked in
+// (internal/brand/edition: brand.json with its signed config, logo.png
+// made from the brand's logo), and the logo's icon files in out/icons
+// (writeIcons). Every program built from to is the brand's edition (the
+// release pipeline builds them for each platform, scripts/self-release.sh).
+func BrandBake(brandFolder, from, to, out string) error {
+	options := struct{ Brand, Source, Out string }{brandFolder, from, out}
 	brand, err := readBrand(options.Brand)
 	if err != nil {
 		return err
@@ -186,12 +226,7 @@ func BrandBuild(ctx context.Context, options BrandBuildOptions) error {
 	if _, err := os.Stat(filepath.Join(options.Source, "internal", "brand", "brand.go")); err != nil {
 		return fmt.Errorf("%s is not appkatalog's source: %w", options.Source, err)
 	}
-	work, err := os.MkdirTemp("", "appkatalog-brand-")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(work)
-	source := filepath.Join(work, "src")
+	source := to
 	if err := copyTree(options.Source, source); err != nil {
 		return err
 	}
@@ -209,7 +244,7 @@ func BrandBuild(ctx context.Context, options BrandBuildOptions) error {
 			return err
 		}
 	}
-	out, err := filepath.Abs(options.Out)
+	out, err = filepath.Abs(options.Out)
 	if err != nil {
 		return err
 	}
@@ -219,22 +254,6 @@ func BrandBuild(ctx context.Context, options BrandBuildOptions) error {
 	if large != nil {
 		if err := writeIcons(large, filepath.Join(out, "icons")); err != nil {
 			return fmt.Errorf("the icons: %w", err)
-		}
-	}
-	programs := options.Programs
-	if programs == nil {
-		programs = BrandPrograms
-	}
-	for _, program := range programs {
-		args := []string{"build", "-trimpath"}
-		if program.Tags != "" {
-			args = append(args, "-tags", program.Tags)
-		}
-		args = append(args, "-o", filepath.Join(out, program.Name), program.Package)
-		command := exec.CommandContext(ctx, "go", args...)
-		command.Dir, command.Env = source, append(os.Environ(), options.Env...)
-		if output, err := command.CombinedOutput(); err != nil {
-			return fmt.Errorf("go build %s: %v\n%s", program.Package, err, output)
 		}
 	}
 	return nil

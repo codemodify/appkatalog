@@ -16,7 +16,11 @@ func TestNewer(t *testing.T) {
 		want bool
 	}{{"1.0.1", "1.0.0", true}, {"1.0.0", "1.0.1", false}, {"1.10", "1.9.9", true}, {"1.0.0", "1.0.0", false},
 		{"1.0.0", "1.0.0-rc1", true}, {"1.0.0-rc2", "1.0.0-rc1", true}, {"1.0.0-rc1", "1.0.0", false},
-		{"2.0", "dev", false}, {"dev", "1.0", false}, {"v1.2.0", "1.1.9", true}} {
+		{"2.0", "dev", false}, {"dev", "1.0", false}, {"v1.2.0", "1.1.9", true},
+		// the owner's dated versions (2026-11-25): YYYY.MM.DD, then .N the same day
+		{"2026.11.25", "2026.11.24", true}, {"2026.11.25.1", "2026.11.25", true}, {"2026.11.25", "2026.11.25.1", false},
+		{"2026.11.25.2", "2026.11.25.10", false}, {"2026.12.1", "2026.11.30.9", true}, {"2026.11.25", "0.1.0", true},
+		{"2026.11.25.0", "2026.11.25", false}, {"1.2.3.4.5", "1.0", false}} {
 		if got := Newer(each.a, each.b); got != each.want {
 			t.Errorf("Newer(%q, %q) = %v", each.a, each.b, got)
 		}

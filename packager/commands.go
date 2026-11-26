@@ -55,6 +55,22 @@ type keyNewFlags struct {
 	URL       string `flagName:"url" flagDescription:"the publisher's home page, for the proof file"`
 }
 
+type keyPEMFlags struct {
+	Key    string `flagName:"key" flagDescription:"a secret key file: its public key"`
+	Public string `flagName:"public" flagDescription:"a public key <id>:ed25519:<key>"`
+}
+
+type downloadSignFlags struct {
+	Key    string `flagName:"key" flagDescription:"the publisher's secret key file"`
+	KeyEnv string `flagName:"key-env" flagDescription:"an environment variable holding the secret key file's text"`
+	File   string `argName:"file" flagRequired:"true" flagDescription:"the file to sign"`
+}
+
+type downloadVerifyFlags struct {
+	Key  string `flagName:"key" flagRequired:"true" flagDescription:"the publisher's public key <id>:ed25519:<key>"`
+	File string `argName:"file" flagRequired:"true" flagDescription:"the file to verify"`
+}
+
 type keyRotateFlags struct {
 	Old       string `flagName:"old" flagRequired:"true" flagDescription:"the old secret key file"`
 	New       string `flagName:"new" flagRequired:"true" flagDescription:"the new secret key file"`
@@ -134,6 +150,13 @@ type brandBuildFlags struct {
 	NoGUI  bool   `flagName:"no-gui" flagDescription:"skip appkatalog-gui (built by default: desktop-web fat, CEF's runtime goes beside it)"`
 }
 
+type brandBakeFlags struct {
+	Dir    string `argName:"dir" flagRequired:"true" flagDescription:"the brand folder"`
+	Source string `flagName:"source" flagRequired:"true" flagDescription:"appkatalog's source (a released version's)"`
+	Into   string `flagName:"into" flagRequired:"true" flagDescription:"where the branded source goes (a new folder)"`
+	Out    string `flagName:"out" flagRequired:"true" flagDescription:"where the edition's icons go (OUT/icons)"`
+}
+
 type registryTakedownFlags struct {
 	Dir     string `argName:"dir" flagRequired:"true" flagDescription:"the registry folder"`
 	Release string `argName:"release" flagRequired:"true" flagDescription:"<app>@<version>"`
@@ -211,6 +234,9 @@ func newCLI(out io.Writer) (*cliflags.Command, error) {
 		command("new", "Make an Ed25519 key pair: the secret key file (0600), the public key printed, and with --publisher the proof file to publish",
 			keyNewFlags{}, func(flags any) error { return keyNew(out, flags.(keyNewFlags)) },
 			name+" key new --out publisher.key --publisher example.com --name Example"),
+		command("pem", "Print a public key as PEM (SubjectPublicKeyInfo), as openssl reads it: the key an install script pins (--key FILE | --public KEY)",
+			keyPEMFlags{}, func(flags any) error { return keyPEM(out, flags.(keyPEMFlags)) },
+			name+" key pem --key appkatalog.key"),
 		command("rotate", "Print the rotation statement from the old key to the new one, signed by the old, for the proof file's rotations",
 			keyRotateFlags{}, func(flags any) error { return keyRotate(out, flags.(keyRotateFlags)) },
 			name+" key rotate --old old.key --new new.key --publisher example.com"),
@@ -274,6 +300,16 @@ func newCLI(out io.Writer) (*cliflags.Command, error) {
 		command("build", "Build the edition: appkatalog's source with the brand baked in (DIR --source SRC --out OUT)",
 			brandBuildFlags{}, func(flags any) error { return brandBuild(ctx, out, flags.(brandBuildFlags)) },
 			name+" brand build acme/ --source appkatalog-0.1.0/ --out dist/"),
+		command("bake", "Make a branded edition's source: appkatalog's copied with the brand baked in, the icons in OUT/icons (the release pipeline then builds it for each platform)",
+			brandBakeFlags{}, func(flags any) error {
+				f := flags.(brandBakeFlags)
+				if err := pack.BrandBake(f.Dir, f.Source, f.Into, f.Out); err != nil {
+					return err
+				}
+				fmt.Fprintf(out, "baked %s into %s\n", f.Dir, f.Into)
+				return nil
+			},
+			name+" brand bake acme --source . --into /tmp/acme-src --out /tmp/acme"),
 	); err != nil {
 		return nil, err
 	}
@@ -290,6 +326,12 @@ func newCLI(out io.Writer) (*cliflags.Command, error) {
 		command("sign", "Sign a build's release and app records (OUT/VERSION --key FILE | --key-env NAME)",
 			signFlags{}, func(flags any) error { return signBuild(out, flags.(signFlags)) },
 			name+" sign out/1.2.0 --key-env AK_KEY"),
+		command("download-sign", "Sign a download of appkatalog's own (an archive, a package, an install script): FILE.sha256 and FILE.sig beside it (FILE --key FILE | --key-env NAME)",
+			downloadSignFlags{}, func(flags any) error { return downloadSign(out, flags.(downloadSignFlags)) },
+			name+" download-sign dl/appkatalog-2026.11.25-linux-amd64.tar.xz --key appkatalog.key"),
+		command("download-verify", "Verify a download against FILE.sha256 and FILE.sig (FILE --key ID:ed25519:KEY)",
+			downloadVerifyFlags{}, func(flags any) error { return downloadVerify(out, flags.(downloadVerifyFlags)) },
+			name+" download-verify appkatalog-2026.11.25-linux-amd64.tar.xz --key KEY"),
 		command("verify", "Verify a build's signatures and every file's checksum (OUT/VERSION --key KEY | --proof FILE)",
 			verifyFlags{}, func(flags any) error { return verifyBuild(out, flags.(verifyFlags)) },
 			name+" verify out/1.2.0 --proof appkatalog.json"),
@@ -459,6 +501,59 @@ func verifyBuild(out io.Writer, flags verifyFlags) error {
 		return err
 	}
 	fmt.Fprintf(out, "%s: the signatures and every file verify\n", flags.Build)
+	return nil
+}
+
+func keyPEM(out io.Writer, flags keyPEMFlags) error {
+	var public sign.Public
+	switch {
+	case flags.Key != "" && flags.Public != "":
+		return usage("--key and --public: one of them")
+	case flags.Key != "":
+		secret, err := sign.ReadSecretFile(flags.Key)
+		if err != nil {
+			return err
+		}
+		public = secret.Public()
+	case flags.Public != "":
+		parsed, err := sign.ParseIDPublic(flags.Public)
+		if err != nil {
+			return err
+		}
+		public = parsed
+	default:
+		return usage("missing --key FILE or --public KEY")
+	}
+	text, err := pack.PublicPEM(public.Key)
+	if err != nil {
+		return err
+	}
+	fmt.Fprint(out, text)
+	return nil
+}
+
+func downloadSign(out io.Writer, flags downloadSignFlags) error {
+	secret, err := secretFrom(flags.Key, flags.KeyEnv, "key", "key-env")
+	if err != nil {
+		return err
+	}
+	record, err := pack.SignDownload(secret, flags.File)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "%s: %s.sha256 and %s.sig (sha256 %s, %d bytes)\n", flags.File, record.Name, record.Name, record.SHA256, record.Size)
+	return nil
+}
+
+func downloadVerify(out io.Writer, flags downloadVerifyFlags) error {
+	public, err := sign.ParseIDPublic(flags.Key)
+	if err != nil {
+		return err
+	}
+	if err := pack.VerifyDownload(public, flags.File); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "%s: the SHA-256 and the signature verify\n", flags.File)
 	return nil
 }
 

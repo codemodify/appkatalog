@@ -88,7 +88,11 @@ type Service struct {
 	options Options
 	layout  launch.Layout
 
-	lock       sync.Mutex
+	lock sync.Mutex
+	// updating is held while the updates a refresh brings are applied (the
+	// apps on auto, then appkatalog itself): by the refresh loop, and after
+	// a refresh asked for (Refresh)
+	updating   sync.Mutex
 	installed  installedState
 	registries registriesState
 	trust      trustState
@@ -251,8 +255,10 @@ func (thisRef *Service) RefreshLoop(ctx context.Context) {
 		thisRef.fetchBrandConfig(ctx)
 		thisRef.fleetSources(ctx)
 		thisRef.refreshAll(ctx)
+		thisRef.updating.Lock()
 		wait := thisRef.autoUpdate(ctx)
 		thisRef.selfUpdate(ctx)
+		thisRef.updating.Unlock()
 		thisRef.lock.Lock()
 		every := time.Duration(thisRef.settings.CheckHours) * time.Hour
 		thisRef.lock.Unlock()

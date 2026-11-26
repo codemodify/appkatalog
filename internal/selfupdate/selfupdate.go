@@ -39,15 +39,18 @@ func App(brand *format.Brand) string {
 	return brand.SelfApp
 }
 
-// Newer is whether version a is newer than b, both n.n.n (a "-suffix" is
-// older than the same n.n.n without one); false when either is not.
+// Newer is whether version a is newer than b: up to four numbers, n.n.n
+// or the owner's dated YYYY.MM.DD and YYYY.MM.DD.N (2026-11-25), a
+// missing number 0 (2026.11.25 is 2026.11.25.0), compared number by
+// number (a "-suffix" is older than the same numbers without one); false
+// when either is not such a version.
 func Newer(a, b string) bool {
 	x, okA := parse(a)
 	y, okB := parse(b)
 	if !okA || !okB {
 		return false
 	}
-	for i := range 3 {
+	for i := range x.numbers {
 		if x.numbers[i] != y.numbers[i] {
 			return x.numbers[i] > y.numbers[i]
 		}
@@ -64,7 +67,7 @@ func Newer(a, b string) bool {
 }
 
 type version struct {
-	numbers [3]int
+	numbers [4]int
 	pre     string
 }
 
@@ -73,7 +76,7 @@ func parse(text string) (version, bool) {
 	core, pre, _ := strings.Cut(strings.TrimPrefix(text, "v"), "-")
 	core, _, _ = strings.Cut(core, "+")
 	parts := strings.Split(core, ".")
-	if len(parts) < 1 || len(parts) > 3 {
+	if len(parts) < 1 || len(parts) > len(made.numbers) {
 		return made, false
 	}
 	for i, part := range parts {

@@ -648,6 +648,37 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   (the new desk step's fourth opening sometimes got no window, 2 of 4
   runs, the main window left blocked; with the change the gate passed).
 
+## PAUSED 2026-11-26: appkatalog's own packaging and distribution (in progress)
+Committed (checked): selfupdate.Newer takes dated versions (YYYY.MM.DD[.N]);
+download signatures (internal/pack/download.go: purpose "download",
+`appkatalog-packager download-sign`, `download-verify`, `key pem`); the MSI
+holds dated versions (ospkg msiDated); a refresh asked for applies the auto
+and self updates (service applyUpdates); `brand bake` (pack.BrandBake).
+Uncommitted, in the tree (work in progress): scripts/self-release.sh,
+scripts/appkatalog.sh and appkatalog.ps1 (the install scripts),
+e2e/install_script_test.go, e2e/release/ (check.py, vm-unix.sh,
+vm-windows.ps1: the offline VM check), cli/local.go (setup puts the
+programs' folder on PATH), docs/spec.md 1.1a and docs/decisions.md drafts.
+Checked before the owner's 2026-11-26 decisions (old layout, per-user archive
+install): desk 24/24 and w11 all pass (install, GUI, refused bad downloads,
+self-update A to B with hand-off, deb and MSI hand-off); fbsd blocked: its
+SSH does not answer when started offline (framework: vm.py --offline with
+FreeBSD, likely sshd UseDNS). The last run (flat names, brand) failed at
+staging the brand edition (see scratchpad relcheck5/*/brand/*/self-release.log).
+**Next step**: apply the owner's 2026-11-26 decisions (coordinator's message):
+1. names `appkatalog-<os>-<arch>.<ext>` (latest, fixed) plus dated copies
+   `appkatalog-<V>-<os>-<arch>.<ext>`; Arch `.pkg.tar.zst`; brand files
+   `<brand>-<os>-<arch>.<ext>`, `<brand>.sh/.ps1`; default base https://appkatalog.net;
+2. the scripts install the matching OS package (apt/dpkg, dnf/rpm, pacman
+   after R403 else "not supported yet", FreeBSD pkg, macOS `sudo installer
+   -pkg`, Windows per-user MSI via msiexec; sudo when not root, said), verify
+   SHA-256 and the signature, then `appkatalog setup` as the user;
+   OpenBSD/NetBSD: say so and stop (ask the coordinator about a better idea);
+3. fix the brand staging, re-check offline (desk, w11; fbsd when its offline
+   SSH works), record in decisions.md and spec 1.1;
+4. later: the appkatalog.net directory (registry submit, automatic listing,
+   merged search): spec design first.
+
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS
 packages". Built or changed since: see "Where it stands"; what remains,

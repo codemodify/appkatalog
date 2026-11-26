@@ -549,3 +549,14 @@ func TestMacOS(t *testing.T) {
 // linuxFormats are the formats of the Linux and FreeBSD layout
 // (appkatalog.go); MSI and MacOS have their own tests.
 var linuxFormats = []string{Deb, RPM, FreeBSD}
+
+// TestMSIDated: the owner's dated versions (2026-11-25) fit an MSI's
+// ProductVersion, in order; others as they are.
+func TestMSIDated(t *testing.T) {
+	for _, each := range [][2]string{{"2026.11.25", "26.11.25000"}, {"2026.11.25.1", "26.11.25001"}, {"2026.12.1", "26.12.1000"},
+		{"0.1.0", "0.1.0"}, {"1.2.3.4", "1.2.3.4"}, {"2026.13.1", "2026.13.1"}, {"2026.11.25.1000", "2026.11.25.1000"}} {
+		if got := msiDated(each[0]); got != each[1] {
+			t.Errorf("msiDated(%q) = %q, want %q", each[0], got, each[1])
+		}
+	}
+}

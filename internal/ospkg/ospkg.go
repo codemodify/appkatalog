@@ -9,6 +9,7 @@ package ospkg
 import (
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	deb "goframework.io/packaging-deb"
@@ -75,6 +76,32 @@ func FormatVersion(format, version string) string {
 	return deb.Version(version)
 }
 
+// msiDated is a dated version (the owner's YYYY.MM.DD and YYYY.MM.DD.N,
+// 2026-11-25) as an MSI's ProductVersion can hold it (its major and minor
+// at most 255, its build at most 65535): YYYY-2000, MM, DD*1000+N, so
+// later dates and later builds of a day stay larger; any other version as
+// it is. (Reported to goframework: packaging-msi could take dated
+// versions itself.)
+func msiDated(version string) string {
+	parts := strings.Split(version, ".")
+	if len(parts) != 3 && len(parts) != 4 {
+		return version
+	}
+	numbers := make([]int, 4)
+	for i, part := range parts {
+		number, err := strconv.Atoi(part)
+		if err != nil || number < 0 || part == "" {
+			return version
+		}
+		numbers[i] = number
+	}
+	year, month, day, n := numbers[0], numbers[1], numbers[2], numbers[3]
+	if year < 2000 || year > 2255 || month < 1 || month > 12 || day < 1 || day > 31 || n > 999 {
+		return version
+	}
+	return fmt.Sprintf("%d.%d.%d", year-2000, month, day*1000+n)
+}
+
 // Write writes the package in a format.
 func Write(w io.Writer, format string, p Package) error {
 	switch format {
@@ -85,7 +112,9 @@ func Write(w io.Writer, format string, p Package) error {
 	case FreeBSD:
 		return pkg.Write(w, p.Package, pkg.Options{Deps: p.PkgDeps})
 	case MSI:
-		return msi.Write(w, p.Package, msi.Options{UpgradeCode: p.UpgradeCode, ProductName: p.ProductName, InstallDir: p.Name, Shortcuts: p.Shortcuts})
+		inMSI := p.Package
+		inMSI.Version = msiDated(p.Version)
+		return msi.Write(w, inMSI, msi.Options{UpgradeCode: p.UpgradeCode, ProductName: p.ProductName, InstallDir: p.Name, Shortcuts: p.Shortcuts})
 	case MacOS:
 		return macpkg.Write(w, p.Package, macpkg.Options{Identifier: p.Identifier})
 	}

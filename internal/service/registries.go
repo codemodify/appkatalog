@@ -314,9 +314,23 @@ func (thisRef *Service) Refresh(ctx context.Context, id string) ([]akapi.Registr
 			return thisRef.registryRows(), err
 		}
 	}
+	// what the refresh brought is applied as after the loop's (spec 4.3:
+	// each refresh, on demand too): the apps on auto, appkatalog itself
+	go thisRef.applyUpdates(thisRef.jobs.ctx)
 	thisRef.lock.Lock()
 	defer thisRef.lock.Unlock()
 	return thisRef.registryRows(), nil
+}
+
+// applyUpdates installs the updates of the apps on auto and appkatalog's
+// own, unless the refresh loop is at it already.
+func (thisRef *Service) applyUpdates(ctx context.Context) {
+	if !thisRef.updating.TryLock() {
+		return
+	}
+	defer thisRef.updating.Unlock()
+	thisRef.autoUpdate(ctx)
+	thisRef.selfUpdate(ctx)
 }
 
 // refreshAll refreshes every enabled registry, each on its own goroutine:
