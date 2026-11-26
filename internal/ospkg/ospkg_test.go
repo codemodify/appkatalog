@@ -253,7 +253,7 @@ func TestDependencies(t *testing.T) {
 			t.Errorf("%s: a thin GUI is not in bin", format)
 		}
 		want := map[string]string{Deb: "[libwebkit2gtk-4.1-0] [] []", RPM: "[] [libwebkit2gtk-4.1.so.0()(64bit)] []",
-			FreeBSD: "[] [] [{webkit2-gtk_41 www/webkit2-gtk 2.46.6_8}]"}[format]
+			FreeBSD: "[] [] [{webkit2-gtk_41 www/webkit2-gtk 2.46.6_8}]", Pacman: "[webkit2gtk-4.1] [] []"}[format]
 		if got := fmt.Sprint(p.Depends, " ", p.Requires, " ", p.PkgDeps); got != want {
 			t.Errorf("%s thin: %s, not %s", format, got, want)
 		}
@@ -269,6 +269,9 @@ func TestDependencies(t *testing.T) {
 	_, p = build(t, RPM, programs, runtimeDir)
 	if !slices.Equal(p.Requires, []string{"libc.so.6()(64bit)"}) {
 		t.Errorf("rpm fat: %v", p.Requires)
+	}
+	if _, p = build(t, Pacman, programs, runtimeDir); !slices.Equal(p.Depends, []string{"glibc"}) {
+		t.Errorf("pacman fat: %v (Arch's names)", p.Depends)
 	}
 	// a library the runtime holds is not needed; one no list knows fails
 	tiff, err := os.ReadFile(filepath.Join(runtime.GOROOT(), "src", "debug", "elf", "testdata", "libtiffxx.so_"))
@@ -412,7 +415,8 @@ func TestRefused(t *testing.T) {
 
 func TestFileName(t *testing.T) {
 	p := Package{Package: packaging.Package{Name: "appkatalog", Version: "0.1.0", Arch: "arm64"}}
-	for format, want := range map[string]string{Deb: "appkatalog_0.1.0_arm64.deb", RPM: "appkatalog-0.1.0-1.aarch64.rpm", FreeBSD: "appkatalog-0.1.0.pkg"} {
+	for format, want := range map[string]string{Deb: "appkatalog_0.1.0_arm64.deb", RPM: "appkatalog-0.1.0-1.aarch64.rpm", FreeBSD: "appkatalog-0.1.0.pkg",
+		Pacman: "appkatalog-0.1.0-1-aarch64.pkg.tar.zst"} {
 		if got, err := FileName(format, p); err != nil || got != want {
 			t.Errorf("%s: %s %v", format, got, err)
 		}
@@ -548,7 +552,7 @@ func TestMacOS(t *testing.T) {
 
 // linuxFormats are the formats of the Linux and FreeBSD layout
 // (appkatalog.go); MSI and MacOS have their own tests.
-var linuxFormats = []string{Deb, RPM, FreeBSD}
+var linuxFormats = []string{Deb, RPM, Pacman, FreeBSD}
 
 // TestMSIDated: the owner's dated versions (2026-11-25) fit an MSI's
 // ProductVersion, in order; others as they are.

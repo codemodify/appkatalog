@@ -16,6 +16,7 @@ import (
 	pkg "goframework.io/packaging-freebsd-pkg"
 	macpkg "goframework.io/packaging-macos-pkg"
 	msi "goframework.io/packaging-msi"
+	pacman "goframework.io/packaging-pacman"
 	rpm "goframework.io/packaging-rpm"
 	packaging "goframework.io/packaging-spec"
 )
@@ -27,10 +28,11 @@ const (
 	FreeBSD = "freebsd"
 	MSI     = "msi"
 	MacOS   = "macos"
+	Pacman  = "pacman" // Arch Linux's .pkg.tar.zst (goframework R403)
 )
 
 // Formats are the formats Write writes.
-var Formats = []string{Deb, RPM, FreeBSD, MSI, MacOS}
+var Formats = []string{Deb, RPM, Pacman, FreeBSD, MSI, MacOS}
 
 // File is one file of a package, and its kinds, packaging-spec's.
 type File = packaging.File
@@ -72,6 +74,8 @@ func FormatVersion(format, version string) string {
 		return msi.Version(version)
 	case MacOS:
 		return macpkg.Version(version)
+	case Pacman:
+		return pacman.Version(version)
 	}
 	return deb.Version(version)
 }
@@ -109,6 +113,8 @@ func Write(w io.Writer, format string, p Package) error {
 		return deb.Write(w, p.Package, deb.Options{Depends: p.Depends})
 	case RPM:
 		return rpm.Write(w, p.Package, rpm.Options{Requires: p.Requires})
+	case Pacman:
+		return pacman.Write(w, p.Package, pacman.Options{Depends: p.Depends})
 	case FreeBSD:
 		return pkg.Write(w, p.Package, pkg.Options{Deps: p.PkgDeps})
 	case MSI:
@@ -123,7 +129,8 @@ func Write(w io.Writer, format string, p Package) error {
 
 // FileName is the package's file name in a format:
 // <name>_<version>_<amd64|arm64>.deb, <name>-<version>-<release>.<x86_64|
-// aarch64>.rpm, <name>-<version>.pkg (FreeBSD and macOS),
+// aarch64>.rpm, <name>-<version>-<release>-<x86_64|aarch64>.pkg.tar.zst
+// (Arch), <name>-<version>.pkg (FreeBSD and macOS),
 // <name>-<version>-<x64|arm64>.msi.
 func FileName(format string, p Package) (string, error) {
 	switch format {
@@ -131,6 +138,8 @@ func FileName(format string, p Package) (string, error) {
 		return deb.FileName(p.Package), nil
 	case RPM:
 		return rpm.FileName(p.Package), nil
+	case Pacman:
+		return pacman.FileName(p.Package), nil
 	case FreeBSD:
 		return pkg.FileName(p.Package), nil
 	case MSI:

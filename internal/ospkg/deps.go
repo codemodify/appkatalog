@@ -72,6 +72,49 @@ var debSonames = map[string]string{
 	"libdrm.so.2":            "libdrm2",
 }
 
+// archSonames are Arch Linux's packages of the sonames the fat GUI needs
+// (pacman resolves them by package name: Arch's packages provide no sonames
+// by default).
+var archSonames = map[string]string{
+	"ld-linux-x86-64.so.2":   "glibc",
+	"ld-linux-aarch64.so.1":  "glibc",
+	"libc.so.6":              "glibc",
+	"libdl.so.2":             "glibc",
+	"libm.so.6":              "glibc",
+	"libpthread.so.0":        "glibc",
+	"libresolv.so.2":         "glibc",
+	"librt.so.1":             "glibc",
+	"libgcc_s.so.1":          "gcc-libs",
+	"libstdc++.so.6":         "gcc-libs",
+	"libglib-2.0.so.0":       "glib2",
+	"libgobject-2.0.so.0":    "glib2",
+	"libgio-2.0.so.0":        "glib2",
+	"libnspr4.so":            "nspr",
+	"libnss3.so":             "nss",
+	"libnssutil3.so":         "nss",
+	"libsmime3.so":           "nss",
+	"libatk-1.0.so.0":        "at-spi2-core",
+	"libatk-bridge-2.0.so.0": "at-spi2-core",
+	"libatspi.so.0":          "at-spi2-core",
+	"libdbus-1.so.3":         "dbus",
+	"libcups.so.2":           "libcups",
+	"libX11.so.6":            "libx11",
+	"libXcomposite.so.1":     "libxcomposite",
+	"libXdamage.so.1":        "libxdamage",
+	"libXext.so.6":           "libxext",
+	"libXfixes.so.3":         "libxfixes",
+	"libXrandr.so.2":         "libxrandr",
+	"libgbm.so.1":            "mesa",
+	"libexpat.so.1":          "expat",
+	"libxcb.so.1":            "libxcb",
+	"libxkbcommon.so.0":      "libxkbcommon",
+	"libcairo.so.2":          "cairo",
+	"libpango-1.0.so.0":      "pango",
+	"libudev.so.1":           "systemd-libs",
+	"libasound.so.2":         "alsa-lib",
+	"libdrm.so.2":            "libdrm",
+}
+
 // guiDependencies sets the package's dependencies for its GUI: thin, or
 // fat with its runtime in lib.
 func guiDependencies(p *Package, format string, fat bool, lib string) error {
@@ -81,6 +124,8 @@ func guiDependencies(p *Package, format string, fat bool, lib string) error {
 			p.Depends = []string{"libwebkit2gtk-4.1-0"}
 		case RPM:
 			p.Requires = []string{thinSoname + "()(64bit)"}
+		case Pacman:
+			p.Depends = []string{"webkit2gtk-4.1"}
 		case FreeBSD:
 			p.PkgDeps = []PkgDep{thinFreeBSD}
 		}
@@ -96,9 +141,13 @@ func guiDependencies(p *Package, format string, fat bool, lib string) error {
 			result = append(result, soname+"()(64bit)")
 			continue
 		}
-		name, ok := debSonames[soname]
+		names, list := debSonames, "debSonames"
+		if format == Pacman {
+			names, list = archSonames, "archSonames"
+		}
+		name, ok := names[soname]
 		if !ok {
-			return fmt.Errorf("the GUI's runtime needs %s, which no Debian package of internal/ospkg's list holds (add it to debSonames)", soname)
+			return fmt.Errorf("the GUI's runtime needs %s, which no package of internal/ospkg's %s holds (add it there)", soname, list)
 		}
 		result = append(result, name)
 	}

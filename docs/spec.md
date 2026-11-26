@@ -110,6 +110,126 @@ Rules every program keeps:
   (section 4.1), asks about autostart of the tray (asked, off until
   answered).
 
+### 1.1a Packaging and distributing appkatalog itself (decision: the owner, 2026-11-25 and 2026-11-26)
+
+Two scenarios, nothing else:
+
+1. **A user's first install**, from the edition's downloads site
+   (appkatalog's: **https://appkatalog.net/**; a brand's: its own, e.g.
+   https://downloads.example.com/), one of two ways:
+   - **a. An OS package**, at fixed names, the latest version always at
+     `NAME-<os>-<arch>.<ext>` (a plain copy: any static host serves it),
+     its dated copy `NAME-<version>-<os>-<arch>.<ext>` beside it; NAME is
+     `appkatalog`, a brand's ID (`examplestore-windows-amd64.msi`); `macos`,
+     not darwin, in the names:
+     `NAME-windows-{amd64,arm64}.msi` (per user, as built),
+     `NAME-macos-{amd64,arm64}.pkg` (as built; not checked without a Mac),
+     `NAME-linux-{amd64,arm64}.deb` and `.rpm`,
+     `NAME-linux-{amd64,arm64}.pkg.tar.zst` (Arch: goframework's
+     packaging-pacman, R403; its dependencies under Arch's names: the thin
+     GUI webkit2gtk-4.1, the fat GUI CEF's libraries, nss, at-spi2-core,
+     alsa-lib and the rest),
+     `NAME-freebsd-{amd64,arm64}.pkg`. deb, rpm and pkg install
+     **system-wide** (`/usr/bin`, FreeBSD and macOS `/usr/local/bin`; a
+     brand's beside appkatalog's, its programs in `/usr/lib/<brand>`, its CLI
+     `/usr/bin/<brand>`): a package manager can't write into each user's
+     home. After a self-update the user's newer copy lives in
+     `~/.appkatalog/apps/<publisher>/<name>/<version>/`, and every program the
+     package installed **hands off** to it at start (internal/selfupdate:
+     the installed copy newer than the program running, the program becomes
+     the copy's program of its name, the same arguments). The package is
+     never changed by a self-update.
+   - **b. An install script** that installs that package:
+     `curl -fsSL https://appkatalog.net/appkatalog.sh | sh` (Linux, FreeBSD,
+     macOS; POSIX sh, no bashisms) and
+     `irm https://appkatalog.net/appkatalog.ps1 | iex` (Windows PowerShell
+     5.1+); a brand's `NAME.sh` and `NAME.ps1` from its site. The script
+     finds the system and processor (amd64, arm64) and, on Linux, the
+     distribution's family from /etc/os-release (ID, then ID_LIKE):
+     **.deb through apt** (else dpkg) for Debian, Ubuntu and their kin,
+     **.rpm through dnf** (else rpm) for Fedora, RHEL, SUSE and theirs,
+     **.pkg.tar.zst through pacman** (`pacman -U`) for Arch and its kin; **FreeBSD's .pkg through pkg**; **macOS `installer
+     -pkg`**; these install for the whole system, so the script uses
+     **sudo** when it is not root and says so; **Windows the per-user MSI
+     through msiexec** (no administrator). **OpenBSD and NetBSD** have no
+     package of their own: the script says so and stops. It downloads over
+     HTTPS (curl, wget or FreeBSD's fetch; never without checking the
+     certificate; http:// only to 127.0.0.1 or localhost, file:// for local
+     folders), checks the package's **SHA-256 and its Ed25519 signature**
+     against the publisher key written into the script, before anything is
+     installed (the SHA-256 comes from the same server: integrity only; the
+     pinned key is what proves the file is the publisher's). The Windows
+     script checks the signature in PowerShell itself (RFC 8032 with
+     System.Numerics.BigInteger and .NET's SHA-512: Windows PowerShell's
+     .NET has no Ed25519; tested on RFC 8032's vectors), so a signature that
+     is not the publisher's stops it on every Windows. The sh script checks
+     it with openssl, which it first checks on RFC 8032's test 2: OpenSSL
+     1.1.1 and later can (current Linux distributions, FreeBSD 12 and later
+     in base); OpenSSL 1.1.0 and older, and LibreSSL's pkeyutl (macOS's
+     /usr/bin/openssl) cannot, and there it **refuses by default**, saying
+     how to get an OpenSSL that can (macOS: Homebrew's, first on PATH), or
+     installs checked by the SHA-256 alone only when
+     `APPKATALOG_ALLOW_UNVERIFIED=1` asks for it (said). (No Ed25519 in pure
+     sh: not worth its size and speed where a newer openssl is one install
+     away.) Then, as the user, `NAME setup` (the user's service, PATH; on
+     Windows the MSI's own `bin` on Path too) and, for appkatalog's own
+     edition, its registry added with its root key pinned (a brand's
+     edition has its registry baked in and locked: users can't add others),
+     and the publisher's key pinned (`trust accept`). Any error stops it; a
+     setup that fails after the package went in takes the package out again
+     when it was not there before. Run again, it upgrades or repairs.
+     Variables for tests and mirrors: `APPKATALOG_BASE` (the downloads site
+     or folder: the files at its root, the registry at `registry/`),
+     `APPKATALOG_REGISTRY`, `APPKATALOG_FORMAT` (deb, rpm or pacman),
+     `APPKATALOG_ALLOW_UNVERIFIED` (above),
+     `APPKATALOG_NO_DEPS` (pacman without its dependencies, `-dd`: a machine
+     that has them another way, or an offline test),
+     `APPKATALOG_NO_SERVICE`, `APPKATALOG_NO_PATH`.
+2. **Already installed: the edition checks for its own updates
+   automatically**: the self-update below from its own app
+   (`appkatalog.net/appkatalog`, a brand's `self_app`), automatic unless
+   held, at every refresh (the loop's and, since 2026-11-25, one asked
+   for: `appkatalog registry refresh`, the UIs' refresh).
+
+**The download signature** (purpose `download`, section 3.4): each file
+has `NAME.sha256` (`<hex>  <name>`, as sha256sum writes it) and
+`NAME.ed25519` (not `.sig`: pacman reads a package's `.sig` as its OpenPGP
+signature), the publisher key's Ed25519 signature in standard base64 over
+`"appkatalog/download/v1\n"` and the canonical record
+`{"name":NAME,"sha256":HEX,"size":BYTES}`, which a script rebuilds with
+printf and checks with `openssl pkeyutl -verify -rawin`.
+`appkatalog-packager download-sign` writes them, `download-verify` checks
+them, `key pem` prints the public key as openssl reads it.
+
+**The pipeline** (`scripts/self-release.sh --version V --keys DIR
+[--brand DIR --base-url URL]`; the company builds a brand's with it and
+uploads the result): it builds every program for the 12 platforms with
+the version baked in (a brand's from `appkatalog-packager brand bake`'s
+source: the brand baked in; the brand's own packager then, which allows its
+self_app the names appkatalog and appk), the GUI on every platform (Linux
+fat with CEF's runtime given by `--cef` for linux/amd64, its wrapper and
+helper given RUNPATH `$ORIGIN`; linux/arm64 and Linux without --cef the
+thin one: an app's command is on every platform or none; Windows and macOS
+thin; the BSDs thin, WebKitGTK from the system), makes the edition's own
+app's release with the packager (build, sign, verify), adds it to the
+edition's registry (appkatalog.net's; a brand's: its signed config's first
+registry, its root key checked against the keys'), `--from` an earlier
+staging continuing it, and writes `OUT/<version>/`: `downloads/` (the
+packages at their fixed and dated names; the scripts with the version,
+URLs and keys written in; each with .sha256 and .ed25519), `registry/`
+(BASE/registry/: the self-update's archives, at their versioned names),
+`well-known/appkatalog.json` (the proof file), README.txt. **It is not a
+release**: no tag, no upload, no push; the owner decides releases and puts
+the folder online. Keys: throwaway ones (`--new-keys`) until the owner
+makes the real ones (README.txt has the commands; no secret is ever
+printed).
+
+**Versions**: the owner's dated form, YYYY.MM.DD and YYYY.MM.DD.N, as
+for the suite. The self-update's comparison (selfupdate.Newer) took
+n.n.n only: it now takes up to four numbers (a missing one 0). An MSI's
+ProductVersion holds at most 255.255.65535: a dated version goes in as
+YYYY-2000.MM.DD*1000+N (2026.11.25.1 is 26.11.25001), in the same order.
+
 ### 1.2 As built (M5, 2026-11-19)
 - **OS packages**: `appkatalog-packager os-package --format
   deb|rpm|freebsd --programs DIR [--runtime DIR] --version V --arch
@@ -1340,7 +1460,8 @@ stored as {"key": "<key id>", "sig": "<64 bytes, standard base64>"}
   have no floating-point numbers, so every writer agrees byte for byte.
 - `purpose` keeps a signature for one thing from being replayed as
   another: `app`, `release`, `approval`, `index`, `registry-keys`,
-  `rotation`, `brand-config`, `fleet-policy`, `upload`.
+  `rotation`, `brand-config`, `fleet-policy`, `upload`, `download` (a
+  file of appkatalog's own on appkatalog.com/dl, section 1.1a).
 - **One signature per release** (decision): over the release record.
   The app record has its own (app-level texts can be fixed without
   re-signing every version).

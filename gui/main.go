@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/codemodify/appkatalog/akapi"
+	"github.com/codemodify/appkatalog/internal/brand"
 	"github.com/codemodify/appkatalog/internal/launch"
 	"github.com/codemodify/appkatalog/internal/link"
 	"github.com/codemodify/appkatalog/internal/open"
@@ -44,6 +45,16 @@ var Version = "0.1.0"
 // AppID is the window's application ID (the desktop's, the single
 // instance's).
 const AppID = "net.appkatalog.gui"
+
+// appID is the edition's: AppID, a branded edition's AppID.<brand> (it
+// installs beside appkatalog's: launching one never hands over to the
+// other's running GUI, nor shares its window's memory).
+func appID() string {
+	if baked := brand.Baked(); baked != nil && baked.ID != "" {
+		return AppID + "." + baked.ID
+	}
+	return AppID
+}
 
 func main() {
 	selfupdate.HandoffUser("appkatalog-gui", Version)
@@ -103,12 +114,18 @@ func gui(startToTray bool) error {
 	}
 
 	frameless, closeToTray := true, true
+	// the window's title (the taskbar's, alt-tab's): a branded edition's its
+	// brand's name (spec 8.6), the page's title bar the same
+	title := "App Katalog"
+	if baked := brand.Baked(); baked != nil && baked.Name.In("en") != "" {
+		title = baked.Name.In("en")
+	}
 	cfg := desktopweb.Config{
 		// the first start's size (the owner, 2026-11-23: narrow, Toolbox-like);
 		// then the size and place the person gave it, desktop-web's
 		// RememberWindow (R397), held to the work area; a tray click shows
 		// the window beside the tray icon or hides it (TrayToggleBeside, R396)
-		Title: "App Katalog", AppID: AppID, Width: 440, Height: 640,
+		Title: title, AppID: appID(), Width: 440, Height: 640,
 		TrayClick: desktopweb.TrayToggleBeside, RememberWindow: true,
 		// the page's least and largest size: resizes and a remembered size
 		// held to them (R398)

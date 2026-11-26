@@ -46,7 +46,7 @@ func TestDownload(t *testing.T) {
 		sig := filepath.Join(folder, "sig.bin")
 		os.WriteFile(pub, []byte(text), 0o644)
 		os.WriteFile(msg, message, 0o644)
-		decode := exec.Command(openssl, "base64", "-d", "-A", "-in", path+".sig", "-out", sig)
+		decode := exec.Command(openssl, "base64", "-d", "-A", "-in", path+SignatureSuffix, "-out", sig)
 		if output, err := decode.CombinedOutput(); err != nil {
 			t.Fatalf("openssl base64: %v %s", err, output)
 		}

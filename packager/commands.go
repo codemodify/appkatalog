@@ -326,10 +326,10 @@ func newCLI(out io.Writer) (*cliflags.Command, error) {
 		command("sign", "Sign a build's release and app records (OUT/VERSION --key FILE | --key-env NAME)",
 			signFlags{}, func(flags any) error { return signBuild(out, flags.(signFlags)) },
 			name+" sign out/1.2.0 --key-env AK_KEY"),
-		command("download-sign", "Sign a download of appkatalog's own (an archive, a package, an install script): FILE.sha256 and FILE.sig beside it (FILE --key FILE | --key-env NAME)",
+		command("download-sign", "Sign a download of appkatalog's own (an archive, a package, an install script): FILE.sha256 and FILE.ed25519 beside it (FILE --key FILE | --key-env NAME)",
 			downloadSignFlags{}, func(flags any) error { return downloadSign(out, flags.(downloadSignFlags)) },
 			name+" download-sign dl/appkatalog-2026.11.25-linux-amd64.tar.xz --key appkatalog.key"),
-		command("download-verify", "Verify a download against FILE.sha256 and FILE.sig (FILE --key ID:ed25519:KEY)",
+		command("download-verify", "Verify a download against FILE.sha256 and FILE.ed25519 (FILE --key ID:ed25519:KEY)",
 			downloadVerifyFlags{}, func(flags any) error { return downloadVerify(out, flags.(downloadVerifyFlags)) },
 			name+" download-verify appkatalog-2026.11.25-linux-amd64.tar.xz --key KEY"),
 		command("verify", "Verify a build's signatures and every file's checksum (OUT/VERSION --key KEY | --proof FILE)",
@@ -541,7 +541,7 @@ func downloadSign(out io.Writer, flags downloadSignFlags) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "%s: %s.sha256 and %s.sig (sha256 %s, %d bytes)\n", flags.File, record.Name, record.Name, record.SHA256, record.Size)
+	fmt.Fprintf(out, "%s: %s.sha256 and %s.ed25519 (sha256 %s, %d bytes)\n", flags.File, record.Name, record.Name, record.SHA256, record.Size)
 	return nil
 }
 

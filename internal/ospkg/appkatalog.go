@@ -50,7 +50,7 @@ const GUI = "appkatalog-gui"
 
 // AppkatalogOptions are Appkatalog's.
 type AppkatalogOptions struct {
-	// Format is Deb, RPM, FreeBSD, MSI or MacOS.
+	// Format is Deb, RPM, Pacman, FreeBSD, MSI or MacOS.
 	Format string
 	// Programs is the build folder: Programs, optionally GUI, and what
 	// `brand build` writes beside them (appk, which the package makes
@@ -114,7 +114,7 @@ func Appkatalog(options AppkatalogOptions) (Package, error) {
 		p.Summary = title.In("en") + ": an app market (an edition of appkatalog)"
 	}
 	switch options.Format {
-	case Deb, RPM, FreeBSD, MSI, MacOS:
+	case Deb, RPM, Pacman, FreeBSD, MSI, MacOS:
 	default:
 		return p, fmt.Errorf("the format %q: one of %s", options.Format, strings.Join(Formats, ", "))
 	}

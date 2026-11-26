@@ -17,7 +17,7 @@ import (
 // folder of its programs.
 
 type osPackageFlags struct {
-	Format     string `flagName:"format" flagRequired:"true" flagDescription:"deb, rpm, freebsd, msi (Windows) or macos (a macOS installer package)"`
+	Format     string `flagName:"format" flagRequired:"true" flagDescription:"deb, rpm, pacman (Arch), freebsd, msi (Windows) or macos (a macOS installer package)"`
 	Programs   string `flagName:"programs" flagRequired:"true" flagDescription:"the built programs: appkatalogd, appkatalog, appkatalog-shim, appkatalog-tui, appkatalog-wui, optionally appkatalog-gui (and brand build's appk and icons/); nothing else"`
 	Runtime    string `flagName:"runtime" flagDescription:"the fat GUI's runtime folder (CEF's and fat-native's files), put beside appkatalog-gui (Linux)"`
 	Brand      string `flagName:"brand" flagDescription:"a brand folder: the package is the edition's (its ID the name, its name the menu's title), beside appkatalog's"`

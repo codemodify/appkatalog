@@ -117,6 +117,15 @@ func setup(inv *cliflags.Invocation) error {
 			return fmt.Errorf("putting %s on PATH: %w", layout.Bin(), err)
 		}
 		done = append(done, layout.Bin()+" on PATH for new sessions")
+		// the per-user MSI's programs (%LOCALAPPDATA%\Programs\<name>\bin): its
+		// own folder on Path too, for appkatalog and appk themselves (an OS
+		// package elsewhere puts them in a folder already on PATH)
+		if programs := filepath.Dir(beside("appkatalog")); runtime.GOOS == "windows" && underFolder(programs, filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs")) {
+			if err := pathenv.Add("appkatalog-"+filepath.Base(filepath.Dir(programs)), programs, pathenv.User); err != nil {
+				return fmt.Errorf("putting %s on PATH: %w", programs, err)
+			}
+			done = append(done, programs+" on PATH for new sessions")
+		}
 	}
 	if !flags.NoService {
 		output, err := exec.Command(beside("appkatalogd"), "install").CombinedOutput()
@@ -133,6 +142,15 @@ func setup(inv *cliflags.Invocation) error {
 			fmt.Fprintln(w, "Open a new terminal (or log in again) for PATH to have "+layout.Bin()+".")
 		}
 	})
+}
+
+// underFolder is whether path is inside folder (case aside: Windows').
+func underFolder(path, folder string) bool {
+	if os.Getenv("LOCALAPPDATA") == "" || folder == "" {
+		return false
+	}
+	relative, err := filepath.Rel(strings.ToLower(filepath.Clean(folder)), strings.ToLower(filepath.Clean(path)))
+	return err == nil && relative != "." && !strings.HasPrefix(relative, "..")
 }
 
 // doctor is the daemon's checks and the CLI's own: PATH as this shell

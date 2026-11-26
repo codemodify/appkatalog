@@ -648,36 +648,47 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   (the new desk step's fourth opening sometimes got no window, 2 of 4
   runs, the main window left blocked; with the change the gate passed).
 
-## PAUSED 2026-11-26: appkatalog's own packaging and distribution (in progress)
-Committed (checked): selfupdate.Newer takes dated versions (YYYY.MM.DD[.N]);
-download signatures (internal/pack/download.go: purpose "download",
-`appkatalog-packager download-sign`, `download-verify`, `key pem`); the MSI
-holds dated versions (ospkg msiDated); a refresh asked for applies the auto
-and self updates (service applyUpdates); `brand bake` (pack.BrandBake).
-Uncommitted, in the tree (work in progress): scripts/self-release.sh,
-scripts/appkatalog.sh and appkatalog.ps1 (the install scripts),
-e2e/install_script_test.go, e2e/release/ (check.py, vm-unix.sh,
-vm-windows.ps1: the offline VM check), cli/local.go (setup puts the
-programs' folder on PATH), docs/spec.md 1.1a and docs/decisions.md drafts.
-Checked before the owner's 2026-11-26 decisions (old layout, per-user archive
-install): desk 24/24 and w11 all pass (install, GUI, refused bad downloads,
-self-update A to B with hand-off, deb and MSI hand-off); fbsd blocked: its
-SSH does not answer when started offline (framework: vm.py --offline with
-FreeBSD, likely sshd UseDNS). The last run (flat names, brand) failed at
-staging the brand edition (see scratchpad relcheck5/*/brand/*/self-release.log).
-**Next step**: apply the owner's 2026-11-26 decisions (coordinator's message):
-1. names `appkatalog-<os>-<arch>.<ext>` (latest, fixed) plus dated copies
-   `appkatalog-<V>-<os>-<arch>.<ext>`; Arch `.pkg.tar.zst`; brand files
-   `<brand>-<os>-<arch>.<ext>`, `<brand>.sh/.ps1`; default base https://appkatalog.net;
-2. the scripts install the matching OS package (apt/dpkg, dnf/rpm, pacman
-   after R403 else "not supported yet", FreeBSD pkg, macOS `sudo installer
-   -pkg`, Windows per-user MSI via msiexec; sudo when not root, said), verify
-   SHA-256 and the signature, then `appkatalog setup` as the user;
-   OpenBSD/NetBSD: say so and stop (ask the coordinator about a better idea);
-3. fix the brand staging, re-check offline (desk, w11; fbsd when its offline
-   SSH works), record in decisions.md and spec 1.1;
-4. later: the appkatalog.net directory (registry submit, automatic listing,
-   merged search): spec design first.
+## appkatalog's own packaging and distribution (2026-11-25/26; spec 1.1a)
+- **Pipeline**: `sh scripts/self-release.sh --version V --keys KEYS [--new-keys]
+  [--brand DIR --base-url URL] [--cef DIR] [--from PREV] [--platforms ...]`
+  writes OUT/<V>/{downloads,registry,well-known,programs,README.txt}: the
+  OS packages at fixed names `NAME-<os>-<arch>.<ext>` plus dated copies
+  `NAME-<V>-<os>-<arch>.<ext>` (deb, rpm, pkg.tar.zst, FreeBSD and macOS
+  pkg, MSI), the scripts NAME.sh / NAME.ps1, each with .sha256 and
+  .ed25519 (purpose "download"; not .sig: pacman reads .sig); NAME is
+  appkatalog or the brand's ID. Never a release: no tag, upload or push.
+  `--cef` wants a relocatable fat runtime: CEF's files with desk's
+  (Debian-built) libchromium_webview.so and cwv_helper (the pipeline sets
+  their RUNPATH to $ORIGIN).
+- **Scripts** install the matching OS package (apt/dpkg, dnf/rpm, pacman,
+  FreeBSD pkg, macOS installer: sudo when not root; Windows the per-user
+  MSI), then `setup` as the user and, unbranded, the registry and the
+  publisher's key. The signature: appkatalog.ps1 checks Ed25519 itself in
+  PowerShell (RFC 8032, BigInteger); appkatalog.sh with openssl, checked
+  first on RFC 8032's test 2, refusing where it can't unless
+  APPKATALOG_ALLOW_UNVERIFIED=1. OpenBSD/NetBSD: no package, said.
+- **Code**: selfupdate.Newer dated; pack/download.go (download-sign,
+  download-verify, key pem); ospkg: msiDated, the pacman format (R403)
+  with Arch's dependency names; brand bake; a refresh asked for applies
+  the auto and self updates; setup puts the Windows MSI's bin on Path; a
+  branded GUI's window takes the brand's name.
+- **Check**: `python3 e2e/release/check.py --vms desk,arch,w11,fbsd
+  --editions plain,brand --cef DIR` (offline VMs; vm-unix.sh,
+  vm-windows.ps1, ed25519-test.ps1): install by the script, the bad
+  downloads refused, self-update A to B with the package's programs
+  handing off, removal, a direct package install. Script unit tests:
+  e2e/install_script_test.go.
+- **Checked (2026-11-26, offline)**: desk, arch, w11, fbsd, appkatalog's
+  edition and the test brand, all pass (scratchpad relcheck9..15): arch
+  installs with -dd (no GUI libraries offline) and starts no GUI (no Xvfb);
+  fbsd runs as root (no sudo offline). w11's PowerShell Ed25519 passes RFC
+  8032 tests 1-3 and refuses every changed case. The desk brand GUI's
+  failure after appkatalog's edition was the check's: a reused test user
+  (now one per edition) — and it found the shared app ID (fixed).
+- **Open for the owner**: the real keys (README.txt's commands), hosting
+  (appkatalog.net's downloads and registry), code signing (MSI, macOS pkg),
+  macOS not checked (no Mac), the appkatalog.net registry directory (spec
+  design first, next).
 
 ## M3, M4, M5 and the packages: the owner answered (2026-11-19)
 Every question is answered in docs/decisions.md "M3, M4, M5 and the OS
