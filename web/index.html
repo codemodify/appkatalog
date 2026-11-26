@@ -20,7 +20,7 @@
       --focus: #3daee9; --danger: #c0392b; --danger-bg: #fbe8e6; --ok: #27ae60; --chip: #e5e8eb; --chip-text: #31363b;
       --select: #d6ecf8; --bar: #3daee9; --bar-bg: #d5dadf; --shadow: 0 2px 10px rgba(0,0,0,.18);
       --titlebar: #dee0e2; --window-border: #b8bdc2; --titlebar-text: #232629;
-      --shot-shadow: 0 2px 8px rgba(0,0,0,.22), 0 1px 2px rgba(0,0,0,.14);
+      --shot-shadow: 0 6px 22px rgba(0,0,0,.34), 0 2px 6px rgba(0,0,0,.22);
       --group-title: #f5f5f8; --pick-on: #ececef; --pick-ring: #2c5fff; --border-width: 1px; --warn: #d97706;
     }
     :root[data-theme="dark"] {
@@ -30,7 +30,7 @@
       --focus: #3daee9; --danger: #ff6b5e; --danger-bg: #3d2322; --ok: #2ecc71; --chip: #3a4046; --chip-text: #e6e9ec;
       --select: #24465a; --bar: #3daee9; --bar-bg: #454b51; --shadow: 0 2px 12px rgba(0,0,0,.5);
       --titlebar: #202326; --window-border: #4d545b; --titlebar-text: #fcfcfc;
-      --shot-shadow: 0 3px 12px rgba(0,0,0,.7), 0 1px 3px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.07);
+      --shot-shadow: 0 8px 28px rgba(0,0,0,.85), 0 2px 8px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.08);
       --group-title: #2a2d35; --pick-on: #34373f; --pick-ring: #5b8cff; --warn: #f5b34d;
     }
     :root[data-theme="light-hi-contrast"] {
@@ -40,7 +40,7 @@
       --focus: #0033b0; --danger: #a00000; --danger-bg: #ffe8e8; --ok: #006400; --chip: #ffffff; --chip-text: #000000;
       --select: #d8d8d8; --bar: #0033b0; --bar-bg: #d8d8d8; --shadow: 0 0 0 2px rgba(0,0,0,.4);
       --titlebar: #ffffff; --window-border: #000000; --titlebar-text: #000000;
-      --shot-shadow: 0 0 0 1px rgba(0,0,0,.55), 0 3px 9px rgba(0,0,0,.35);
+      --shot-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 6px 20px rgba(0,0,0,.45);
       --group-title: #f0f0f0; --pick-on: #d8d8d8; --pick-ring: #0033b0; --border-width: 2px; --warn: #804000;
     }
     :root[data-theme="dark-hi-contrast"] {
@@ -50,7 +50,7 @@
       --focus: #80b4ff; --danger: #ff7070; --danger-bg: #3a0a0a; --ok: #50ff90; --chip: #0a0a0c; --chip-text: #ffffff;
       --select: #28283a; --bar: #80b4ff; --bar-bg: #303040; --shadow: 0 0 0 2px rgba(255,255,255,.6);
       --titlebar: #000000; --window-border: #ffffff; --titlebar-text: #ffffff;
-      --shot-shadow: 0 0 0 1px rgba(255,255,255,.6), 0 3px 10px rgba(0,0,0,.9);
+      --shot-shadow: 0 0 0 1px rgba(255,255,255,.6), 0 8px 26px rgba(0,0,0,.95);
       --group-title: #181820; --pick-on: #28283a; --pick-ring: #80b4ff; --border-width: 2px; --warn: #ffc060;
     }
     * { box-sizing: border-box; }
@@ -237,8 +237,8 @@
     /* the screenshots one under the other, each at its own size (an image pixel a CSS pixel),
        only made smaller to fit, centred, a soft shadow under each (F-Droid's look; in the dark
        themes stronger, with a faint light edge; the corners' radius when rounded), room round
-       them for it; a click does nothing (the owner, 2026-11-25) */
-    .strip-shots { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 10px 14px 16px; }
+       them for it; a click does nothing (the owner, 2026-11-25); more shadow (the owner, 2026-11-26) */
+    .strip-shots { display: flex; flex-direction: column; align-items: center; gap: 28px; padding: 16px 28px 34px; }
     .strip-shots img { display: block; max-width: 100%; width: auto; height: auto; border-radius: var(--radius-shot); box-shadow: var(--shot-shadow); }
     .description { max-width: 860px; }
     .description h1 { font-size: 18px; } .description h2 { font-size: 16px; }
