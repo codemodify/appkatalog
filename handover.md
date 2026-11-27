@@ -513,6 +513,13 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   with a sudo that runs nothing: **installer -pkg not run, the package
   installs system-wide only (/usr/local/bin): the owner's call.** Fixed:
   the script's undo on macOS (3a0333b). Ledger R304, R339, R404 updated.
+  **Later the same day, the screen unlocked:** with real clicks the tray
+  toggle shows, hides and shows again (real screenshots); the .pkg really
+  installed by appkatalog.sh (installer: successful; receipt and lsbom
+  right; appkatalog 0.1.0; the daemon answering from a scratch HOME) and
+  removed again (files, pkgutil --forget): the Mac as before. Open, the
+  owner's call: the tray item's title shows as a clipped sliver right of
+  the icon (goframework R404's row).
 - **2026-11-26, start at login on Windows and macOS (R304, 42f6415)**:
   gui/startup.go uses system-desktop-entries' EnableAutostart,
   DisableAutostart and AutostartEnabled (goframework c120321): the Run
