@@ -496,6 +496,18 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   Windows, answer then restart); the w11 gate's later GUI starts check
   the question is not asked. Gate PASS desk and w11 (ak-r9a, 2071 s, most
   of it waiting for w11's lock). try/appkatalog rebuilt.
+- **2026-11-26, start at login on Windows and macOS (R304, 42f6415)**:
+  gui/startup.go uses system-desktop-entries' EnableAutostart,
+  DisableAutostart and AutostartEnabled (goframework c120321): the Run
+  value appkatalog-gui on Windows, a LaunchAgent on macOS, the same
+  autostart file on Linux (the old unmarked one read as on, replaced at
+  the next change). The b1e4120 error is gone. The w11 smoke answers
+  Start at login, checks the Run value, and last logs off and on again (a
+  reboot: w11's autologon does not log on after a logoff); appkatalog-gui
+  --start-to-tray found in the desktop session. w11 gate offline PASS
+  22/22 (ak-r304c). macOS: built, not run on a Mac. The macOS tray click
+  (R404, goframework desktop-ui-platform-appkit 9fb77c4) is built, not
+  run on a Mac: check TrayToggleBeside there when one is reachable.
 - **2026-11-23, R398 adopted** (a169665): `MinWidth 320, MinHeight 400,
   MaxWidth 1366, MaxHeight 768` (desktop-web 7f45f56, the page's size);
   no clamp of the app's own. desk's fat wrapper rebuilt again (fat-native
