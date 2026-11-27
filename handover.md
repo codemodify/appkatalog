@@ -812,3 +812,7 @@ the daemon's own numeric parts today).
    32 px-only drawing's comment.
 6. Waiting on the owner: the Mac check of desktop entries (the Mac
    unreachable since 2026-11-19), code signing (open question 18).
+
+## Start at login, 2026-11-26 (the owner: every daemon)
+
+- `appkatalogd install` aligned with the suite's standard (daemon/install.go: restart only where the manager has both RestartOnFailure and RestartPreventExitStatus, so none on launchd; systemd Extras and the retry gone): system-service-all/manage at user scope (systemd user unit, launchd agent, Run key, cron @reboot), started now unless one answers. `appkatalogd --help` lists it. Checked: vet linux/windows/darwin/freebsd, `go test -race` of the package; desk offline (systemd user unit written, enabled, active; removed on uninstall), w11 offline (HKCU Run value written, StartupApproved enabled, the daemon started; value gone and the daemon stopped on uninstall).

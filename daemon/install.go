@@ -1,14 +1,16 @@
 package main
 
-// Starting at login. The renderers start appkatalogd when it does
-// not answer (goframework's app-plugin/client/ensure, R115), the user's
-// service first: userservice.Starter("appkatalogd"). `install`
-// makes that service, so the daemon starts at every login and the
-// service manager restarts it after a crash; `uninstall` takes it away.
-// Both go through goframework's system-service-all/manage in the user's
-// scope, so whatever the system runs: a systemd user unit, a launchd
-// agent, the Windows Run key's entry, a crontab's @reboot line (the BSDs,
-// OpenRC, SysV).
+// Starting at login. `install` makes the user service appkatalogd, so the
+// daemon starts at every login, restarted after a crash where the service
+// manager can tell a failure from "another runs" (exit 3, ensure.ExitAnother);
+// `uninstall` takes it away. Both go through goframework's
+// system-service-all/manage in the user's scope, so whatever the system runs:
+// a systemd user unit, a launchd agent, the Windows Run key's entry, a
+// crontab's @reboot line (the BSDs, OpenRC, SysV).
+//
+// The UIs start appkatalogd when it does not answer (goframework's
+// app-plugin/client/ensure, R115), the user's service first:
+// userservice.Starter("appkatalogd").
 //
 //	appkatalogd install     # start at every login (and now)
 //	appkatalogd uninstall   # stop starting at login
@@ -16,6 +18,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -28,53 +31,53 @@ import (
 	disk "goframework.io/vfs-source-disk"
 )
 
-// DaemonName is the daemon's program, and its user service's name: the
-// one the renderers' ensure starts (userservice.Starter).
+// DaemonName is the daemon's program, and its user service's name: the one the
+// UIs' ensure starts (userservice.Starter).
 const DaemonName = "appkatalogd"
 
-// The service managers, and whether a daemon answers; the tests stand in
-// for them: they must never reach the user's own service manager.
+// The service managers, what the system's does for a user's service, and
+// whether a daemon answers; the tests stand in for them: they must never reach
+// the user's own service manager.
 var (
 	newManager  = manage.New
 	openManager = manage.Open
+	supportsIn  = manage.SupportsIn
 	running     = daemonAnswers
 )
 
-// userService is the user service that runs the program at exe at every login,
-// restarted after a failure, but not after ending because another
-// appkatalogd runs (ensure.ExitAnother: restarting would only meet
-// it again).
-func userService(exe string) spec.Service {
-	return spec.Service{
-		Name:            DaemonName,
-		Description:     "appkatalog's daemon: it installs, updates and removes apps from signed registries",
-		Documentation:   "https://github.com/codemodify/appkatalog",
-		Executable:      exe,
-		Scope:           spec.ScopeUser,
-		StartAtBoot:     true, // at login, for the user's scope
-		Restart:         spec.RestartOnFailure,
-		RestartDelaySec: 5,
-		Extras: map[string]map[string][]string{
-			"systemd": {"Service.RestartPreventExitStatus": {fmt.Sprint(ensure.ExitAnother)}},
-		},
+// userService is the user service that runs the program at exe at every login.
+// supports is what the system's manager does for a user's service
+// (manage.SupportsIn, goframework R173, R183): restarted 5 s after a failure,
+// but not after ending because another appkatalogd runs (ensure.ExitAnother:
+// restarting would only meet it again), where the manager can say both
+// (systemd); not restarted at all where it restarts nothing for a user's
+// service (the Windows Run key, cron's @reboot) or cannot tell exit 3 from a
+// failure (launchd's KeepAlive would restart into the clash).
+func userService(exe string, supports func(spec.Scope, spec.Feature) bool) spec.Service {
+	service := spec.Service{
+		Name:          DaemonName,
+		Description:   "appkatalog's daemon: it installs, updates and removes apps from signed registries",
+		Documentation: "https://github.com/codemodify/appkatalog",
+		Executable:    exe,
+		Scope:         spec.ScopeUser,
+		StartAtBoot:   true, // at login, for the user's scope
+		Restart:       spec.RestartNever,
 	}
+	if supports(spec.ScopeUser, spec.FeatureRestartOnFailure) && supports(spec.ScopeUser, spec.FeatureRestartPreventExitStatus) {
+		service.Restart, service.RestartDelaySec = spec.RestartOnFailure, 5
+		service.RestartPreventExitStatus = []int{ensure.ExitAnother}
+	}
+	return service
 }
 
-// installService makes appkatalogd (the program at exe) start at
-// every login, as the user's service, started now too unless a daemon
-// already answers. It says what it did.
+// installService makes appkatalogd (the program at exe) start at every login,
+// as the user's service, started now too unless a daemon already answers. It
+// says what it did.
 func installService(exe string) (string, error) {
 	if !filepath.IsAbs(exe) {
 		return "", fmt.Errorf("%q is not an absolute path", exe)
 	}
-	wanted := userService(exe)
-	manager, err := newManager(wanted)
-	if errors.Is(err, spec.ErrUnsupported) && wanted.Restart != spec.RestartNever {
-		// a manager whose user services are not restarted (the Windows Run
-		// key): one that starts at login all the same
-		wanted.Restart, wanted.RestartDelaySec = spec.RestartNever, 0
-		manager, err = newManager(wanted)
-	}
+	manager, err := newManager(userService(exe, supportsIn))
 	if err != nil {
 		return "", fmt.Errorf("a user service: %w", err)
 	}
@@ -92,9 +95,8 @@ func installService(exe string) (string, error) {
 	return msg + " Started it now.", nil
 }
 
-// uninstallService undoes installService: the service is stopped, disabled
-// and removed (a daemon it ran stops with it; the next renderer starts one
-// of its own).
+// uninstallService undoes installService: the service is stopped, disabled and
+// removed (a daemon it ran stops with it; the next UI starts one of its own).
 func uninstallService() (string, error) {
 	manager, err := openManager(DaemonName, spec.ScopeUser)
 	if errors.Is(err, spec.ErrNotInstalled) || errors.Is(err, spec.ErrUnsupported) {
@@ -110,8 +112,8 @@ func uninstallService() (string, error) {
 	return "Removed " + place + ". " + DaemonName + " no longer starts at login.", nil
 }
 
-// where names the service as installed: its file where the manager has one
-// (a systemd unit), else its name and the manager's.
+// where names the service as installed: its file where the manager has one (a
+// systemd unit, a launchd plist), else its name and the manager's.
 func where(manager spec.Manager) string {
 	if file, ok := manager.(interface{ Path() (string, error) }); ok {
 		if path, err := file.Path(); err == nil && path != "" {
@@ -125,15 +127,13 @@ func where(manager spec.Manager) string {
 	return "the user service " + DaemonName + " (" + system + ")"
 }
 
-// daemonAnswers reports whether an appkatalogd answers on its
-// default socket.
+// daemonAnswers reports whether an appkatalogd answers on its default socket.
 func daemonAnswers() bool {
 	places, err := disk.UserPlaces(Name)
 	if err != nil {
 		return false
 	}
-	address := strings.TrimPrefix(SocketAddress(places.Runtime), "unix://")
-	connection, err := net.DialTimeout("unix", filepath.FromSlash(address), 300*time.Millisecond)
+	connection, err := net.DialTimeout("unix", filepath.FromSlash(strings.TrimPrefix(SocketAddress(places.Runtime), "unix://")), 300*time.Millisecond)
 	if err != nil {
 		return false
 	}
@@ -141,28 +141,62 @@ func daemonAnswers() bool {
 	return true
 }
 
-// command runs the install or uninstall command, when args (os.Args[1:])
-// are one, and reports whether they were.
+// executable is this program, its symlinks resolved: what the service runs.
+func executable() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(exe)
+}
+
+// commandOutput is where the commands write; the tests read it.
+var commandOutput io.Writer = os.Stdout
+
+// daemonUsage is appkatalogd --help.
+const daemonUsage = `appkatalogd: appkatalog's daemon: it installs, updates and removes apps from signed registries.
+
+Usage:
+  appkatalogd                         serve the UIs (a UI starts it when it
+                                      does not answer)
+  appkatalogd install                 start at every login, as your user
+                                      service (a systemd user unit, a launchd
+                                      agent, the Windows Run key, a crontab
+                                      @reboot line), and now
+  appkatalogd uninstall               stop starting at login
+  appkatalogd --system [--root DIR] [--socket PATH]
+                                      the machine's daemon, for every user (a
+                                      system service)
+  appkatalogd --version               print the version
+  appkatalogd --help                  this help
+`
+
+// command runs the install, uninstall or help command, when args (os.Args[1:])
+// are one, and reports whether they were. A failure ends the program (fail:
+// the reason, exit 1).
 func command(args []string) bool {
-	if len(args) != 1 || (args[0] != "install" && args[0] != "uninstall") {
+	if len(args) != 1 {
 		return false
 	}
 	var msg string
 	var err error
-	if args[0] == "install" {
+	switch args[0] {
+	case "-h", "--help", "help":
+		fmt.Fprint(commandOutput, daemonUsage)
+		return true
+	case "install":
 		var exe string
-		if exe, err = os.Executable(); err == nil {
-			exe, err = filepath.EvalSymlinks(exe)
-		}
-		if err == nil {
+		if exe, err = executable(); err == nil {
 			msg, err = installService(exe)
 		}
-	} else {
+	case "uninstall":
 		msg, err = uninstallService()
+	default:
+		return false
 	}
 	if err != nil {
 		fail(err)
 	}
-	fmt.Println(msg)
+	fmt.Fprintln(commandOutput, msg)
 	return true
 }
