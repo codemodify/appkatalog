@@ -295,12 +295,20 @@ type Library struct {
 	File string `json:"file"`
 	// Packages are the package that brings it, per package manager: apt,
 	// dnf, pacman, apk, zypper, pkg (FreeBSD), pkg_add (OpenBSD), pkgin
-	// (NetBSD), brew, winget, choco.
+	// (NetBSD), brew, port (MacPorts), winget, choco.
 	Packages map[string]string `json:"packages,omitempty"`
+	// Folders are more folders File may be in, beside the system's
+	// library folders: where a package that puts it on no loader's path
+	// keeps it (Windows' mpv.net: %LOCALAPPDATA%\Programs\mpv.net). At
+	// most 8, each with environment variables, %NAME% on Windows, $NAME
+	// or ${NAME} elsewhere; a folder is looked in only when each of its
+	// variables is set and it is absolute once they are filled in (never
+	// a relative folder, never the current one). No ".." in them.
+	Folders []string `json:"folders,omitempty"`
 }
 
 // The package managers a Library's Packages name.
-var PackageManagers = []string{"apt", "dnf", "pacman", "apk", "zypper", "pkg", "pkg_add", "pkgin", "brew", "winget", "choco"}
+var PackageManagers = []string{"apt", "dnf", "pacman", "apk", "zypper", "pkg", "pkg_add", "pkgin", "brew", "port", "winget", "choco"}
 
 // Platform is a release's build for one os/arch.
 type Platform struct {

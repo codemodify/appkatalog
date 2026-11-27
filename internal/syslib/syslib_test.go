@@ -11,6 +11,66 @@ import (
 
 var mpv = format.Library{Name: "libmpv", File: "libmpv.so.2", Packages: map[string]string{"apt": "libmpv2", "pacman": "mpv", "dnf": "mpv-libs", "pkg": "mpv"}}
 
+// TestLibraryFolders: a library's own folders, their variables filled in;
+// one with a variable unset, or relative once filled in, left out; the
+// library found there.
+func TestLibraryFolders(t *testing.T) {
+	env := map[string]string{"LOCALAPPDATA": `C:\Users\u\AppData\Local`, "ProgramFiles": `C:\Program Files`, "EMPTYISH": "", "REL": `relative`, "HOME": "/home/u"}
+	getenv := func(name string) string { return env[name] }
+	windows := System{GOOS: "windows", Getenv: getenv}
+	library := format.Library{File: "libmpv-2.dll", Folders: []string{`%LOCALAPPDATA%\Programs\mpv.net`, `%ProgramFiles%\mpv.net`, `%UNSET%\mpv.net`, `%REL%\mpv.net`, `%EMPTYISH%\x`, `%LOCALAPPDATA%\Programs\mpv.net`}}
+	if got := windows.LibraryFolders(library); !slices.Equal(got, []string{`C:\Users\u\AppData\Local\Programs\mpv.net`, `C:\Program Files\mpv.net`}) {
+		t.Fatalf("windows: %q", got)
+	}
+	unix := System{GOOS: "linux", Getenv: getenv}
+	if got := unix.LibraryFolders(format.Library{Folders: []string{"$HOME/.local/lib", "${HOME}/lib", "$NOPE/lib", "$REL/lib", "/opt/x/lib"}}); !slices.Equal(got, []string{"/home/u/.local/lib", "/home/u/lib", "/opt/x/lib"}) {
+		t.Fatalf("linux: %q", got)
+	}
+	folder := t.TempDir()
+	os.WriteFile(filepath.Join(folder, "libmpv.so.2"), nil, 0o644)
+	env["APPLIBS"] = folder
+	found := format.Library{Name: "libmpv", File: "libmpv.so.2", Folders: []string{"$APPLIBS"}}
+	if missing := (System{GOOS: "linux", Folders: []string{"/nonexistent"}, Getenv: getenv}).Missing([]format.Library{found}); len(missing) != 0 {
+		t.Fatalf("not found in its own folder: %v", missing)
+	}
+	env["APPLIBS"] = ""
+	if missing := (System{GOOS: "linux", Folders: []string{"/nonexistent"}, Getenv: getenv}).Missing([]format.Library{found}); len(missing) != 1 {
+		t.Fatalf("found with its folder's variable unset: %v", missing)
+	}
+}
+
+// TestDarwinManagers: MacPorts first on Intel, Homebrew first on Apple
+// silicon; the architecture's own kept when not found; MacPorts' library
+// folder looked in; port's hint.
+func TestDarwinManagers(t *testing.T) {
+	none := func(string) bool { return false }
+	all := func(string) bool { return true }
+	only := func(want string) func(string) bool { return func(path string) bool { return path == want } }
+	for _, c := range []struct {
+		arch   string
+		exists func(string) bool
+		want   []string
+	}{
+		{"amd64", none, []string{"port"}},
+		{"amd64", all, []string{"port", "brew"}},
+		{"amd64", only("/usr/local/bin/brew"), []string{"brew", "port"}},
+		{"arm64", none, []string{"brew"}},
+		{"arm64", all, []string{"brew", "port"}},
+		{"arm64", only("/opt/local/bin/port"), []string{"port", "brew"}},
+	} {
+		if got := darwinManagers(c.arch, c.exists); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %q, want %q", c.arch, got, c.want)
+		}
+	}
+	if !slices.Contains(Folders("darwin"), "/opt/local/lib") {
+		t.Fatalf("MacPorts' lib not looked in: %q", Folders("darwin"))
+	}
+	mac := System{GOOS: "darwin", Managers: []string{"port", "brew"}}
+	if command, manager := mac.Command([]format.Library{{Name: "libmpv", File: "libmpv.2.dylib", Packages: map[string]string{"port": "mpv"}}}); command != "sudo port install mpv" || manager != "port" {
+		t.Fatalf("port: %q %q", command, manager)
+	}
+}
+
 // TestMissing: a library found by its exact name or a longer soname, one
 // not found missing; the command by the first manager with a package for
 // every missing one.

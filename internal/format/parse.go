@@ -685,6 +685,16 @@ func checkCommands(release Release) error {
 // checkLibraries checks a release's system libraries: per OS or
 // platform, at most 16 each, a name, a library file's name, and packages
 // by known package managers.
+// hasDotDot is whether a folder has a ".." element.
+func hasDotDot(folder string) bool {
+	for _, element := range strings.FieldsFunc(folder, func(r rune) bool { return r == '/' || r == '\\' }) {
+		if element == ".." {
+			return true
+		}
+	}
+	return false
+}
+
 func checkLibraries(release Release) error {
 	for where, libraries := range release.SystemLibraries {
 		field := "release.system_libraries." + where
@@ -704,6 +714,14 @@ func checkLibraries(release Release) error {
 			}
 			if !libraryRule.MatchString(library.File) {
 				return invalid(libraryField+".file", "%q is not a library's file name", library.File)
+			}
+			if len(library.Folders) > 8 {
+				return invalid(libraryField+".folders", "at most 8 folders")
+			}
+			for j, folder := range library.Folders {
+				if !folderRule.MatchString(folder) || len(folder) > 260 || hasDotDot(folder) {
+					return invalid(fmt.Sprintf("%s.folders[%d]", libraryField, j), "%q is not an absolute folder or one from a variable (%%NAME%%, $NAME), without ..", folder)
+				}
 			}
 			for manager, name := range library.Packages {
 				if !known(PackageManagers, manager) {

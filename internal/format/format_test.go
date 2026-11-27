@@ -472,7 +472,7 @@ func TestUIsAndLibraries(t *testing.T) {
 		}
 		return []byte(data)
 	}
-	libraries := `"system_libraries": {"linux": [{"name": "libmpv", "file": "libmpv.so.2", "packages": {"apt": "libmpv2", "pacman": "mpv"}}], "windows/amd64": [{"name": "libmpv", "file": "libmpv-2.dll", "packages": {"winget": "shinchiro.mpv"}}]}, "permissions": [`
+	libraries := `"system_libraries": {"linux": [{"name": "libmpv", "file": "libmpv.so.2", "packages": {"apt": "libmpv2", "pacman": "mpv"}}], "windows/amd64": [{"name": "libmpv", "file": "libmpv-2.dll", "packages": {"winget": "mpv.net"}, "folders": ["%LOCALAPPDATA%\\Programs\\mpv.net", "%ProgramFiles(x86)%\\mpv.net", "C:\\Tools\\mpv", "\\\\server\\share"]}]}, "permissions": [`
 	good := both(`"main": true,`, `"main": true, "ui": "gui",`, `"name": "commander-tui",`, `"name": "commander-tui", "ui": "tui",`, `"permissions": [`, libraries)
 	parsed, err := ParseManifest(good, "codemodify.net/commander")
 	if err != nil {
@@ -491,7 +491,7 @@ func TestUIsAndLibraries(t *testing.T) {
 	if got := release.LibrariesFor("linux", "arm64"); len(got) != 1 || got[0].Packages["apt"] != "libmpv2" {
 		t.Fatalf("linux: %v", got)
 	}
-	if got := release.LibrariesFor("windows", "amd64"); len(got) != 1 || got[0].File != "libmpv-2.dll" {
+	if got := release.LibrariesFor("windows", "amd64"); len(got) != 1 || got[0].File != "libmpv-2.dll" || len(got[0].Folders) != 4 || got[0].Folders[0] != `%LOCALAPPDATA%\Programs\mpv.net` {
 		t.Fatalf("windows/amd64: %v", got)
 	}
 	if got := release.LibrariesFor("darwin", "arm64"); got != nil {
@@ -506,6 +506,11 @@ func TestUIsAndLibraries(t *testing.T) {
 		"a package with a space":  both(`"permissions": [`, `"system_libraries": {"linux": [{"name": "x", "file": "libx.so.1", "packages": {"apt": "x; rm"}}]}, "permissions": [`),
 		"an OS not known":         both(`"permissions": [`, `"system_libraries": {"beos": [{"name": "x", "file": "libx.so.1"}]}, "permissions": [`),
 		"an empty list":           both(`"permissions": [`, `"system_libraries": {"linux": []}, "permissions": [`),
+		"a relative folder":       both(`"permissions": [`, `"system_libraries": {"linux": [{"name": "x", "file": "libx.so.1", "folders": ["lib"]}]}, "permissions": [`),
+		"the current folder":      both(`"permissions": [`, `"system_libraries": {"linux": [{"name": "x", "file": "libx.so.1", "folders": ["."]}]}, "permissions": [`),
+		"a folder climbing":       both(`"permissions": [`, `"system_libraries": {"linux": [{"name": "x", "file": "libx.so.1", "folders": ["$HOME/../x"]}]}, "permissions": [`),
+		"a folder with a ;":       both(`"permissions": [`, `"system_libraries": {"linux": [{"name": "x", "file": "libx.so.1", "folders": ["/x;rm"]}]}, "permissions": [`),
+		"nine folders":            both(`"permissions": [`, `"system_libraries": {"linux": [{"name": "x", "file": "libx.so.1", "folders": ["/1", "/2", "/3", "/4", "/5", "/6", "/7", "/8", "/9"]}]}, "permissions": [`),
 	} {
 		if _, err := ParseManifest(data, "codemodify.net/commander"); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s: %v", what, err)

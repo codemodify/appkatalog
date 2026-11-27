@@ -40,6 +40,10 @@ var (
 	mimeRule    = regexp.MustCompile(`^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$`)
 	extRule     = regexp.MustCompile(`^[a-z0-9][a-z0-9_+-]{0,31}$`)
 	minOSRule   = regexp.MustCompile(`^[0-9]{1,9}(\.[0-9]{1,9}){0,3}$`)
+
+	// a library's folder (Library.Folders): absolute, or from a variable
+	// (%NAME%, $NAME, ${NAME}); letters, digits, space and ._+@-()%${}:/\
+	folderRule = regexp.MustCompile(`^(/|%[A-Za-z_][A-Za-z0-9_()]*%|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|[A-Za-z]:[\\/]|\\\\[^\\/])[A-Za-z0-9 ._+@()%${}:/\\-]{0,259}$`)
 )
 
 // Forge is a code host whose accounts are publisher IDs (spec 3.1).

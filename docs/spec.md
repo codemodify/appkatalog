@@ -736,7 +736,7 @@ URLs stay unsigned.
 | `media.screenshots[]` | `{file, caption}`: at most 10 |
 | `permissions` | from the fixed list below (decision: informational until sandboxing) |
 | `data` | the app's data folders (decision) per OS or `"*"`: paths starting with `{home}/` (below) |
-| `system_libraries` | (the owner, 2026-11-26) the system's libraries the release needs and does not carry, per OS or platform (`linux`, `linux/arm64`: a platform's list in place of its OS's), 1 to 16 each: `{name, file, packages}`. `name` the library in words (`libmpv`, `WebKitGTK 4.1`, at most 64); `file` the file the system's loader finds (`^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$`: a soname `libmpv.so.2`, a dylib `libmpv.2.dylib`, a DLL `libmpv-2.dll`; a file named so, or so followed by `.` and more, in the system's library folders is the library); `packages` the package bringing it per package manager, among `apt`, `dnf`, `pacman`, `apk`, `zypper`, `pkg` (FreeBSD), `pkg_add` (OpenBSD), `pkgin` (NetBSD), `brew`, `winget`, `choco` (`^[A-Za-z0-9][A-Za-z0-9._+@/:-]{0,127}$`). Checked before an install (5.1); appkatalog never installs them |
+| `system_libraries` | (the owner, 2026-11-26) the system's libraries the release needs and does not carry, per OS or platform (`linux`, `linux/arm64`: a platform's list in place of its OS's), 1 to 16 each: `{name, file, packages, folders}`. `name` the library in words (`libmpv`, `WebKitGTK 4.1`, at most 64); `file` the file the system's loader finds (`^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$`: a soname `libmpv.so.2`, a dylib `libmpv.2.dylib`, a DLL `libmpv-2.dll`; a file named so, or so followed by `.` and more, in the system's library folders is the library); `packages` the package bringing it per package manager, among `apt`, `dnf`, `pacman`, `apk`, `zypper`, `pkg` (FreeBSD), `pkg_add` (OpenBSD), `pkgin` (NetBSD), `brew`, `port` (MacPorts, 2026-11-27), `winget`, `choco` (`^[A-Za-z0-9][A-Za-z0-9._+@/:-]{0,127}$`); `folders` (optional, 2026-11-27) at most 8 more folders the file may be in, for a package that puts it on no loader's path (Windows' mpv.net: `%LOCALAPPDATA%\Programs\mpv.net`), each absolute or starting with an environment variable (`%NAME%` on Windows, `$NAME` or `${NAME}` elsewhere), at most 260, no `..` element; looked in only when every variable in it is set and it is absolute once they are filled in, never a relative or the current folder. Checked before an install (5.1); appkatalog never installs them |
 
 **The WUI standard** (the owner, 2026-11-26; every suite WUI): a `ui:
 "wui"` command takes `open`: it starts the WUI's server, detached, when
@@ -760,7 +760,10 @@ the standard.
 "system_libraries": {
   "linux": [{"name": "libmpv", "file": "libmpv.so.2", "packages": {"apt": "libmpv2", "dnf": "mpv-libs", "pacman": "mpv", "apk": "mpv-libs", "zypper": "libmpv2"}}],
   "freebsd": [{"name": "libmpv", "file": "libmpv.so.2", "packages": {"pkg": "mpv"}}],
-  "darwin": [{"name": "libmpv", "file": "libmpv.2.dylib", "packages": {"brew": "mpv"}}]
+  "darwin/amd64": [{"name": "libmpv", "file": "libmpv.2.dylib", "packages": {"port": "mpv"}}],
+  "darwin/arm64": [{"name": "libmpv", "file": "libmpv.2.dylib", "packages": {"brew": "mpv"}}],
+  "windows": [{"name": "libmpv", "file": "libmpv-2.dll", "packages": {"winget": "mpv.net", "choco": "mpv.net"},
+    "folders": ["%LOCALAPPDATA%\\Programs\\mpv.net", "%ProgramFiles%\\mpv.net", "%ChocolateyInstall%\\lib\\mpvnet.portable\\tools"]}]
 }
 ```
 
@@ -1867,10 +1870,16 @@ resolve -> download -> verify -> unpack (staging) -> move -> link -> switch & re
      `/lib64`, `/usr/lib64`, `/lib`, `/usr/lib`, `/usr/local/lib`; FreeBSD
      those and the ports' ldconfig folders; OpenBSD `/usr/X11R6/lib`;
      NetBSD `/usr/pkg/lib`; macOS `DYLD_LIBRARY_PATH`, Homebrew's,
-     MacPorts', `/usr/lib`; Windows System32 and `PATH`). One missing:
+     MacPorts', `/usr/lib`; Windows System32 and `PATH`), then in the
+     library's own `folders` (2.3), their variables filled in, each
+     absolute or left out. One missing:
      the install is **refused**, saying which and the exact command for
      this system's package manager (Linux by `/etc/os-release`'s `ID` and
-     `ID_LIKE`, then the managers on `PATH`; the BSDs' own; macOS brew;
+     `ID_LIKE`, then the managers on `PATH`; the BSDs' own; macOS
+     MacPorts (`/opt/local/bin/port`, `sudo port install`) first on an
+     Intel Mac, where Homebrew has no bottles any more, Homebrew
+     (`/opt/homebrew/bin/brew`, `/usr/local/bin/brew`) first on Apple
+     silicon, the architecture's own shown when neither is found;
      Windows winget, else Chocolatey): "Video needs libmpv
      (libmpv.so.2), which this system does not have. Install it with:
      sudo apt install libmpv2, then Retry." (without a package for this

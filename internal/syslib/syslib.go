@@ -25,6 +25,9 @@ type System struct {
 	Folders []string
 	// Managers are the package managers found, the preferred first.
 	Managers []string
+	// Getenv fills a library's folders in (Library.Folders); nil is
+	// os.Getenv.
+	Getenv func(string) string
 }
 
 // Local is this machine.
@@ -37,7 +40,7 @@ func Local() System {
 func (thisRef System) Missing(libraries []format.Library) []format.Library {
 	var missing []format.Library
 	for _, library := range libraries {
-		if !thisRef.Has(library.File) {
+		if !thisRef.Has(library.File, thisRef.LibraryFolders(library)...) {
 			missing = append(missing, library)
 		}
 	}
@@ -45,13 +48,14 @@ func (thisRef System) Missing(libraries []format.Library) []format.Library {
 }
 
 // Has is whether a file named file, or file followed by "." and more, is
-// in one of the folders (case aside on Windows and macOS).
-func (thisRef System) Has(file string) bool {
+// in one of the folders, the system's then more (a library's own,
+// LibraryFolders), case aside on Windows and macOS.
+func (thisRef System) Has(file string, more ...string) bool {
 	fold := thisRef.GOOS == "windows" || thisRef.GOOS == "darwin"
 	if fold {
 		file = strings.ToLower(file)
 	}
-	for _, folder := range thisRef.Folders {
+	for _, folder := range append(slices.Clip(thisRef.Folders), more...) {
 		if _, err := os.Stat(filepath.Join(folder, file)); err == nil {
 			return true
 		}
@@ -70,6 +74,80 @@ func (thisRef System) Has(file string) bool {
 		}
 	}
 	return false
+}
+
+// LibraryFolders are library's own folders (format.Library.Folders) on
+// this system, their variables filled in: %NAME% on Windows, $NAME and
+// ${NAME} elsewhere. A folder with a variable unset, or not absolute once
+// filled in, is left out: never a relative folder, never the current one.
+func (thisRef System) LibraryFolders(library format.Library) []string {
+	getenv := thisRef.Getenv
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	var folders []string
+	for _, folder := range library.Folders {
+		if expanded, ok := Expand(folder, thisRef.GOOS, getenv); ok && !slices.Contains(folders, expanded) {
+			folders = append(folders, expanded)
+		}
+	}
+	return folders
+}
+
+// Expand fills folder's variables in for goos, and says whether each was
+// set and the result is absolute for goos.
+func Expand(folder, goos string, getenv func(string) string) (string, bool) {
+	unset := false
+	var expanded string
+	if goos == "windows" {
+		var out strings.Builder
+		rest := folder
+		for {
+			start := strings.IndexByte(rest, '%')
+			if start < 0 {
+				out.WriteString(rest)
+				break
+			}
+			end := strings.IndexByte(rest[start+1:], '%')
+			if end < 0 {
+				out.WriteString(rest)
+				break
+			}
+			name := rest[start+1 : start+1+end]
+			value := getenv(name)
+			if value == "" {
+				unset = true
+			}
+			out.WriteString(rest[:start])
+			out.WriteString(value)
+			rest = rest[start+2+end:]
+		}
+		expanded = out.String()
+	} else {
+		expanded = os.Expand(folder, func(name string) string {
+			value := getenv(name)
+			if value == "" {
+				unset = true
+			}
+			return value
+		})
+	}
+	if unset || !absolute(expanded, goos) {
+		return "", false
+	}
+	return expanded, true
+}
+
+// absolute is whether path is absolute on goos: a drive's (C:\ or C:/)
+// or a share's (\\host\share) on Windows, from / elsewhere.
+func absolute(path, goos string) bool {
+	if goos != "windows" {
+		return strings.HasPrefix(path, "/")
+	}
+	if strings.HasPrefix(path, `\\`) {
+		return len(path) > 2
+	}
+	return len(path) >= 3 && path[1] == ':' && (path[2] == '\\' || path[2] == '/') && (path[0]|0x20 >= 'a' && path[0]|0x20 <= 'z')
 }
 
 // Command is the command that installs missing on this system, by the
@@ -118,6 +196,8 @@ func installLine(manager string, names []string) string {
 		return "sudo pkgin install " + packages
 	case "brew":
 		return "brew install " + packages
+	case "port":
+		return "sudo port install " + packages
 	case "winget":
 		lines := make([]string, len(names))
 		for i, name := range names {
@@ -232,9 +312,38 @@ func ldHints() []string {
 	return folders
 }
 
+// darwinManagers are macOS's package managers found, by their programs'
+// places (an app started from the Finder has no Homebrew or MacPorts on
+// PATH): MacPorts (/opt/local/bin/port) first on an Intel Mac, where
+// Homebrew has no bottles any more (the owner, 2026-11-27), Homebrew
+// (/opt/homebrew/bin/brew, /usr/local/bin/brew) first on Apple silicon. The
+// architecture's own is kept when not found, so a hint is shown before it
+// is installed.
+func darwinManagers(goarch string, exists func(string) bool) []string {
+	order := []string{"brew", "port"}
+	if goarch == "amd64" {
+		order = []string{"port", "brew"}
+	}
+	programs := map[string][]string{"port": {"/opt/local/bin/port"}, "brew": {"/opt/homebrew/bin/brew", "/usr/local/bin/brew"}}
+	var found []string
+	for _, manager := range order {
+		for _, program := range programs[manager] {
+			if exists(program) {
+				found = append(found, manager)
+				break
+			}
+		}
+	}
+	if !slices.Contains(found, order[0]) {
+		found = append(found, order[0])
+	}
+	return found
+}
+
 // Managers are goos's package managers found, the system's own first:
 // Linux by /etc/os-release (ID, then ID_LIKE), then those on PATH; the
-// BSDs' own; macOS Homebrew; Windows winget, then Chocolatey.
+// BSDs' own; macOS MacPorts and Homebrew (darwinManagers); Windows winget,
+// then Chocolatey.
 func Managers(goos string) []string {
 	switch goos {
 	case "freebsd":
@@ -244,7 +353,7 @@ func Managers(goos string) []string {
 	case "netbsd":
 		return []string{"pkgin"}
 	case "darwin":
-		return []string{"brew"}
+		return darwinManagers(runtime.GOARCH, func(path string) bool { _, err := os.Stat(path); return err == nil })
 	case "windows":
 		var found []string
 		for _, manager := range []string{"winget", "choco"} {

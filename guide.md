@@ -29,8 +29,12 @@ UIs start it when it is not running.
    app it updates it, or runs it. On the command line:
    `appkatalog install <app>`. If the app needs a library your system
    lacks (libmpv, for example), App Katalog says which and shows the
-   command that installs it (`sudo apt install libmpv2`); run it, then
-   press **Retry**. App Katalog never runs it for you.
+   command that installs it (`sudo apt install libmpv2`; on Windows
+   `winget install --exact --id mpv.net`; on an Intel Mac MacPorts'
+   `sudo port install mpv`, on Apple silicon `brew install mpv`); run it, then press **Retry**.
+   App Katalog never runs it for you. It looks in the system's library
+   folders and in those the app names for it (where mpv.net keeps libmpv
+   on Windows, for example), never in the current folder.
 4. **Run it.** **Run** starts the app. An app with several faces offers
    them in a small menu: **Window** (its desktop window), **Terminal**
    (in a terminal window) and **Browser** (its web page, signed in);

@@ -49,10 +49,12 @@ func (thisRef *Service) needsOf(title string, release format.Release, fresh bool
 	system := thisRef.libraries()
 	var missing []format.Library
 	for _, library := range libraries {
-		has, ok := thisRef.libraryLook[library.File]
+		folders := system.LibraryFolders(library)
+		key := strings.Join(append([]string{library.File}, folders...), "\x00")
+		has, ok := thisRef.libraryLook[key]
 		if !ok {
-			has = system.Has(library.File)
-			thisRef.libraryLook[library.File] = has
+			has = system.Has(library.File, folders...)
+			thisRef.libraryLook[key] = has
 		}
 		if !has {
 			missing = append(missing, library)
