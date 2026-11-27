@@ -5,7 +5,8 @@ appkatalog, its Start menu entry, file type and URL scheme
 app run through its shim and through its URL scheme, the GUI (desktop-web
 thin: WebView2) showing the daemon's list over the relay (R309), its
 window centred with its Details buttons on the screen (R333), then the
-removal taking everything away.
+removal taking everything away; last, the first start's Start at login
+(R304, the Run value) shown by logging the desktop user off and on again.
 
     python3 ~/go/src/goframework.io/tools/pretry.py appkatalog --steps w11
 
@@ -26,6 +27,7 @@ from pathlib import Path
 
 from vm import icon_png  # the smoke's fixture icon (vm.py beside this file)
 
+TARGET = "w11"
 PUBLISHER = "example.com"
 APP = "example.com/aknote"
 # Nothing reaches the network: the VM's NIC (QEMU's user network) reaches
@@ -54,7 +56,13 @@ func main() {
 
 GONE = r"""Get-Process | Where-Object { $_.Path -like "$env:USERPROFILE\.appkatalog\*" } | Stop-Process -Force
 Start-Sleep 1
+Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name appkatalog-gui -ErrorAction SilentlyContinue
+Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run' -Name appkatalog-gui -ErrorAction SilentlyContinue
+Remove-ItemProperty 'HKCU:\Software\goframework.io\desktop-autostart' -Name appkatalog-gui -ErrorAction SilentlyContinue
 Remove-Item -Recurse -Force "$env:USERPROFILE\.appkatalog", "$env:LOCALAPPDATA\appkatalog" -ErrorAction SilentlyContinue
+# the GUI's first start answer (gui.json in its config folder): a round's
+# first GUI is asked again
+Remove-Item -Force "$env:USERPROFILE\.config\appkatalog\appkatalog-gui.json" -ErrorAction SilentlyContinue
 Remove-Item -Force "$env:USERPROFILE\.data\desktop-web\appkatalog.invalid\desktop-web-window.json" -ErrorAction SilentlyContinue"""
 
 # The program's notification icon (desktop-ui's message window, class
@@ -215,9 +223,9 @@ def tray_and_memory(s, first):
     with s.step("a tray click hides the window, the next shows it beside the icon, the next hides it (R396)", timeout=180):
         gui = s.gui("gui-tray", "appkatalog-gui", env=tray)
         s.wait("its window", lambda: gui.window(quiet=True), timeout=60, every=2)
-        # the first start's question was answered (No) by the round's first
-        # GUI: a later start never asks again (it did on Windows, the answer
-        # dropped with the autostart entry's error)
+        # the first start's question was answered (Start at login) by the
+        # round's first GUI: a later start never asks again (it did on
+        # Windows, the answer dropped with the autostart entry's error)
         s.wait("the list", lambda: "AK Note" in " ".join(gui.texts()), timeout=60, every=2, seen=lambda: gui.texts()[:30])
         s.check(not gui.find("Start at login", "button"), "the start at login question not asked again", gui.texts()[:30])
         shown = lambda: bool(gui.windows())
@@ -347,15 +355,20 @@ def run(s, progid):
         gui = s.gui("gui", "appkatalog-gui")
 
         def listed():
-            # the first start's question (modal: the list is hidden while it shows): No
-            if gui.find("No", "button"):
-                s.note("the GUI's first start asked; No")
-                gui.press("No", "button")
+            # the first start's question (modal: the list is hidden while it
+            # shows): Start at login (R304: the Run value, logged on again at
+            # the round's end)
+            if gui.find("Start at login", "button"):
+                s.note("the GUI's first start asked; Start at login")
+                gui.press("Start at login", "button")
             names = " ".join(gui.texts())
             return "AK Note" in names and "Copy the install command" in names  # the row has no registry since 2026-11-22
         # its loopback server has no /clients: the list can only have come over the relay
         s.wait("AK Note's row in the window", listed, timeout=90, every=3, seen=lambda: gui.texts()[:40])
         gui.dump("list")
+    with s.step("the first start's Start at login is the Run value appkatalog-gui (system-desktop-entries' EnableAutostart, R304)"):
+        run_value = s.ps(STARTUP_RUN)
+        s.check(run_value.strip() == f'"{s.bins}\\appkatalog-gui.exe" --start-to-tray', "the Run value", run_value)
     if gui is not None:
         with s.step("the GUI's window opens centred in the work area, inside it (goframework R333)"):
             x, y, w, h = gui.window()["outer"]
@@ -519,3 +532,44 @@ $run = Start-Process msiexec.exe -ArgumentList '/x', $msi.FullName, '/qn' -Wait 
         s.check("version:appkatalog 0.1.0" in made or "version:appkatalog " in made, "the installed CLI runs", made[-800:])
         s.check("shortcut:App Katalog.lnk" in made, "the GUI's Start menu shortcut (App Katalog)", made[-800:])
         s.check("uninstall:0" in made and "left:False" in made, "msiexec /x: 0, nothing left", made[-800:])
+    relogin(s)
+
+
+STARTUP_RUN = r"""(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).'appkatalog-gui'"""
+
+# The desktop user's session (Explorer's), and the GUI started there with
+# --start-to-tray: its pid and session, "none" while there is none.
+STARTED = r"""$desk = Get-Process explorer -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -gt 0 } | Select-Object -First 1
+$gui = Get-CimInstance Win32_Process -Filter "Name = 'appkatalog-gui.exe'" -ErrorAction SilentlyContinue |
+	Where-Object { $_.CommandLine -like '*--start-to-tray*' -and $_.SessionId -gt 0 } | Select-Object -First 1
+if ($desk -and $gui) { 'started ' + $gui.ProcessId + ' ' + $gui.SessionId + ' ' + $desk.SessionId } else { 'none ' + ($desk.SessionId) }"""
+
+
+def relogin(s):
+    """Start at login (R304): the desktop user logged off and on again
+    (Winlogon's autologon; a reboot where it does not log on again), then
+    appkatalog-gui --start-to-tray runs in the new session, started by the
+    Run value. The last step: the agent goes with the session. The GUI
+    stopped by its pid and the Run value taken away after (GONE)."""
+    with s.step("start at login: logged off and on again, appkatalog-gui --start-to-tray starts in the new session (R304)", timeout=600):
+        s.check(s.ps(STARTUP_RUN).strip() == f'"{s.bins}\\appkatalog-gui.exe" --start-to-tray', "the Run value still there", s.ps(STARTUP_RUN))
+        before = s.ps(STARTED).split()
+        s.check(before[:1] == ["none"], "no GUI started at login before", before)
+        s.ps("logoff " + before[-1] if len(before) > 1 else "logoff console")
+        s.note(f"start at login: session {before[-1] if len(before) > 1 else '?'} logged off")
+        time.sleep(20)
+        try:
+            started = s.wait("the GUI started at the new logon", lambda: (lambda w: w if w[0] == "started" else None)(s.ps(STARTED).split()),
+                             timeout=150, every=5, seen=lambda: s.ps(STARTED))
+            how = "logged off and on again"
+        except Exception:
+            s.note("start at login: no logon after the logoff within 150 s; the VM rebooted (autologon at boot)")
+            s._vm.restart(TARGET, s._state, 400)
+            s._vm.wait_desktop(TARGET, s._state, 300)
+            started = s.wait("the GUI started at the logon after the reboot", lambda: (lambda w: w if w[0] == "started" else None)(s.ps(STARTED).split()),
+                             timeout=150, every=5, seen=lambda: s.ps(STARTED))
+            how = "rebooted"
+        _, pid, session, desktop = started
+        s.note(f"start at login: {how}; appkatalog-gui --start-to-tray pid {pid} in session {session} (the desktop's {desktop})")
+        s.check(session == desktop, "in the desktop user's session", started)
+        s.ps(f"Stop-Process -Id {pid} -Force -ErrorAction SilentlyContinue")
