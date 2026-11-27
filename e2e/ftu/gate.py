@@ -1,0 +1,658 @@
+#!/usr/bin/env python3
+"""The first-time-user gate of the suite's first release (release plan
+phase 6, the owner 2026-11-26): someone who has never seen App Katalog
+installs it, then every suite app through it, on each listed system, from
+a local registry signed with throwaway test keys, the VM offline.
+
+    python3 e2e/ftu/gate.py build   [--platforms linux/amd64,...]
+    python3 e2e/ftu/gate.py stage   [--platforms ...]
+    python3 e2e/ftu/gate.py run     [--systems desk,arch,fbsd,w11,mac] [--methods package,script] [--apps a,b]
+    python3 e2e/ftu/gate.py summary
+    python3 e2e/ftu/gate.py all     (build, stage, run, summary)
+
+--out (default $FTU_OUT, else out/ftu in this repository) holds every
+result: build/ (logs), keys/ (throwaway keys, 0600, never committed),
+stage/<os>-<arch>/ (appkatalog's own downloads and registry from
+scripts/self-release.sh, and the suite registry, suite-v1/ and suite-v2/),
+results/<system>-<method>.txt (a line per check: "ok", "FAIL", "note" or
+"notrun", step and app named), shots/<system>-<method>/ (screenshots) and
+summary.txt.
+
+build: each suite app's own build-all.sh (PLATFORMS, NATIVE=no) through
+capped.sh, env -i, GOPROXY=off; media-player-video's daemon is cgo, built
+on each system by its build-native.py (--native runs it here, one machine
+at a time under vm.py's locks); what is missing from an app's dist/ for a
+platform is said, and the app is left out of that platform's registry.
+
+stage: per platform, every app packaged by appkatalog-packager from its
+own appkatalog-app.json and dist/ (build, sign) at V1 (seq 1) and V2 (seq
+2), the suite registry built with V1 only (suite-v1) and with both
+(suite-v2); appkatalog's own downloads (OS packages, the scripts) by
+scripts/self-release.sh for the system's site.
+
+run, per system and method: the VM's overlay snapshotted first (qemu-img
+snapshot, the VM stopped, under its lock) and restored after, so each
+method starts from the same fresh system and the VM is left as found;
+the VM offline (vm.py lock --offline). package: App Katalog's OS package
+installed as root (dpkg, pacman, pkg; the MSI per user), then its first
+start (the GUI's first start does setup; where there is no GUI, appkatalog
+setup); script: appkatalog.sh | sh (appkatalog.ps1 on Windows) pointed at
+the local site. Then, per app: install, Run (the GUI and its daemon), Run's
+Terminal and Browser entries, the system libraries (media-player-video
+without libmpv: refused with the package manager's command; after the
+library is installed: passes), update to V2, uninstall. Last, App
+Katalog's removal and the leftovers' check (files, autostart entries,
+services, menu entries, shims, PATH).
+
+Nothing here prints key material, host names or user names.
+"""
+
+import argparse
+import base64
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent.parent
+SUITE = REPO.parent
+TOOLS = Path.home() / "go/src/goframework.io/tools"
+VMPY = TOOLS / "vm.py"
+CAPPED = TOOLS / "capped.sh"
+VM_CACHE = Path.home() / ".cache/goframework-vm"
+
+# the suite's apps (CLAUDE.md's table); comms-pbx is parked (no build-all.sh)
+APPS = ["commander", "comms-chat-lan", "comms-chat-team", "comms-mail", "comms-pbx", "media-player-image",
+        "media-player-music", "media-player-podcast", "media-player-video", "office-calculator", "office-documents",
+        "office-present", "office-sheets", "secretvault"]
+PLATFORMS = ["linux/amd64", "linux/arm64", "windows/amd64", "windows/arm64", "freebsd/amd64", "darwin/amd64", "darwin/arm64"]
+RUN_PLATFORMS = ["linux/amd64", "windows/amd64", "freebsd/amd64", "darwin/amd64"]
+V1, V2 = "0.0.1", "0.0.2"
+AK_VERSION = "2026.11.27"
+
+# the systems: the VM (or the Mac), its platform, where its site is, how it installs App Katalog
+SYSTEMS = {
+    "desk": {"platform": "linux/amd64", "root": "/var/tmp/ak-ftu", "unix": True, "package": "appkatalog-linux-amd64.deb"},
+    "arch": {"platform": "linux/amd64", "root": "/var/tmp/ak-ftu", "unix": True, "package": "appkatalog-linux-amd64.pkg.tar.zst"},
+    "fbsd": {"platform": "freebsd/amd64", "root": "/var/tmp/ak-ftu", "unix": True, "package": "appkatalog-freebsd-amd64.pkg"},
+    "w11": {"platform": "windows/amd64", "root": "C:\\ak-ftu", "unix": False, "package": "appkatalog-windows-amd64.msi"},
+    "mac": {"platform": "darwin/amd64", "root": "/tmp/ak-ftu-gate", "unix": True, "package": "appkatalog-macos-amd64.pkg"},
+}
+# systems with no machine here: said in the summary, never hidden
+NOT_RUN = {
+    "linux/arm64": "no arm64 Linux machine or VM here (vm.py has amd64 images only): built and staged, not run",
+    "windows/arm64": "no arm64 Windows machine here: built and staged, not run",
+    "darwin/arm64": "the test Mac is an Intel Mac: no Apple-silicon Mac to run on; built, not run",
+    "fedora (rpm)": "no Fedora VM: the .rpm is built but not installed anywhere",
+}
+
+
+def say(text):
+    print(f"ftu: {text}", flush=True)
+
+
+def run(command, timeout=None, **kw):
+    return subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=timeout, **kw)
+
+
+def go_env(extra=None):
+    env = ["env", "-i", f"HOME={Path.home()}", f"PATH={os.environ.get('PATH', '/usr/bin:/bin')}", "GOPROXY=off",
+           "GOMEMLIMIT=2GiB", "GOFLAGS=-p=4", "DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent"]
+    return env + [f"{k}={v}" for k, v in (extra or {}).items()]
+
+
+def manifest(app):
+    return json.loads((SUITE / app / "appkatalog-app.json").read_text())
+
+
+def wanted_files(app, platform):
+    """The files an app's dist/ must hold for platform: its commands' paths."""
+    data = manifest(app)
+    os_name = platform.split("/")[0]
+    files = []
+    for command in data["commands"]:
+        path = command.get("path", {})
+        file = path.get(platform) or path.get(os_name) or path.get("*")
+        if file:
+            files.append(file)
+    return files
+
+
+def dist_of(app, platform):
+    data = manifest(app)
+    os_name, arch = platform.split("/")
+    return SUITE / app / data["dist"].replace("{os}", os_name).replace("{arch}", arch)
+
+
+def missing_files(app, platform):
+    folder = dist_of(app, platform)
+    return [f for f in wanted_files(app, platform) if not (folder / f).is_file()]
+
+
+# ---- build ------------------------------------------------------------------
+
+def build(out, platforms, native):
+    logs = out / "build"
+    logs.mkdir(parents=True, exist_ok=True)
+    report = []
+    for app in APPS:
+        script = SUITE / app / "build-all.sh"
+        if not script.exists():
+            report.append(f"notrun build {app}: no build-all.sh (parked)")
+            continue
+        say(f"building {app} for {' '.join(platforms)}")
+        started = time.time()
+        done = run([str(CAPPED), "-m", "10G", *go_env({"PLATFORMS": " ".join(platforms), "NATIVE": "no"}), "sh", str(script)],
+                   timeout=7200, cwd=str(SUITE / app))
+        (logs / f"{app}.log").write_text(done.stdout + done.stderr)
+        took = int(time.time() - started)
+        for platform in platforms:
+            missing = missing_files(app, platform)
+            if not missing:
+                report.append(f"ok   build {app} {platform} ({took} s for all)")
+            elif app == "media-player-video" and missing == ["bin/media-player-videod" + (".exe" if platform.startswith("windows") else "")]:
+                report.append(f"note build {app} {platform}: the cgo daemon is build-native.py's (--native)")
+            else:
+                report.append(f"FAIL build {app} {platform}: missing {' '.join(missing)} (build/{app}.log)")
+    if native:
+        targets = [p for p in platforms if p != "linux/amd64"]
+        say(f"media-player-video's daemon natively: {' '.join(targets)}")
+        done = run([str(CAPPED), "-m", "10G", sys.executable, str(SUITE / "media-player-video/build-native.py"), *targets],
+                   timeout=14400, cwd=str(SUITE / "media-player-video"))
+        (logs / "media-player-video-native.log").write_text(done.stdout + done.stderr)
+        report.append(("ok   " if done.returncode == 0 else "FAIL ") + f"build media-player-video native daemon {' '.join(targets)}"
+                      + ("" if done.returncode == 0 else " (build/media-player-video-native.log)"))
+    # the gate's own helper, per platform
+    for platform in platforms:
+        os_name, arch = platform.split("/")
+        name = "ftu-run" + (".exe" if os_name == "windows" else "")
+        target = out / "tools" / f"{os_name}-{arch}" / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        done = run([str(CAPPED), *go_env({"GOOS": os_name, "GOARCH": arch, "CGO_ENABLED": "0"}), "go", "build", "-trimpath",
+                    "-o", str(target), "./e2e/ftu/fturun"], cwd=str(REPO), timeout=1800)
+        report.append(("ok   " if done.returncode == 0 else "FAIL ") + f"build ftu-run {platform}"
+                      + ("" if done.returncode == 0 else f": {done.stderr.strip()[-300:]}"))
+    (out / "build.txt").write_text("\n".join(report) + "\n")
+    print("\n".join(report))
+
+
+# ---- stage ------------------------------------------------------------------
+
+def packager_bin(out):
+    target = out / "tools" / "host" / "appkatalog-packager"
+    if not target.exists():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        done = run([str(CAPPED), *go_env(), "go", "build", "-o", str(target), "./packager"], cwd=str(REPO), timeout=1800)
+        if done.returncode != 0:
+            raise RuntimeError(f"appkatalog-packager: {done.stderr[-400:]}")
+    return str(target)
+
+
+def pk(packager, *args, cwd=None):
+    done = run([packager, *[str(a) for a in args]], cwd=cwd, timeout=3600)
+    if done.returncode != 0:
+        raise RuntimeError(f"appkatalog-packager {args[0]} {args[1] if len(args) > 1 else ''}: {(done.stdout + done.stderr).strip()[-500:]}")
+    return done.stdout
+
+
+def make_keys(packager, keys, publisher, name):
+    """Throwaway keys (the owner has not made the real ones): a publisher's,
+    its proof file, the registry's root, index and approval keys; the
+    public parts in *.pub, the secret files 0600; nothing printed."""
+    if (keys / "publisher.key").exists():
+        return
+    keys.mkdir(parents=True, exist_ok=True)
+    os.chmod(keys, 0o700)
+    made = pk(packager, "key", "new", "--out", "publisher.key", "--publisher", publisher, "--name", name, "--url", f"https://{publisher}", cwd=keys)
+    (keys / "publisher.pub").write_text(made.splitlines()[0] + "\n")
+    (keys / "proof.json").write_text(made[made.index("{"):])
+    for each in ("root", "index", "approval"):
+        made = pk(packager, "key", "new", "--out", f"{each}.key", cwd=keys)
+        (keys / f"{each}.pub").write_text(made.splitlines()[0] + "\n")
+
+
+def site_url(system):
+    spec = SYSTEMS[system]
+    if spec["unix"]:
+        return f"file://{spec['root']}/site/"
+    return "file:///" + spec["root"].replace("\\", "/") + "/site/"
+
+
+def stage_key(system):
+    """The staging a system uses: its platform, and its site's folder (desk,
+    arch and fbsd's /var/tmp/ak-ftu; w11's C:\\ak-ftu; the Mac's own)."""
+    spec = SYSTEMS[system]
+    return f"{spec['platform'].replace('/', '-')}" + ("-mac" if system == "mac" else "")
+
+
+def stage(out, platforms, cef):
+    packager = packager_bin(out)
+    keys = out / "keys"
+    make_keys(packager, keys / "suite", "codemodify.net", "codemodify")
+    make_keys(packager, keys / "appkatalog", "appkatalog.net", "appkatalog")
+    report = []
+    done_keys = set()
+    for system, spec in SYSTEMS.items():
+        if spec["platform"] not in platforms:
+            continue
+        key = stage_key(system)
+        if key in done_keys:
+            continue
+        done_keys.add(key)
+        folder = out / "stage" / key
+        base = site_url(system)
+        # appkatalog's own downloads and registry for this site
+        release = folder / "ak" / AK_VERSION
+        if not release.exists():
+            command = ["sh", str(REPO / "scripts/self-release.sh"), "--version", AK_VERSION, "--keys", str(keys / "appkatalog"),
+                       "--out", str(folder / "ak"), "--platforms", spec["platform"], "--base-url", base]
+            if spec["platform"] == "linux/amd64" and cef:
+                command += ["--cef", str(cef)]
+            say(f"self-release.sh for {key}")
+            # (self-release.sh runs each build through capped.sh itself: it needs the user's bus, so not under env -i)
+            done = run(command, timeout=7200, cwd=str(REPO))
+            (out / "build" / f"self-release-{key}.log").write_text(done.stdout + done.stderr)
+            if done.returncode != 0:
+                report.append(f"FAIL stage appkatalog {key}: self-release.sh failed (build/self-release-{key}.log)")
+                shutil.rmtree(release, ignore_errors=True)
+            else:
+                report.append(f"ok   stage appkatalog {key} {AK_VERSION}")
+        # the suite registry, V1 then V1+V2 (kept when staged already: rm suite-v2 to make it again)
+        if (folder / "suite-v2").exists():
+            report.append(f"ok   stage suite registry {key}: kept (staged before)")
+            continue
+        registry = folder / "registry"
+        if registry.exists():
+            shutil.rmtree(registry)
+        suite_keys = keys / "suite"
+        pk(packager, "registry", "init", registry, "suite.ftu", "--url", base + "suite/", "--name", "The suite (first-time-user gate)")
+        pk(packager, "registry", "keyring", registry, "--root", suite_keys / "root.key", "--index",
+           (suite_keys / "index.pub").read_text().strip(), "--approval", (suite_keys / "approval.pub").read_text().strip())
+        builds = folder / "builds"
+        staged = []
+        for app in APPS:
+            if not (SUITE / app / "build-all.sh").exists():
+                continue
+            if spec["platform"] not in manifest(app)["platforms"]:
+                report.append(f"notrun stage {app} {key}: not in its manifest's platforms")
+                continue
+            missing = missing_files(app, spec["platform"])
+            if missing:
+                report.append(f"FAIL stage {app} {key}: its dist/ lacks {' '.join(missing)}")
+                continue
+            try:
+                for seq, version in ((1, V1), (2, V2)):
+                    target = builds / app
+                    if not (target / version).exists():
+                        pk(packager, "build", "--version", version, "--seq", seq, "--out", target, "--platforms", spec["platform"], SUITE / app)
+                        pk(packager, "sign", "--key", suite_keys / "publisher.key", target / version)
+                staged.append(app)
+            except RuntimeError as error:
+                report.append(f"FAIL stage {app} {key}: {error}")
+        for version, name in ((V1, "suite-v1"), (V2, "suite-v2")):
+            for app in staged:
+                pk(packager, "registry", "add", registry, builds / app / version, "--proof", suite_keys / "proof.json", "--host")
+            pk(packager, "registry", "build", registry, "--index-key", suite_keys / "index.key")
+            pk(packager, "registry", "check", registry, "--root", (suite_keys / "root.pub").read_text().strip())
+            if (folder / name).exists():
+                shutil.rmtree(folder / name)
+            shutil.copytree(registry, folder / name)
+        report.append(f"ok   stage suite registry {key}: {len(staged)} apps at {V1} and {V2}: {' '.join(staged)}")
+    (out / "stage.txt").write_text("\n".join(report) + "\n")
+    print("\n".join(report))
+
+
+# ---- run --------------------------------------------------------------------
+
+def app_line(app, platform):
+    """apps.txt's line: id|gui|tui|wui|daemon|syslibs, the programs by their
+    files' names (as they run, from ~/.appkatalog/apps/<id>/<version>/)."""
+    data = manifest(app)
+    os_name = platform.split("/")[0]
+    files = {}
+    daemon = ""
+    for command in data["commands"]:
+        path = command.get("path", {})
+        file = path.get(platform) or path.get(os_name) or ""
+        base = Path(file.replace("\\", "/")).name
+        if os_name == "windows":
+            base = base.removesuffix(".exe")
+        # the file, and the command's own name where it differs: a shim runs it under that name
+        both = base if command["name"] == base else f"{base},{command['name']}"
+        if command.get("ui"):
+            files.setdefault(command["ui"], both)
+        elif command["name"].endswith("d") and not daemon:
+            daemon = both
+    libs = data.get("system_libraries") or {}
+    has = any(k == platform or k == os_name for k in libs)
+    return f"{data['app']}|{files.get('gui', '')}|{files.get('tui', '')}|{files.get('wui', '')}|{daemon}|{1 if has else 0}"
+
+
+def vm(*args, timeout=1800):
+    return run([sys.executable, str(VMPY), *args], timeout=timeout)
+
+
+def vm_sh(system, command, timeout=1800):
+    return vm("run", system, "--", command, timeout=timeout)
+
+
+def powershell(system, script, timeout=600):
+    encoded = base64.b64encode(script.encode("utf-16-le")).decode()
+    return vm_sh(system, f"powershell -NoProfile -NonInteractive -EncodedCommand {encoded}", timeout)
+
+
+def bundle(out, system, apps):
+    """What the system gets: the site (appkatalog's downloads for it and its
+    registry; the suite registry V1 at site/suite), suite-v2, apps.txt, the
+    tools."""
+    spec = SYSTEMS[system]
+    folder = out / "stage" / stage_key(system)
+    release = folder / "ak" / AK_VERSION
+    if not release.exists() or not (folder / "suite-v1").exists():
+        raise RuntimeError(f"no staging for {system}: run stage first")
+    target = out / "bundles" / system
+    if target.exists():
+        shutil.rmtree(target)
+    site = target / "site"
+    site.mkdir(parents=True)
+    script = "appkatalog.sh" if spec["unix"] else "appkatalog.ps1"
+    for name in (script, spec["package"]):
+        for suffix in ("", ".sha256", ".ed25519"):
+            if (release / "downloads" / (name + suffix)).exists():
+                shutil.copy(release / "downloads" / (name + suffix), site / (name + suffix))
+    shutil.copytree(release / "registry", site / "registry")
+    shutil.copytree(release / "well-known", site / ".well-known")
+    shutil.copytree(folder / "suite-v1", site / "suite")
+    shutil.copytree(folder / "suite-v2", target / "suite-v2")
+    staged = (out / "stage.txt").read_text() if (out / "stage.txt").exists() else ""
+    lines = []
+    for app in APPS:
+        if apps and app not in apps:
+            continue
+        if not (folder / "builds" / app / V1).exists():
+            continue
+        lines.append(app_line(app, spec["platform"]))
+    (target / "apps.txt").write_text("\n".join(lines) + "\n")
+    (target / "suite-root.pub").write_text((out / "keys/suite/root.pub").read_text())
+    (target / "v2.txt").write_text(V2 + "\n")
+    os_name, arch = spec["platform"].split("/")
+    tool = out / "tools" / f"{os_name}-{arch}" / ("ftu-run.exe" if os_name == "windows" else "ftu-run")
+    shutil.copy(tool, target / tool.name)
+    shutil.copy(HERE / "xwd2png.py", target / "xwd2png.py")
+    shutil.copy(HERE / ("ftu-unix.sh" if spec["unix"] else "ftu-windows.ps1"), target)
+    archive = out / "bundles" / f"{system}.tar"
+    with tarfile.open(archive, "w") as tar:
+        for child in sorted(target.iterdir()):
+            tar.add(child, child.name)
+    return archive, staged
+
+
+# the online preparation inside the snapshot: the library packages fetched
+# into the package manager's cache (never installed), so that the command App
+# Katalog gives installs offline
+PREPARE = {
+    "desk": "export DEBIAN_FRONTEND=noninteractive; apt-get update -q >/dev/null 2>&1; apt-get install -y -q --reinstall --download-only libmpv2 >/dev/null 2>&1; apt-get install -y -q --download-only yt-dlp >/dev/null 2>&1; ls /var/cache/apt/archives/libmpv2_*.deb",
+    "arch": "pacman -Sw --noconfirm mpv >/dev/null 2>&1; ls /var/cache/pacman/pkg/mpv-*.pkg.tar.zst",
+    "fbsd": "env ASSUME_ALWAYS_YES=yes pkg fetch -y -d mpv >/dev/null 2>&1; ls /var/cache/pkg/mpv-*.pkg",
+}
+
+
+def overlay(system):
+    return VM_CACHE / "instances" / system / "overlay.qcow2"
+
+
+def snapshot(system, action):
+    flag = {"make": "-c", "restore": "-a", "drop": "-d"}[action]
+    done = run(["qemu-img", "snapshot", flag, "ftu-gate", str(overlay(system))], timeout=1800)
+    if done.returncode != 0 and action != "drop":
+        raise RuntimeError(f"qemu-img snapshot {flag} {system}: {done.stderr.strip()[-300:]}")
+
+
+def vm_state(system):
+    for line in vm("list").stdout.splitlines():
+        parts = line.split("\t")
+        if parts and parts[0] == system:
+            return parts[3] if len(parts) > 3 else ""
+    return ""
+
+
+def start(system, offline):
+    done = run([str(CAPPED), "-m", "8G", sys.executable, str(VMPY), "start", system] + (["--offline"] if offline else []), timeout=1200)
+    if done.returncode != 0:
+        raise RuntimeError(f"vm.py start {system}: {(done.stdout + done.stderr).strip()[-300:]}")
+
+
+def stop(system):
+    vm("stop", system, timeout=900)
+
+
+def inside(out, system, method, apps):
+    """Under the system's lock (vm.py lock --no-start): the VM stopped, its
+    overlay snapshotted; prepared online (packages fetched only), then
+    offline for the gate; the results fetched; the snapshot restored."""
+    spec = SYSTEMS[system]
+    results = out / "results"
+    results.mkdir(parents=True, exist_ok=True)
+    log = results / f"{system}-{method}.txt"
+    archive, _ = bundle(out, system, apps)
+    was = vm_state(system)
+    if was == "running":
+        stop(system)
+    snapshot(system, "make")
+    try:
+        lines = []
+        if system in PREPARE:
+            start(system, offline=False)
+            prepared = vm_sh(system, PREPARE[system], timeout=1800)
+            lines.append("note prepare: the library's package fetched online into the cache, not installed: "
+                         + ("yes" if prepared.returncode == 0 else "no (the libmpv step may be notrun)"))
+            stop(system)
+        start(system, offline=True)
+        root = spec["root"]
+        if spec["unix"]:
+            vm_sh(system, f"rm -rf {root} && mkdir -p {root}")
+            pushed = vm("push", system, str(archive), f"{root}/bundle.tar")
+            if pushed.returncode != 0:
+                raise RuntimeError(f"push: {pushed.stderr.strip()[-300:]}")
+            vm_sh(system, f"cd {root} && tar -xf bundle.tar && rm bundle.tar && chmod -R a+rX {root}")
+            say(f"{system} {method}: the gate runs (offline)")
+            done = vm_sh(system, f"sh {root}/ftu-unix.sh {root} {method}", timeout=7200)
+            text = vm_sh(system, f"cat {root}/results.txt").stdout
+            if "done" not in text.splitlines()[-1:]:
+                text += f"FAIL gate {system}: ftu-unix.sh did not finish (exit {done.returncode}): {(done.stdout + done.stderr).strip()[-600:]}\n"
+            fetched = vm_sh(system, f"cd {root} && tar -czf - shots logs left.txt 2>/dev/null | base64", timeout=1800)
+        else:
+            text, fetched = windows_gate(system, method, archive)
+        shots = out / "shots" / f"{system}-{method}"
+        if shots.exists():
+            shutil.rmtree(shots)
+        shots.mkdir(parents=True)
+        if fetched.stdout.strip():
+            data = base64.b64decode("".join(fetched.stdout.split()))
+            (shots / "fetched.tar.gz").write_bytes(data)
+            with tarfile.open(shots / "fetched.tar.gz") as tar:
+                tar.extractall(shots, filter="data")
+            (shots / "fetched.tar.gz").unlink()
+        log.write_text("\n".join(lines) + ("\n" if lines else "") + text)
+    finally:
+        stop(system)
+        snapshot(system, "restore")
+        snapshot(system, "drop")
+        if was == "running":
+            start(system, offline=False)
+
+
+def windows_gate(system, method, archive):
+    """ftu-windows.ps1 in Administrator's desktop session (a scheduled task,
+    as e2e/release/check.py runs its part), waited for; its results and
+    pictures fetched."""
+    root = SYSTEMS[system]["root"]
+    powershell(system, f"Remove-Item -Recurse -Force {root} -ErrorAction SilentlyContinue; New-Item -ItemType Directory {root} | Out-Null")
+    pushed = vm("push", system, str(archive), "C:/ak-ftu/bundle.tar")
+    if pushed.returncode != 0:
+        raise RuntimeError(f"push: {pushed.stderr.strip()[-300:]}")
+    vm_sh(system, f"cd /d {root} && tar -xf bundle.tar && del bundle.tar")
+    task = "ftu-gate"
+    script = f"""$ProgressPreference = 'SilentlyContinue'
+$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -ExecutionPolicy Bypass -File {root}\\ftu-windows.ps1 -Root {root} -Method {method}'
+$principal = New-ScheduledTaskPrincipal -UserId 'Administrator' -LogonType Interactive -RunLevel Limited
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 3)
+Register-ScheduledTask -TaskName '{task}' -Action $action -Principal $principal -Settings $settings -Force | Out-Null
+Start-ScheduledTask -TaskName '{task}'
+'started'
+"""
+    started = powershell(system, script)
+    if "started" not in started.stdout:
+        return f"FAIL gate {system}: the task did not start: {(started.stdout + started.stderr).strip()[-400:]}\n", started
+    say(f"{system} {method}: the gate runs in the desktop session (offline)")
+    deadline = time.time() + 3 * 3600
+    text = ""
+    while time.time() < deadline:
+        time.sleep(20)
+        text = vm_sh(system, f"type {root}\\results.txt", timeout=120).stdout
+        if text.strip().endswith("done"):
+            break
+    else:
+        text += "FAIL gate: ftu-windows.ps1 did not end in 3 hours\n"
+    powershell(system, f"Unregister-ScheduledTask -TaskName '{task}' -Confirm:$false")
+    fetched = powershell(system, f"Set-Location {root}; tar -czf shots.tgz shots left.txt 2>$null; [Convert]::ToBase64String([IO.File]::ReadAllBytes('{root}\\shots.tgz'))",
+                         timeout=1800)
+    return text.replace("\r\n", "\n"), fetched
+
+
+def mac_address():
+    """The test Mac's address, from goframework's vm-tests.py (never printed)."""
+    if os.environ.get("GOFRAMEWORK_MAC"):
+        return os.environ["GOFRAMEWORK_MAC"]
+    import re
+    found = re.search(r'MAC = os.environ.get\("GOFRAMEWORK_MAC", "([^"]+)"\)', (TOOLS / "vm-tests.py").read_text())
+    if not found:
+        raise RuntimeError("no Mac address in vm-tests.py")
+    return found.group(1)
+
+
+def mac_gate(out, method, apps):
+    """The Mac's part (ftu-mac.sh) under the Mac's lock: one method only
+    (neither installs without sudo: ftu-mac.sh says so), in a scratch folder
+    removed after."""
+    log = out / "results" / "mac.txt"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    if method != "package":
+        return
+    if "--inside-mac" not in sys.argv:
+        lock = [sys.executable, str(VMPY), "lock", "--no-start", "--wait", "7200", "mac", "--",
+                sys.executable, str(Path(__file__).resolve()), "run", "--out", str(out), "--systems", "mac", "--methods", "package", "--inside-mac"]
+        if apps:
+            lock += ["--apps", ",".join(apps)]
+        done = subprocess.run(lock, timeout=14400)
+        if done.returncode != 0 and not log.exists():
+            log.write_text(f"FAIL gate mac: vm.py lock exited {done.returncode}\n")
+        return
+    host = mac_address()
+    ssh = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", host]
+    archive, _ = bundle(out, "mac", apps)
+    root = SYSTEMS["mac"]["root"]
+    shutil.copy(HERE / "ftu-mac.sh", out / "bundles" / "ftu-mac.sh")
+    run(ssh + [f"rm -rf {root} && mkdir -p {root}"], timeout=120)
+    for file, target in ((archive, f"{root}/bundle.tar"), (out / "bundles" / "ftu-mac.sh", f"{root}/ftu-mac.sh")):
+        done = run(["scp", "-q", "-o", "BatchMode=yes", str(file), f"{host}:{target}"], timeout=1800)
+        if done.returncode != 0:
+            log.write_text("FAIL gate mac: copying to the Mac failed\n")
+            return
+    say("mac: the gate runs in a scratch folder")
+    try:
+        run(ssh + [f"cd {root} && tar -xf bundle.tar && rm bundle.tar && sh ftu-mac.sh {root} >ftu.log 2>&1"], timeout=7200)
+        text = run(ssh + [f"cat {root}/results.txt"], timeout=120).stdout
+        fetched = run(ssh + [f"cd {root} && tar -czf - shots 2>/dev/null | base64"], timeout=1800)
+        shots = out / "shots" / "mac"
+        shutil.rmtree(shots, ignore_errors=True)
+        shots.mkdir(parents=True)
+        if fetched.stdout.strip():
+            (shots / "f.tgz").write_bytes(base64.b64decode("".join(fetched.stdout.split())))
+            with tarfile.open(shots / "f.tgz") as tar:
+                tar.extractall(shots, filter="data")
+            (shots / "f.tgz").unlink()
+        log.write_text(text)
+    finally:
+        # every process the round started, then the scratch folder
+        run(ssh + [f"pkill -f '{root}/' ; sleep 1; pkill -9 -f '{root}/'; rm -rf {root}; test ! -e {root} && echo removed"], timeout=300)
+
+
+def run_system(out, system, method, apps):
+    if system == "mac":
+        return mac_gate(out, method, apps)
+    say(f"{system} {method}: waiting for its lock")
+    lock = [str(CAPPED), "-m", "10G", sys.executable, str(VMPY), "lock", "--no-start", "--wait", "7200", system, "--",
+            sys.executable, str(Path(__file__).resolve()), "run", "--out", str(out), "--inside", f"{system}:{method}"]
+    if apps:
+        lock += ["--apps", ",".join(apps)]
+    done = subprocess.run(lock, timeout=14400)
+    log = out / "results" / f"{system}-{method}.txt"
+    if done.returncode != 0 and not log.exists():
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text(f"FAIL gate {system} {method}: vm.py lock exited {done.returncode}\n")
+
+
+def summary(out):
+    lines, failures = [], 0
+    for name in ("build.txt", "stage.txt"):
+        if (out / name).exists():
+            for line in (out / name).read_text().splitlines():
+                lines.append(f"host: {line}")
+                failures += line.startswith("FAIL")
+    for log in sorted((out / "results").glob("*.txt")) if (out / "results").exists() else []:
+        for line in log.read_text().splitlines():
+            if line.startswith(("ok ", "FAIL", "note", "notrun")):
+                lines.append(f"{log.stem}: {line}")
+                failures += line.startswith("FAIL")
+    for what, why in NOT_RUN.items():
+        lines.append(f"{what}: notrun {why}")
+    (out / "summary.txt").write_text("\n".join(lines) + "\n")
+    print("\n".join(lines))
+    say(f"{failures} failed; results in {out}")
+    return min(failures, 100)
+
+
+# ---- main -------------------------------------------------------------------
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("what", choices=["build", "stage", "run", "summary", "all"])
+    parser.add_argument("--out", default=os.environ.get("FTU_OUT", str(REPO / "out" / "ftu")))
+    parser.add_argument("--platforms", default=",".join(RUN_PLATFORMS))
+    parser.add_argument("--native", action="store_true", help="build media-player-video's daemon on each system (build-native.py)")
+    parser.add_argument("--systems", default="desk,arch,fbsd,w11,mac")
+    parser.add_argument("--methods", default="package,script")
+    parser.add_argument("--apps", default="", help="only these apps (default: all built)")
+    parser.add_argument("--cef", help="the fat GUI's runtime for linux/amd64 (self-release.sh --cef)")
+    parser.add_argument("--inside", help=argparse.SUPPRESS)
+    parser.add_argument("--inside-mac", action="store_true", help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    out = Path(args.out).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    platforms = args.platforms.split(",")
+    apps = [a for a in args.apps.split(",") if a]
+    if args.inside:
+        system, method = args.inside.split(":")
+        inside(out, system, method, apps)
+        return 0
+    if args.what in ("build", "all"):
+        build(out, platforms, args.native)
+    if args.what in ("stage", "all"):
+        stage(out, platforms, args.cef)
+    if args.what in ("run", "all"):
+        for system in args.systems.split(","):
+            for method in args.methods.split(","):
+                run_system(out, system, method, apps)
+    if args.what in ("summary", "all", "run"):
+        return summary(out)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

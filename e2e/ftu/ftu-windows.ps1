@@ -1,0 +1,236 @@
+# ftu-windows.ps1 -Root C:\ak-ftu -Method package|script: the first-time-user
+# gate's part in the Windows 11 VM, run by e2e/ftu/gate.py in the desktop
+# user's session (a scheduled task), the VM offline and a snapshot of it
+# restored after. Root holds what ftu-unix.sh's does: site\ (the MSI and
+# appkatalog.ps1 at its root, appkatalog's registry at site\registry\, the
+# suite registry V1 at site\suite\), suite-v2\, apps.txt
+# (id|gui|tui|wui|daemon|syslibs), suite-root.pub, v2.txt, ftu-run.exe.
+#
+# package: the per-user MSI by msiexec (as a double-click runs it), then
+# App Katalog from its Start menu shortcut (the GUI's first start); script:
+# Get-Content appkatalog.ps1 | iex (as irm | iex runs it), pointed at the
+# local site. Then each app, the update, the removals and the leftovers, as
+# on Unix. Lines into Root\results.txt; pictures into Root\shots\; "done".
+param([string]$Root, [string]$Method)
+$ErrorActionPreference = 'Continue'
+$ProgressPreference = 'SilentlyContinue'
+$Results = Join-Path $Root 'results.txt'
+$Shots = Join-Path $Root 'shots'
+New-Item -ItemType Directory -Force $Shots | Out-Null
+Set-Content -Path $Results -Value '' -Encoding ASCII
+function Put([string]$line) { Add-Content -Path $Results -Value $line -Encoding ASCII }
+function Ok([string]$what) { Put "ok   $what" }
+function Bad([string]$what) { Put "FAIL $what" }
+function Note([string]$what) { Put "note $what" }
+function NotRun([string]$what) { Put "notrun $what" }
+function Cut([string]$text, [int]$n = 400) { $t = ($text -replace '\s+', ' ').Trim(); if ($t.Length -gt $n) { $t.Substring(0, $n) } else { $t } }
+function Check([string]$what, [scriptblock]$test) {
+	try { $got = & $test; if ($got) { Ok $what } else { Bad $what } } catch { Bad "${what}: $($_.Exception.Message)" }
+}
+$Home_ = $env:USERPROFILE
+$AkRoot = Join-Path $Home_ '.appkatalog'
+$Folder = Join-Path $env:LOCALAPPDATA 'Programs\appkatalog'
+$Cli = Join-Path $Folder 'bin\appkatalog.exe'
+$Site = 'file:///' + ($Root -replace '\\', '/') + '/site'
+$Run = Join-Path $Root 'ftu-run.exe'
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+function Shot([string]$name) {
+	try {
+		$b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+		$bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+		$g = [System.Drawing.Graphics]::FromImage($bmp)
+		$g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+		$bmp.Save((Join-Path $Shots "$name.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+		$g.Dispose(); $bmp.Dispose()
+	} catch { Note "shot ${name}: $($_.Exception.Message)" }
+}
+function Procs([string]$name) { Get-Process -Name $name -ErrorAction SilentlyContinue }
+function WaitProc([string]$name, [int]$seconds) {
+	for ($i = 0; $i -lt $seconds; $i++) { if (Procs $name) { return $true }; Start-Sleep -Seconds 1 }
+	return [bool](Procs $name)
+}
+function Windowed([string]$name, [int]$seconds) {
+	for ($i = 0; $i -lt $seconds; $i++) {
+		$p = Procs $name | Where-Object { $_.MainWindowHandle -ne 0 }
+		if ($p) { return ($p | Select-Object -First 1).MainWindowTitle }
+		Start-Sleep -Seconds 1
+	}
+	return $null
+}
+# a fresh login's Path: the machine's and the user's, as Explorer gives a new program
+function FreshPath { [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User') }
+function Ak([string[]]$args_) {
+	$env:Path = FreshPath
+	$cli = if (Get-Command appkatalog.exe -ErrorAction SilentlyContinue) { 'appkatalog.exe' } else { $Cli }
+	$out = & $cli @args_ 2>&1 | Out-String
+	return @{ Out = $out; Code = $LASTEXITCODE }
+}
+function RunUI([string]$id, [string]$kind) {
+	$env:Path = FreshPath
+	$out = & $Run $id $kind 2>&1 | Out-String
+	return @{ Out = $out; Code = $LASTEXITCODE }
+}
+# the baseline: files in the profile and the Start menu, the Run key, the user's Path, tasks
+function Scan {
+	$lines = @()
+	foreach ($top in @($Home_, "$env:ProgramData\Microsoft\Windows\Start Menu")) {
+		$lines += Get-ChildItem -LiteralPath $top -Recurse -Force -ErrorAction SilentlyContinue |
+			Where-Object { $_.FullName -notmatch '\\AppData\\Local\\(Temp|Microsoft|Packages|D3DSCache|ConnectedDevicesPlatform|CrashDumps)\\|\\AppData\\Roaming\\Microsoft\\Windows\\Recent\\|\\NTUSER|ntuser\.|\\AppData\\Local\\Microsoft\\Edge|\\AppData\\LocalLow\\|UsrClass\.dat|\\ak-ftu\\' } |
+			ForEach-Object { $_.FullName }
+	}
+	$runKey = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue
+	if ($runKey) { $lines += $runKey.PSObject.Properties | Where-Object { $_.Name -notlike 'PS*' } | ForEach-Object { "run-key: $($_.Name)" } }
+	$lines += ([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') | Where-Object { $_ } | ForEach-Object { "user-path: $_" }
+	$lines += Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -notlike 'ftu-*' } | ForEach-Object { "task: $($_.TaskPath)$($_.TaskName)" }
+	$lines += Get-ChildItem 'HKCU:\Software\Classes' -ErrorAction SilentlyContinue | ForEach-Object { "class: $($_.PSChildName)" }
+	return $lines | Sort-Object -Unique
+}
+$Base = Scan
+
+# ---- 1. App Katalog the way a person installs it ----
+if ($Method -eq 'package') {
+	$msi = Join-Path $Root 'site\appkatalog-windows-amd64.msi'
+	$p = Start-Process msiexec.exe -ArgumentList @('/i', "`"$msi`"", '/qn', '/l*v', (Join-Path $Root 'msi.log')) -Wait -PassThru
+	Check "install appkatalog: the MSI (msiexec /i, per user, no elevation): exit $($p.ExitCode)" { $p.ExitCode -eq 0 }
+	$lnk = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter '*.lnk' | Where-Object { $_.Name -like '*App Katalog*' -or $_.Name -like 'appkatalog*' } | Select-Object -First 1
+	if ($lnk) {
+		Ok "install appkatalog: its Start menu shortcut ($($lnk.Name))"
+		Start-Process -FilePath $lnk.FullName | Out-Null
+		$title = Windowed 'appkatalog-gui' 60
+		if ($title) { Ok "install appkatalog: its first start (the shortcut): the window '$title'" } else { Bad 'install appkatalog: its first start: no App Katalog window in 60 s' }
+		Start-Sleep -Seconds 3
+		Shot 'appkatalog-first-start'
+	} else { Bad 'install appkatalog: no Start menu shortcut' }
+} else {
+	$out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "`$env:APPKATALOG_BASE = '$Site/'; Get-Content '$Root\site\appkatalog.ps1' -Raw | iex; exit `$LASTEXITCODE" 2>&1 | Out-String
+	Set-Content -Path (Join-Path $Root 'script-output.txt') -Value $out
+	Check "install appkatalog: Get-Content appkatalog.ps1 | iex (as irm | iex), pointed at the local site" { $out -match 'is installed' }
+}
+Check 'install appkatalog: appkatalog --version' { (Ak @('--version')).Code -eq 0 }
+Check "install appkatalog: a new session finds appkatalog.exe on Path" { $env:Path = FreshPath; [bool](Get-Command appkatalog.exe -ErrorAction SilentlyContinue) }
+$s = Ak @('daemon', 'status')
+Check "install appkatalog: the daemon answers (appkatalog daemon status)$(if ($s.Code -ne 0) { ': ' + (Cut $s.Out 200) })" { $s.Code -eq 0 }
+Check 'install appkatalog: a new session has .appkatalog\bin on Path' { (FreshPath) -like '*\.appkatalog\bin*' }
+$key = (Get-Content (Join-Path $Root 'suite-root.pub') -Raw).Trim()
+$r = Ak @('registry', 'add', "$Site/suite/", '--key', $key)
+Check "registry: add the suite registry (as Settings' Add does)$(if ($r.Code -ne 0) { ': ' + (Cut $r.Out) })" { $r.Code -eq 0 }
+Check 'registry: the suite apps are listed' { (Ak @('list')).Out -like '*codemodify.net/*' }
+
+# ---- 2. each app ----
+$Apps = Get-Content (Join-Path $Root 'apps.txt') | Where-Object { $_ } | ForEach-Object {
+	$f = $_ -split '\|' | ForEach-Object { ($_ -split ',')[0] }; @{ Id = $f[0]; Gui = $f[1]; Tui = $f[2]; Wui = $f[3]; Daemon = $f[4]; Libs = $f[5]; Name = ($f[0] -split '/')[1] }
+}
+function StopApp($a) { foreach ($p in @($a.Gui, $a.Tui, $a.Wui)) { if ($p) { Procs $p | Stop-Process -Force -ErrorAction SilentlyContinue } } }
+foreach ($a in $Apps) {
+	$n = $a.Name
+	if ($a.Libs -eq '1') {
+		# libmpv-2.dll: where mpv.net put it, taken away for the check (winget needs the network, offline here)
+		$dirs = @("$env:LOCALAPPDATA\Programs\mpv.net", "$env:ProgramFiles\mpv.net")
+		$hidden = @()
+		foreach ($d in $dirs) { if (Test-Path "$d\libmpv-2.dll") { Rename-Item -LiteralPath $d -NewName 'mpv.net-ftu-hidden'; $hidden += $d } }
+		$r = Ak @('install', $a.Id)
+		if ($r.Code -ne 0 -and $r.Out -like '*winget install --exact --id mpv.net*') { Ok "syslibs ${n}: without libmpv the install is refused and says: winget install --exact --id mpv.net" }
+		else { Bad "syslibs ${n}: without libmpv: exit $($r.Code), want a refusal with winget install --exact --id mpv.net: $(Cut $r.Out)" }
+		if ($hidden.Count -gt 0) {
+			foreach ($d in $hidden) { Rename-Item -LiteralPath ((Split-Path $d) + '\mpv.net-ftu-hidden') -NewName (Split-Path $d -Leaf) }
+			Note "syslibs ${n}: mpv.net put back by hand (winget install needs the network; it was installed in this VM before)"
+			$r = Ak @('install', $a.Id)
+			Check "syslibs ${n}: Retry: the install passes once libmpv is there$(if ($r.Code -ne 0) { ': ' + (Cut $r.Out) })" { $r.Code -eq 0 }
+		} else { NotRun "syslibs ${n}: no mpv.net in this VM to put back offline"; continue }
+	} else {
+		$r = Ak @('install', $a.Id)
+		Check "install ${n}$(if ($r.Code -ne 0) { ': ' + (Cut $r.Out) })" { $r.Code -eq 0 }
+	}
+	if (-not (Test-Path (Join-Path $AkRoot ("apps\" + ($a.Id -replace '/', '\'))))) { Bad "install ${n}: no .appkatalog\apps\$($a.Id)"; continue }
+	$r = RunUI $a.Id 'gui'
+	Check "run ${n}: Run (Window)$(if ($r.Code -ne 0) { ': ' + (Cut $r.Out) })" { $r.Code -eq 0 }
+	$title = Windowed $a.Gui 25
+	if ($title -ne $null) { Ok "run ${n}: $($a.Gui) shows its window '$title'" } else { Bad "run ${n}: no window of $($a.Gui) in 25 s (running: $([bool](Procs $a.Gui)))" }
+	Start-Sleep -Seconds 2
+	Shot "$n-1-gui"
+	if ($a.Daemon) { Check "run ${n}: its daemon $($a.Daemon) started with the GUI" { WaitProc $a.Daemon 20 } }
+	if ($a.Tui) {
+		$r = RunUI $a.Id 'tui'
+		Check "run ${n}: Run (Terminal)$(if ($r.Code -ne 0) { ': ' + (Cut $r.Out) })" { $r.Code -eq 0 }
+		Check "run ${n}: $($a.Tui) is running in a terminal window" { WaitProc $a.Tui 15 }
+		Start-Sleep -Seconds 3
+		Shot "$n-2-tui"
+	}
+	if ($a.Wui) {
+		$before = @(Procs 'msedge').Count
+		$r = RunUI $a.Id 'wui'
+		Check "run ${n}: Run (Browser)$(if ($r.Code -ne 0) { ': ' + (Cut $r.Out) })" { $r.Code -eq 0 }
+		Check "run ${n}: $($a.Wui) is serving" { WaitProc $a.Wui 15 }
+		$edge = $false
+		for ($i = 0; $i -lt 15 -and -not $edge; $i++) { Start-Sleep -Seconds 1; $edge = @(Procs 'msedge').Count -gt $before }
+		if ($edge) { Ok "run ${n}: the browser (Edge) opened" } else { Bad "run ${n}: no browser opened in 15 s" }
+		Start-Sleep -Seconds 4
+		Shot "$n-3-wui"
+		Procs 'msedge' | Stop-Process -Force -ErrorAction SilentlyContinue
+	}
+	StopApp $a
+	Start-Sleep -Seconds 1
+}
+
+# ---- 3. update to V2 ----
+Remove-Item -LiteralPath (Join-Path $Root 'site\suite') -Recurse -Force
+Copy-Item -LiteralPath (Join-Path $Root 'suite-v2') -Destination (Join-Path $Root 'site\suite') -Recurse
+$r = Ak @('registry', 'refresh')
+Check "update: the registry refreshed (V2 published)$(if ($r.Code -ne 0) { ': ' + (Cut $r.Out) })" { $r.Code -eq 0 }
+$V2 = (Get-Content (Join-Path $Root 'v2.txt') -TotalCount 1).Trim()
+foreach ($a in $Apps) {
+	$n = $a.Name
+	$appDir = Join-Path $AkRoot ("apps\" + ($a.Id -replace '/', '\'))
+	if (-not (Test-Path $appDir)) { NotRun "update ${n}: not installed"; continue }
+	$r = Ak @('update', $a.Id)
+	$active = Join-Path $appDir '.appkatalog\active'
+	for ($i = 0; $i -lt 60; $i++) { if ((Test-Path $active) -and ((Get-Content $active -TotalCount 1).Trim() -eq $V2)) { break }; Start-Sleep -Seconds 1 }
+	$got = if (Test-Path $active) { (Get-Content $active -TotalCount 1).Trim() } else { '' }
+	if ($got -eq $V2) { Ok "update ${n}: $V2 active" } else { Bad "update ${n}: active '$got', want ${V2}: $(Cut $r.Out 300)" }
+	$r = RunUI $a.Id 'gui'
+	$p = $null
+	for ($i = 0; $i -lt 15 -and -not $p; $i++) { Start-Sleep -Seconds 1; $p = Procs $a.Gui | Where-Object { $_.Path -like "*\$V2\*" } }
+	if ($p) { Ok "update ${n}: Run starts ${V2}'s $($a.Gui)" } else { Bad "update ${n}: no $($a.Gui) of $V2 running after Run: $(Cut $r.Out 200)" }
+	StopApp $a
+}
+
+# ---- 4. uninstall each app ----
+foreach ($a in $Apps) {
+	$n = $a.Name
+	$appDir = Join-Path $AkRoot ("apps\" + ($a.Id -replace '/', '\'))
+	if (-not (Test-Path $appDir)) { NotRun "uninstall ${n}: not installed"; continue }
+	StopApp $a
+	$r = Ak @('remove', $a.Id, '--data')
+	Check "uninstall ${n}: appkatalog remove --data$(if ($r.Code -ne 0) { ': ' + (Cut $r.Out) })" { $r.Code -eq 0 }
+	Start-Sleep -Seconds 2
+	$left = @()
+	if (Test-Path $appDir) { $left += ".appkatalog\apps\$($a.Id)" }
+	$left += Get-ChildItem (Join-Path $AkRoot 'bin') -ErrorAction SilentlyContinue | Where-Object { $_.BaseName -in @($a.Gui, $a.Tui, $a.Wui, $a.Daemon) -or $_.BaseName -like "$n*" } | ForEach-Object { ".appkatalog\bin\$($_.Name)" }
+	$left += Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu" -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.Name -like "*$n*" } | ForEach-Object { $_.Name }
+	$runKey = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue
+	if ($runKey) { $left += $runKey.PSObject.Properties | Where-Object { "$($_.Value)" -like "*$n*" } | ForEach-Object { "run-key $($_.Name)" } }
+	foreach ($d in @("$env:APPDATA\$n", "$env:LOCALAPPDATA\$n", "$Home_\.config\$n", "$Home_\.data\$n")) { if (Test-Path $d) { $left += $d.Replace($Home_, '~') } }
+	$procs = Get-Process | Where-Object { $_.Path -and $_.Path -like "$appDir\*" }
+	if ($procs) { $left += "running: $(@($procs).Count) process(es) from the removed app ($((@($procs) | ForEach-Object { $_.Name }) -join ','))" }
+	if ($left.Count -eq 0) { Ok "uninstall ${n}: nothing left (folder, shims, Start menu, Run key, data, processes)" } else { Bad "uninstall ${n}: left: $($left -join '; ')" }
+}
+
+# ---- 5. uninstall App Katalog ----
+Procs 'appkatalog-gui' | Stop-Process -Force -ErrorAction SilentlyContinue
+$r = Ak @('uninstall')
+Check "uninstall appkatalog: appkatalog uninstall (the person's part: apps, the Run key, Path, folders)$(if ($r.Code -ne 0) { ': ' + (Cut $r.Out) })" { $r.Code -eq 0 }
+$installer = New-Object -ComObject WindowsInstaller.Installer
+$codes = foreach ($product in $installer.ProductsEx('', '', 7)) { $name = try { $product.InstallProperty('ProductName') } catch { '' }; if ($name -eq 'App Katalog') { $product.ProductCode() } }
+if ($codes) {
+	foreach ($code in @($codes)) { $p = Start-Process msiexec.exe -ArgumentList @('/x', $code, '/qn') -Wait -PassThru }
+	Check "uninstall appkatalog: msiexec /x (Settings' Apps, Uninstall): exit $($p.ExitCode)" { $p.ExitCode -eq 0 }
+} else { Bad 'uninstall appkatalog: no App Katalog product installed' }
+Start-Sleep -Seconds 3
+$After = Scan
+$new = $After | Where-Object { $Base -notcontains $_ } | Where-Object { $_ -notmatch '\\AppData\\Local\\Temp|\\Desktop\\desktop.ini|ftu-|\\AppData\\Roaming\\Microsoft\\Windows\\(Recent|PowerShell)' }
+Set-Content -Path (Join-Path $Root 'left.txt') -Value $new
+if ($new) { Bad "uninstall appkatalog: left behind ($(@($new).Count)): $(Cut (($new | Select-Object -First 25 | ForEach-Object { $_.Replace($Home_, '~') }) -join '; ') 1500)" }
+else { Ok 'uninstall appkatalog: nothing left (profile files, Start menu, Run key, Path, tasks, classes)' }
+$procs = Get-Process | Where-Object { $_.Path -and ($_.Path -like "$AkRoot\*" -or $_.Path -like "$Folder\*") }
+if ($procs) { Bad "uninstall appkatalog: processes left: $((@($procs) | ForEach-Object { $_.Name }) -join ', ')" } else { Ok 'uninstall appkatalog: no process of it left' }
+Put 'done'

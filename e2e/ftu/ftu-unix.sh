@@ -1,0 +1,494 @@
+#!/bin/sh
+# ftu-unix.sh ROOT METHOD: the first-time-user gate's part in a Linux or
+# FreeBSD VM, run as root by e2e/ftu/gate.py (the VM offline; a snapshot of
+# it restored after). ROOT (/var/tmp/ak-ftu) holds:
+#   site/            the downloads site: appkatalog's OS packages and
+#                    appkatalog.sh at its root, appkatalog's registry at
+#                    site/registry/, the suite registry (V1) at site/suite/
+#   suite-v2/        the suite registry with V2 too (put in site/suite/ for the update)
+#   apps.txt         a line per app: id|gui|tui|wui|daemon|syslibs(0/1)
+#   suite-root.pub   the suite registry's root key (public)
+#   ftu-run          the Run helper (e2e/ftu/fturun) for this platform
+#   xwd2png.py       screenshots
+# METHOD: package (App Katalog's OS package by root, then its first start)
+# or script (cat appkatalog.sh | sh, the way curl | sh runs it).
+#
+# It prints a line per check, "ok   <step> <app>: <what>", "FAIL <step>
+# <app>: <what>: <why>", "note ..." or "notrun <step> <app>: <why>", into
+# ROOT/results.txt as it goes (and stdout), screenshots into ROOT/shots/,
+# and ends with "done". The exit code is the number of failures.
+set -u
+ROOT=$1 METHOD=$2
+SITE=file://$ROOT/site
+OS=$(uname -s)
+RESULTS=$ROOT/results.txt
+SHOTS=$ROOT/shots
+mkdir -p "$SHOTS"
+: >"$RESULTS"
+FAILS=0
+put() { echo "$*" | tee -a "$RESULTS"; }
+ok() { put "ok   $*"; }
+bad() { put "FAIL $*"; FAILS=$((FAILS + 1)); }
+note() { put "note $*"; }
+notrun() { put "notrun $*"; }
+check() { # what command...
+	what=$1; shift
+	if out=$("$@" 2>&1); then ok "$what"; else bad "$what: $(printf '%s' "$out" | tail -n 6 | tr '\n' ' ' | cut -c1-600)"; fi
+}
+
+prefix=/usr
+[ "$OS" != FreeBSD ] || prefix=/usr/local
+CLI=$prefix/bin/appkatalog
+U=ak-ftu
+# FreeBSD's base system has no sudo (a package) and the VM is offline: root is the user
+command -v sudo >/dev/null 2>&1 || U=root
+UHOME=/home/$U
+[ "$U" != root ] || UHOME=/root
+[ "$U" != root ] || note "setup: no sudo in this VM: the person is root"
+
+PM=dpkg
+[ "$OS" != FreeBSD ] || PM=pkg
+ARCH=0
+if grep -qx 'ID=arch' /etc/os-release 2>/dev/null; then PM=pacman; ARCH=1; fi
+installed() {
+	case $PM in
+	pkg) pkg info -e appkatalog ;;
+	pacman) pacman -Q appkatalog >/dev/null 2>&1 ;;
+	dpkg) dpkg-query -W -f '${Status}' appkatalog 2>/dev/null | grep -q 'ok installed' ;;
+	esac
+}
+remove_package() {
+	case $PM in
+	pkg) pkg delete -y appkatalog ;;
+	pacman) pacman -R --noconfirm appkatalog ;;
+	dpkg) dpkg -P appkatalog ;;
+	esac
+}
+install_package() {
+	case $PM in
+	pkg) pkg add -M "$1" ;;
+	pacman) pacman -U --noconfirm -dd "$1" ;; # offline: the GUI's libraries are not in this minimal VM
+	dpkg) dpkg -i "$1" ;;
+	esac
+}
+
+# ---- the person: a fresh user who may sudo, a login session (systemd's user manager) ----
+newuser() {
+	[ "$U" != root ] || return 0
+	if [ "$OS" = FreeBSD ]; then
+		pw useradd "$U" -m -s /bin/sh >/dev/null
+		mkdir -p /usr/local/etc/sudoers.d && echo "$U ALL=(ALL) NOPASSWD: ALL" >"/usr/local/etc/sudoers.d/$U"
+	else
+		useradd -m -s /bin/sh "$U"
+		echo "$U ALL=(ALL) NOPASSWD: ALL" >"/etc/sudoers.d/$U" && chmod 440 "/etc/sudoers.d/$U"
+		loginctl enable-linger "$U"
+		uid=$(id -u "$U")
+		i=0
+		while [ ! -S "/run/user/$uid/bus" ] && [ $i -lt 30 ]; do sleep 1; i=$((i + 1)); done
+	fi
+}
+DISPLAYNUM=61
+XDISPLAY=""
+STANDIN=$ROOT/standin
+as() { # command: as the person, in a login session's environment (its profile read)
+	extra="PATH=$STANDIN:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin LANG=C.UTF-8 FTU_SHOTS=$SHOTS ${XDISPLAY:+DISPLAY=$XDISPLAY} ${TERMINAL_STANDIN:+TERMINAL=$TERMINAL_STANDIN}"
+	if [ "$U" = root ]; then
+		env -i HOME=/root USER=root LOGNAME=root SHELL=/bin/sh TMPDIR=/tmp $extra sh -c ". /etc/profile >/dev/null 2>&1; [ ! -f ~/.profile ] || . ~/.profile >/dev/null 2>&1; export PATH=$STANDIN:\$PATH; $1"
+	elif [ "$OS" = FreeBSD ]; then
+		su -l "$U" -c "env $extra sh -c '. ~/.profile >/dev/null 2>&1; export PATH=$STANDIN:\$PATH; $1'"
+	else
+		uid=$(id -u "$U")
+		runuser -u "$U" -- env -i HOME="$UHOME" USER="$U" LOGNAME="$U" SHELL=/bin/sh TMPDIR=/tmp \
+			XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+			${APPKATALOG_NO_DEPS:+APPKATALOG_NO_DEPS=1} $extra \
+			sh -c ". /etc/profile >/dev/null 2>&1; [ ! -f ~/.profile ] || . ~/.profile >/dev/null 2>&1; export PATH=$STANDIN:\$PATH; $1"
+	fi
+}
+upids() { # pattern: the person's processes whose command line matches
+	pgrep -u "$U" -f "$1" 2>/dev/null
+}
+pattern() { # a,b: a command line running a or b (the program's file, or its shim's command name)
+	echo "/($(printf %s "$1" | tr , '|'))( |\$)"
+}
+named() { # a,b: the person's processes running one of them
+	upids "$(pattern "$1")"
+}
+gone() { # pattern seconds: true once no process of the person matches
+	i=0
+	while upids "$1" >/dev/null && [ $i -lt "$2" ]; do sleep 1; i=$((i + 1)); done
+	! upids "$1" >/dev/null
+}
+
+# ---- stand-ins: the browser the WUI's open asks for (xdg-open), a terminal where the VM has none ----
+mkdir -p "$STANDIN"
+cat >"$STANDIN/xdg-open" <<EOF
+#!/bin/sh
+# the browser, for the gate: the link the WUI opens recorded, and its page shot by Chromium where there is one
+echo "\$1" >>"$ROOT/opened.txt"
+n=\$(wc -l <"$ROOT/opened.txt" | tr -d ' ')
+for b in chromium chromium-browser; do
+	if command -v \$b >/dev/null 2>&1; then
+		\$b --headless=new --no-sandbox --disable-gpu --no-first-run --user-data-dir=/tmp/ftu-chromium-\$(id -u) \
+			--window-size=1366,768 --virtual-time-budget=4000 --screenshot="$SHOTS/browser-\$n.png" "\$1" >/dev/null 2>&1
+		exit 0
+	fi
+done
+curl -fsS -o /dev/null -c /tmp/ftu-cookies-\$(id -u) -b /tmp/ftu-cookies-\$(id -u) -L "\$1" >>"$ROOT/opened.txt" 2>&1 || echo "fetch failed: \$1" >>"$ROOT/opened.txt"
+EOF
+chmod 755 "$STANDIN/xdg-open"
+TERMINAL_STANDIN=""
+if ! command -v xterm >/dev/null 2>&1; then
+	# no terminal emulator in this VM: a stand-in that runs the program in a pty
+	# (script(1)) for 6 s and keeps its screen, said as a note
+	cat >"$STANDIN/ftu-terminal" <<EOF
+#!/bin/sh
+# ftu-terminal -e PROGRAM ARGS: the program in a pseudo-terminal for 6 s, its first screens kept
+[ "\$1" = -e ] && shift
+n=\$(date +%s)
+if [ "\$(uname -s)" = FreeBSD ]; then
+	sleep 10 | TERM=xterm-256color script -q "$SHOTS/terminal-\$n.txt" "\$@" >/dev/null 2>&1 &
+else
+	sleep 10 | TERM=xterm-256color script -q -c "\$*" "$SHOTS/terminal-\$n.txt" >/dev/null 2>&1 &
+fi
+p=\$!
+sleep 6
+kill \$p 2>/dev/null
+EOF
+	chmod 755 "$STANDIN/ftu-terminal"
+	TERMINAL_STANDIN=$STANDIN/ftu-terminal
+fi
+chmod -R a+rX "$ROOT"
+chmod 1777 "$SHOTS"
+
+shot() { # name: the X screen as a PNG
+	[ -n "$XDISPLAY" ] && [ $XWIN = 1 ] || return 0
+	DISPLAY=$XDISPLAY xwd -root -silent >/tmp/ftu.xwd 2>/dev/null && python3 -I "$ROOT/xwd2png.py" /tmp/ftu.xwd "$SHOTS/$1.png" 2>/dev/null
+	rm -f /tmp/ftu.xwd
+}
+windows() { # the X screen's named top-level windows
+	DISPLAY=$XDISPLAY xwininfo -root -tree 2>/dev/null | grep -o '"[^"]*"' | grep -v '"Openbox\|"has no name' | sort -u
+}
+
+window_of() { # a,b: the title of a visible window of the person's process running a or b (xdotool), else ""
+	for p in $(named "$1"); do
+		for w in $(DISPLAY=$XDISPLAY xdotool search --onlyvisible --pid "$p" 2>/dev/null); do
+			t=$(DISPLAY=$XDISPLAY xdotool getwindowname "$w" 2>/dev/null)
+			echo "${t:-(untitled)}"
+			return 0
+		done
+	done
+}
+
+# ---- the baseline: what the system and a fresh person's home hold before ----
+scan() { # file
+	{
+		find / -xdev \( -path /proc -o -path /sys -o -path /dev -o -path /run -o -path /tmp -o -path /var/tmp -o -path /var/log \
+			-o -path /var/cache -o -path /var/lib/apt -o -path /var/lib/dpkg -o -path /var/lib/pacman -o -path /var/db/pkg \
+			-o -path /var/lib/systemd -o -path /var/db/freebsd-update -o -path "$ROOT" -o -path /root/.cache -o -path /var/mail \
+			-o -path /var/spool/mail \) -prune -o -print 2>/dev/null
+		crontab -u "$U" -l 2>/dev/null | sed 's/^/crontab: /'
+	} | sort >"$1"
+}
+
+# other people an earlier round left in this VM (their lingering sessions would
+# start their own App Katalog when its package comes): ended for this round
+for other in $(ls /home 2>/dev/null); do
+	case $other in ak-ftu) ;; ak-*)
+		loginctl disable-linger "$other" 2>/dev/null; loginctl terminate-user "$other" 2>/dev/null
+		pkill -KILL -u "$other" 2>/dev/null
+		note "setup: $other (an earlier round's user) ended for this round" ;;
+	esac
+done
+packages() { # the system's installed packages, a name a line
+	case $PM in
+	dpkg) dpkg-query -W -f '${Package}\n' ;;
+	pacman) pacman -Qq ;;
+	pkg) pkg query %n ;;
+	esac 2>/dev/null | sort
+}
+package_files() { # name: its files
+	case $PM in
+	dpkg) dpkg -L "$1" ;;
+	pacman) pacman -Qlq "$1" ;;
+	pkg) pkg info -l "$1" | sed -n 's/^[[:space:]]*\(\/.*\)/\1/p' ;;
+	esac 2>/dev/null
+}
+newuser
+packages >"$ROOT/packages-before.txt"
+scan "$ROOT/base.txt"
+
+# a display where the VM has one (desk: Xvfb, openbox)
+XWIN=0
+command -v xwininfo >/dev/null 2>&1 && XWIN=1
+if command -v Xvfb >/dev/null 2>&1; then
+	rm -f /tmp/.X$DISPLAYNUM-lock
+	mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
+	as "nohup Xvfb :$DISPLAYNUM -screen 0 1366x768x24 -nolisten tcp >/tmp/ftu-xvfb.log 2>&1 &"
+	sleep 2
+	XDISPLAY=:$DISPLAYNUM
+	if command -v openbox >/dev/null 2>&1; then as "nohup openbox >/tmp/ftu-openbox.log 2>&1 &"; sleep 1; fi
+	note "display: Xvfb :$DISPLAYNUM 1366x768$(command -v openbox >/dev/null 2>&1 && echo ', openbox')$([ $XWIN = 1 ] || echo ' (no xwininfo or xwd: windows not listed, no pictures)')"
+else
+	note "display: none in this VM (no Xvfb): the GUIs' windows are not seen; their programs' start is checked"
+fi
+[ -z "$TERMINAL_STANDIN" ] || note "terminal: no terminal emulator in this VM: Run's Terminal goes to a stand-in (script(1) in a pty, its screen kept)"
+
+# ---- 1. App Katalog installed the way a person would ----
+PKGFILE=$(ls "$ROOT"/site/appkatalog-*-amd64.deb "$ROOT"/site/appkatalog-*-amd64.pkg.tar.zst "$ROOT"/site/appkatalog-freebsd-amd64.pkg 2>/dev/null |
+	grep -v '[0-9]\{4\}\.[0-9][0-9]\.' | head -n 1)
+[ $ARCH = 0 ] || export APPKATALOG_NO_DEPS=1
+if [ "$METHOD" = package ]; then
+	if [ -z "$PKGFILE" ]; then bad "install appkatalog: no package in the site"; else
+		check "install appkatalog: the OS package as root ($PM: $(basename "$PKGFILE"))" install_package "$PKGFILE"
+	fi
+	if [ -n "$XDISPLAY" ] && [ $XWIN = 1 ] && [ -x "$prefix/bin/appkatalog-gui" ]; then
+		as "nohup appkatalog-gui >/tmp/ftu-akgui.log 2>&1 &"
+		i=0
+		while ! windows | grep -q 'App Katalog' && [ $i -lt 60 ]; do sleep 1; i=$((i + 1)); done
+		if windows | grep -q 'App Katalog'; then ok "install appkatalog: its first start (the GUI from the menu): the window App Katalog"; else
+			bad "install appkatalog: its first start: no App Katalog window in 60 s: $(windows | tr '\n' ' ' | cut -c1-200) $(tail -n 5 /tmp/ftu-akgui.log | tr '\n' ' ' | cut -c1-300)"
+		fi
+		sleep 3
+		shot "appkatalog-first-start"
+	else
+		note "install appkatalog: no GUI here ($( [ -n "$XDISPLAY" ] && echo "no $prefix/bin/appkatalog-gui" || echo "no display")): appkatalog setup run instead, as the package's readme says"
+		check "install appkatalog: appkatalog setup (the first run)" as "appkatalog setup"
+	fi
+else
+	check "install appkatalog: cat appkatalog.sh | sh (as curl | sh), pointed at the local site" \
+		as "cat $ROOT/site/appkatalog.sh | APPKATALOG_BASE=$SITE/ sh"
+fi
+check "install appkatalog: the package is installed" installed
+check "install appkatalog: appkatalog --version" as "appkatalog --version"
+check "install appkatalog: the daemon answers (appkatalog daemon status)" as "appkatalog daemon status"
+check "install appkatalog: a new login finds the apps' folder on PATH" as "echo \$PATH | tr : '\n' | grep -qx '$UHOME/.appkatalog/bin'"
+if [ "$METHOD" = package ]; then
+	# the person adds the suite's registry in Settings (its URL and key, the publisher's page gives them); here by the CLI
+	:
+fi
+check "registry: add the suite registry (as Settings' Add does)" as "appkatalog registry add $SITE/suite/ --key $(cat "$ROOT/suite-root.pub")"
+check "registry: the suite's apps are listed" as "appkatalog list | grep -q codemodify.net/ || appkatalog search '' | grep -q codemodify.net/"
+
+# ---- 2. each app: install, Run (GUI and daemon), Terminal, Browser, system libraries ----
+app_step() { # id gui tui wui daemon libs
+	id=$1 gui=$2 tui=$3 wui=$4 daemon=$5 libs=$6
+	name=${id#*/}
+	if [ "$libs" = 1 ]; then
+		libs_step "$id" || return
+	else
+		check "install $name" as "appkatalog install $id"
+	fi
+	[ -d "$UHOME/.appkatalog/apps/$id" ] || { bad "install $name: no ~/.appkatalog/apps/$id"; return; }
+	# Run: the GUI, and its daemon with it
+	if out=$(as "$ROOT/ftu-run $id gui" 2>&1); then
+		ok "run $name: Run (Window) starts $gui ($(echo "$out" | head -n 1))"
+	else
+		bad "run $name: Run (Window): $(echo "$out" | tail -n 3 | tr '\n' ' ')"
+	fi
+	i=0
+	while ! named "$gui" >/dev/null && [ $i -lt 10 ]; do sleep 1; i=$((i + 1)); done
+	sleep 6
+	if named "$gui" >/dev/null; then ok "run $name: $gui is running after 6 s"; else bad "run $name: $gui is not running 6 s after Run"; fi
+	if [ -n "$XDISPLAY" ] && [ $XWIN = 1 ]; then
+		i=0 title=""
+		while [ -z "$title" ] && [ $i -lt 20 ]; do title=$(window_of "$gui"); [ -n "$title" ] || sleep 1; i=$((i + 1)); done
+		if [ -n "$title" ]; then ok "run $name: its window shows ($title)"; else bad "run $name: no window of $gui in 20 s"; fi
+		shot "$name-1-gui"
+	fi
+	if [ -n "$daemon" ]; then
+		i=0
+		while ! named "$daemon" >/dev/null && [ $i -lt 20 ]; do sleep 1; i=$((i + 1)); done
+		if named "$daemon" >/dev/null; then ok "run $name: its daemon $daemon started with the GUI"; else bad "run $name: no $daemon running with the GUI"; fi
+	fi
+	# Run's Terminal
+	if [ -n "$tui" ]; then
+		if out=$(as "$ROOT/ftu-run $id tui" 2>&1); then ok "run $name: Run (Terminal) opens $tui in a terminal ($(echo "$out" | sed -n 2p))"; else
+			bad "run $name: Run (Terminal): $(echo "$out" | tail -n 3 | tr '\n' ' ')"
+		fi
+		i=0
+		while ! named "$tui" >/dev/null && [ $i -lt 10 ]; do sleep 1; i=$((i + 1)); done
+		if [ -n "$TERMINAL_STANDIN" ]; then
+			sleep 7
+			last=$(ls -t "$SHOTS"/terminal-*.txt 2>/dev/null | head -n 1)
+			if [ -n "$last" ] && [ "$(wc -c <"$last")" -gt 200 ]; then
+				mv "$last" "$SHOTS/$name-2-tui.txt"
+				ok "run $name: $tui drew its screen in the terminal ($(wc -c <"$SHOTS/$name-2-tui.txt" | tr -d ' ') bytes)"
+			else
+				bad "run $name: $tui drew nothing in the terminal in 6 s"
+			fi
+		else
+			sleep 4
+			if named "$tui" >/dev/null; then ok "run $name: $tui is running in xterm"; else bad "run $name: $tui is not running 4 s after Run (Terminal)"; fi
+			shot "$name-2-tui"
+		fi
+	fi
+	# Run's Browser
+	if [ -n "$wui" ]; then
+		: >"$ROOT/opened.txt"; chmod 666 "$ROOT/opened.txt"; rm -f "$SHOTS"/browser-*.png
+		if out=$(as "$ROOT/ftu-run $id wui" 2>&1); then ok "run $name: Run (Browser) ($(echo "$out" | sed -n 2p))"; else
+			bad "run $name: Run (Browser): $(echo "$out" | tail -n 3 | tr '\n' ' ' | cut -c1-400)"
+		fi
+		i=0
+		while [ ! -s "$ROOT/opened.txt" ] && [ $i -lt 15 ]; do sleep 1; i=$((i + 1)); done
+		link=$(head -n 1 "$ROOT/opened.txt" 2>/dev/null)
+		case $link in
+		http://127.0.0.1:* | http://localhost:* | http://\[::1\]:*) ok "run $name: the browser got the WUI's signed link (loopback)" ;;
+		"") bad "run $name: Run (Browser) opened no link in 15 s" ;;
+		*) bad "run $name: Run (Browser) opened an unexpected link (not loopback)" ;;
+		esac
+		i=0
+		while [ ! -f "$SHOTS/browser-1.png" ] && command -v chromium >/dev/null 2>&1 && [ $i -lt 40 ]; do sleep 1; i=$((i + 1)); done
+		sleep 1
+		if [ -f "$SHOTS/browser-1.png" ]; then
+			mv "$SHOTS/browser-1.png" "$SHOTS/$name-3-wui.png"
+			size=$(wc -c <"$SHOTS/$name-3-wui.png" | tr -d ' ')
+			if [ "$size" -gt 15000 ]; then ok "run $name: the page shows in Chromium (screenshot $size bytes)"; else bad "run $name: the page is blank in Chromium ($size bytes)"; fi
+		elif grep -q 'fetch failed' "$ROOT/opened.txt"; then bad "run $name: the WUI's page did not answer the link"
+		else note "run $name: no browser in this VM: the link answered (curl)"; fi
+		if named "$wui" >/dev/null; then ok "run $name: $wui is serving"; else bad "run $name: $wui is not running after Run (Browser)"; fi
+	fi
+	# the person closes the app's windows (the UIs; the daemon stays as it would)
+	for p in "$gui" "$tui" "$wui"; do [ -z "$p" ] || pkill -u "$U" -f "$(pattern "$p")" 2>/dev/null; done
+	sleep 1
+}
+
+libs_step() { # id: media-player-video's libmpv: refused without it with the command, then passes once installed
+	id=$1 name=${1#*/}
+	have=0
+	lib=""
+	for f in /usr/lib/x86_64-linux-gnu/libmpv.so.2 /usr/lib/libmpv.so.2 /usr/local/lib/libmpv.so.2; do [ -e "$f" ] && have=1 && lib=$f; done
+	if [ $have = 1 ]; then
+		# a system without libmpv: the library's package taken away (it comes back from the package cache)
+		case $PM in
+		dpkg) dpkg --remove --force-depends libmpv2 >/dev/null 2>&1 ;;
+		pacman) pacman -Rdd --noconfirm mpv >/dev/null 2>&1 ;;
+		pkg) pkg delete -fy mpv >/dev/null 2>&1 ;;
+		esac
+		[ ! -e "$lib" ] || { bad "syslibs $name: could not take libmpv away for the check"; }
+	fi
+	out=$(as "appkatalog install $id" 2>&1)
+	code=$?
+	case $PM in dpkg) want="sudo apt install libmpv2" ;; pacman) want="sudo pacman -S mpv" ;; pkg) want="pkg install mpv" ;; esac
+	if [ $code -ne 0 ] && echo "$out" | grep -q "$want"; then
+		ok "syslibs $name: without libmpv the install is refused and says: $(echo "$out" | grep -o "[^:]*$want[^.]*" | head -n 1 | cut -c1-160)"
+	else
+		bad "syslibs $name: without libmpv: exit $code, want a refusal naming '$want': $(echo "$out" | tail -n 3 | tr '\n' ' ' | cut -c1-400)"
+	fi
+	# the person runs the command it gave (from the package cache: the VM is offline)
+	case $PM in
+	dpkg) as "sudo apt-get install -y -q --no-download libmpv2" >/tmp/ftu-libmpv.log 2>&1 || as "sudo apt install -y libmpv2" >>/tmp/ftu-libmpv.log 2>&1 ;;
+	pacman) as "sudo pacman -S --noconfirm mpv" >/tmp/ftu-libmpv.log 2>&1 ;;
+	pkg) pkg install -y -U mpv >/tmp/ftu-libmpv.log 2>&1 ;;
+	esac
+	if [ -e /usr/lib/x86_64-linux-gnu/libmpv.so.2 ] || [ -e /usr/lib/libmpv.so.2 ] || [ -e /usr/local/lib/libmpv.so.2 ]; then
+		ok "syslibs $name: the command App Katalog gave installed libmpv"
+	else
+		notrun "syslibs $name: the library could not be installed offline (no cached package): $(tail -n 2 /tmp/ftu-libmpv.log | tr '\n' ' ' | cut -c1-200)"
+		return 1
+	fi
+	check "syslibs $name: Retry: the install passes now" as "appkatalog install $id"
+}
+
+while IFS='|' read -r id gui tui wui daemon libs; do
+	[ -n "$id" ] || continue
+	app_step "$id" "$gui" "$tui" "$wui" "$daemon" "$libs"
+done <"$ROOT/apps.txt"
+
+# ---- 3. update every app to V2 ----
+rm -rf "$ROOT/site/suite" && cp -R "$ROOT/suite-v2" "$ROOT/site/suite" && chmod -R a+rX "$ROOT/site/suite"
+check "update: the registry refreshed (V2 published)" as "appkatalog registry refresh"
+V2=$(cat "$ROOT/v2.txt")
+while IFS='|' read -r id gui tui wui daemon libs; do
+	[ -n "$id" ] || continue
+	name=${id#*/}
+	[ -d "$UHOME/.appkatalog/apps/$id" ] || { notrun "update $name: not installed"; continue; }
+	out=$(as "appkatalog update $id" 2>&1) || true
+	i=0
+	active=$UHOME/.appkatalog/apps/$id/.appkatalog/active
+	while [ "$(cat "$active" 2>/dev/null)" != "$V2" ] && [ $i -lt 60 ]; do sleep 1; i=$((i + 1)); done
+	if [ "$(cat "$active" 2>/dev/null)" = "$V2" ]; then ok "update $name: $V2 active"; else
+		bad "update $name: active $(cat "$active" 2>/dev/null), want $V2: $(echo "$out" | tail -n 3 | tr '\n' ' ' | cut -c1-300)"
+	fi
+	if out=$(as "$ROOT/ftu-run $id gui" 2>&1); then
+		sleep 4
+		if upids "/apps/$id/$V2/.*$gui" >/dev/null || named "$gui" >/dev/null; then ok "update $name: Run starts $V2's $gui"; else bad "update $name: $gui not running after Run"; fi
+	else
+		bad "update $name: Run after the update: $(echo "$out" | tail -n 2 | tr '\n' ' ')"
+	fi
+	pkill -u "$U" -f "$(pattern "$gui")" 2>/dev/null
+done <"$ROOT/apps.txt"
+shot "update-done"
+
+# ---- 4. uninstall every app: nothing of it left ----
+while IFS='|' read -r id gui tui wui daemon libs; do
+	[ -n "$id" ] || continue
+	name=${id#*/}
+	[ -d "$UHOME/.appkatalog/apps/$id" ] || { notrun "uninstall $name: not installed"; continue; }
+	mkdir -p "$ROOT/logs/$name" && cp "$UHOME/.data/$name/"*.log "$UHOME/.data/$name/"*.out "$ROOT/logs/$name/" 2>/dev/null
+	check "uninstall $name: appkatalog remove --data (the UI's Delete, its data too)" as "appkatalog remove $id --data"
+	left=""
+	[ ! -e "$UHOME/.appkatalog/apps/$id" ] || left="$left ~/.appkatalog/apps/$id"
+	for c in $(ls "$UHOME/.appkatalog/bin" 2>/dev/null); do
+		case $c in "$name"* | "${gui}" | "${tui}" | "${wui}" | "${daemon}") left="$left ~/.appkatalog/bin/$c" ;; esac
+	done
+	for f in $(find "$UHOME/.local/share/applications" "$UHOME/.config/autostart" "$UHOME/.config/systemd/user" "$UHOME/.local/share/icons" \
+		"$UHOME/.config/$name" "$UHOME/.data/$name" "$UHOME/.local/share/$name" "$UHOME/.cache/$name" -name "*$name*" 2>/dev/null); do
+		left="$left ${f#$UHOME/}"
+	done
+	grep -l "$name" "$UHOME/.config/mimeapps.list" "$UHOME/.local/share/applications/mimeapps.list" >/dev/null 2>&1 && left="$left mimeapps.list($name)"
+	crontab -u "$U" -l 2>/dev/null | grep -q "$name" && left="$left crontab($name)"
+	sleep 2
+	if upids "/apps/$id/" >/dev/null; then left="$left running:$(upids "/apps/$id/" | wc -l | tr -d ' ')-process(es)-from-the-removed-app"; fi
+	if [ -z "$left" ]; then ok "uninstall $name: nothing left (folder, shims, menu entries, icons, autostart, services, data, processes)"; else
+		bad "uninstall $name: left:$left"
+	fi
+done <"$ROOT/apps.txt"
+
+# ---- 5. uninstall App Katalog: nothing of it left ----
+mkdir -p "$ROOT/logs/appkatalog" && cp -R "$UHOME/.data/appkatalog/logs" "$ROOT/logs/appkatalog/" 2>/dev/null; cp /tmp/ftu-*.log "$ROOT/logs/" 2>/dev/null
+pkill -u "$U" -f appkatalog-gui 2>/dev/null
+sleep 1
+check "uninstall appkatalog: appkatalog uninstall (the person's part: apps, service, PATH, folders)" as "appkatalog uninstall"
+check "uninstall appkatalog: the OS package removed ($PM$([ "$METHOD" = script ] && echo '; the script installed it'))" remove_package
+sleep 2
+for p in Xvfb openbox; do pkill -u "$U" -x $p 2>/dev/null; done
+sleep 1
+scan "$ROOT/after.txt"
+# the round's own traces (the browser stand-in's Chromium, the session's
+# caches) are not App Katalog's; the desktop's standard folders left empty
+# (~/.local/share/applications, the icon theme's) are said as a note
+# the system packages the person installed on App Katalog's word (libmpv's) are theirs, not App Katalog's
+packages | comm -13 "$ROOT/packages-before.txt" - >"$ROOT/packages-new.txt"
+[ ! -s "$ROOT/packages-new.txt" ] || note "uninstall appkatalog: system packages the person installed during the round (kept, theirs): $(tr '\n' ' ' <"$ROOT/packages-new.txt" | cut -c1-200)"
+while read -r p; do package_files "$p"; done <"$ROOT/packages-new.txt" | sed 's|/$||' | sort -u >"$ROOT/packages-new-files.txt"
+comm -13 "$ROOT/base.txt" "$ROOT/after.txt" | comm -23 - "$ROOT/packages-new-files.txt" | grep -v "^/usr/lib/python3/dist-packages/.*__pycache__\|\.pyc$" | grep -v "^$UHOME/\.cache\|^$UHOME/\.lesshst\|^$UHOME/\.local/state\|^$UHOME/\.Xauthority\|^/etc/sudoers.d/$U\|^$UHOME/\.config/chromium\|^$UHOME/\.config/pulse\|^$UHOME/\.pki" >"$ROOT/left-all.txt"
+: >"$ROOT/left.txt"
+: >"$ROOT/left-empty.txt"
+while IFS= read -r path; do
+	# a folder is said by what is in it (its files are listed themselves), or as an empty one
+	if [ -d "$path" ] && [ ! -L "$path" ]; then
+		[ -n "$(find "$path" ! -type d 2>/dev/null | head -n 1)" ] || echo "$path" >>"$ROOT/left-empty.txt"
+	else echo "$path" >>"$ROOT/left.txt"; fi
+done <"$ROOT/left-all.txt"
+[ ! -s "$ROOT/left-empty.txt" ] || note "uninstall appkatalog: empty folders left ($(wc -l <"$ROOT/left-empty.txt" | tr -d ' ')): $(head -n 12 "$ROOT/left-empty.txt" | sed "s|^$UHOME|~|" | tr '\n' ' ')"
+if grep -q "^$UHOME/\.local/share/mime" "$ROOT/left.txt"; then
+	bad "uninstall appkatalog: the person's generated MIME database is left (~/.local/share/mime, $(grep -c "^$UHOME/\.local/share/mime" "$ROOT/left.txt") paths: goframework R412, system-desktop-entries)"
+	grep -v "^$UHOME/\.local/share/mime" "$ROOT/left.txt" >"$ROOT/left-rest.txt"; mv "$ROOT/left-rest.txt" "$ROOT/left.txt"
+fi
+if [ -s "$ROOT/left.txt" ]; then
+	bad "uninstall appkatalog: left behind ($(wc -l <"$ROOT/left.txt" | tr -d ' ') paths): $(head -n 25 "$ROOT/left.txt" | sed "s|^$UHOME|~|" | tr '\n' ' ')"
+else
+	ok "uninstall appkatalog: no file left (the system and the person's home as before)"
+fi
+if [ "$OS" = Linux ] && [ "$U" != root ]; then
+	units=$(as "systemctl --user list-unit-files --no-legend 2>/dev/null" | grep -i 'appkatalog\|codemodify\|office-\|media-player\|comms-\|commander\|secretvault' | tr '\n' ' ')
+	[ -z "$units" ] && ok "uninstall appkatalog: no user service left" || bad "uninstall appkatalog: user services left: $units"
+fi
+procs=$(pgrep -u "$U" -fl 'appkatalog|\.appkatalog' 2>/dev/null | cut -c1-80 | tr '\n' ' ')
+[ -z "$procs" ] && ok "uninstall appkatalog: no process of it left" || bad "uninstall appkatalog: processes left: $procs"
+grep -q 'appkatalog' "$UHOME/.profile" "$UHOME/.bashrc" "$UHOME/.zshrc" "$UHOME/.config/environment.d/"* 2>/dev/null &&
+	bad "uninstall appkatalog: PATH change left in the person's shell profile ($(grep -l appkatalog "$UHOME/.profile" "$UHOME/.bashrc" "$UHOME/.config/environment.d/"* 2>/dev/null | sed "s|^$UHOME|~|" | tr '\n' ' '))" ||
+	ok "uninstall appkatalog: no PATH change left in the person's shell profile"
+crontab -u "$U" -l 2>/dev/null | grep -q appkatalog && bad "uninstall appkatalog: crontab line left" || true
+put "done"
+exit $FAILS
