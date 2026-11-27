@@ -270,6 +270,7 @@ main() {
 
 	# the package: nothing is installed before it is checked
 	installed_before=
+	pkg_id=net.appkatalog.pkg.$(printf '%s' "$NAME" | tr _ -) # macOS: the package's identifier (os-package --format macos)
 	fresh=
 	[ -e "$HOME/.appkatalog" ] || [ -e "$HOME/.data/appkatalog" ] || fresh=1
 	case $format in
@@ -277,6 +278,7 @@ main() {
 	rpm) ! rpm -q "$NAME" >/dev/null 2>&1 || installed_before=1 ;;
 	pacman) ! pacman -Q "$NAME" >/dev/null 2>&1 || installed_before=1 ;;
 	freebsd) ! pkg info -e "$NAME" 2>/dev/null || installed_before=1 ;;
+	macos) ! pkgutil --pkg-info "$pkg_id" >/dev/null 2>&1 || installed_before=1 ;; # installer's receipt
 	esac
 	case $format in
 	deb)
@@ -312,6 +314,9 @@ main() {
 			rpm) as_root rpm -e "$NAME" >/dev/null 2>&1 || true ;;
 			pacman) as_root pacman -R --noconfirm "$NAME" >/dev/null 2>&1 || true ;;
 			freebsd) as_root pkg delete -y "$NAME" >/dev/null 2>&1 || true ;;
+			macos) # installer removes nothing: the receipt's files, then the receipt
+				pkgutil --only-files --files "$pkg_id" 2>/dev/null | sed 's|^|/|' | as_root xargs rm -f >/dev/null 2>&1 || true
+				as_root pkgutil --forget "$pkg_id" >/dev/null 2>&1 || true ;;
 			esac
 		fi
 		exit 1

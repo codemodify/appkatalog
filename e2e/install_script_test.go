@@ -356,10 +356,17 @@ func TestInstallScriptWithoutOpenSSL(t *testing.T) {
 	f2.nothingInstalled(output, asked)
 }
 
-// fakePkgutil stands in for macOS's pkgutil --check-signature: FAKE_PKGUTIL
-// says how the package's signature looks (signed, or none).
+// fakePkgutil stands in for macOS's pkgutil: --check-signature, where
+// FAKE_PKGUTIL says how the package's signature looks (signed, or none);
+// installer's receipt (--pkg-info, --files, --forget) is the fake CLI in
+// the prefix, its file listed relative to / as pkgutil lists them.
 const fakePkgutil = `#!/bin/sh
 echo "pkgutil $*" >>"$FAKE_LOG"
+case $1 in
+--pkg-info) [ -e "$FAKE_PREFIX/bin/$FAKE_NAME" ]; exit ;;
+--only-files) [ ! -e "$FAKE_PREFIX/bin/$FAKE_NAME" ] || echo "${FAKE_PREFIX#/}/bin/$FAKE_NAME"; exit 0 ;;
+--forget) exit 0 ;;
+esac
 case $FAKE_PKGUTIL in
 signed)
 	echo "Package \"$2\":"
@@ -403,14 +410,14 @@ func TestInstallScriptMacOS(t *testing.T) {
 		return append(append([]string{}, mac...), "FAKE_PKGUTIL="+how)
 	}
 
-	// Homebrew's OpenSSL (a candidate path) checks the Ed25519 signature; pkgutil not asked
+	// Homebrew's OpenSSL (a candidate path) checks the Ed25519 signature; pkgutil's check not asked
 	openssl, err := exec.LookPath("openssl")
 	if err != nil {
 		t.Fatal(err)
 	}
 	env := append(withPkgutil("signed"), "APPKATALOG_OPENSSL_CANDIDATES=/nonexistent/openssl "+openssl)
 	output, asked, ok := f.run(tools, env...)
-	if !ok || !strings.Contains(output, "SHA-256 and signature checked") || strings.Contains(asked, "pkgutil") ||
+	if !ok || !strings.Contains(output, "SHA-256 and signature checked") || strings.Contains(asked, "pkgutil --check-signature") ||
 		!strings.Contains(asked, "installer -pkg") {
 		t.Fatalf("with Homebrew's OpenSSL:\n%s\n%s", output, asked)
 	}
@@ -467,4 +474,44 @@ func must2(data []byte, err error) []byte {
 		panic(err)
 	}
 	return data
+}
+
+// TestInstallScriptMacOSTakesBackAFailedSetup: on macOS a failed setup
+// takes a package it installed out again, as on the other systems
+// (installer removes nothing: the receipt's files, then pkgutil --forget),
+// and leaves one that was installed before (found by its receipt). Found on
+// a Mac, 2026-11-26: the macOS package stayed while the script said it was
+// taken out.
+func TestInstallScriptMacOSTakesBackAFailedSetup(t *testing.T) {
+	f := newInstallFixture(t, "2026.11.26")
+	f.name = "appkatalog-macos-amd64.pkg"
+	must(t, os.WriteFile(filepath.Join(f.dl, f.name), []byte("a macOS package"), 0o644))
+	if _, err := pack.SignDownload(f.publisher, filepath.Join(f.dl, f.name)); err != nil {
+		t.Fatal(err)
+	}
+	must(t, os.WriteFile(filepath.Join(f.bins, "installer"), []byte(fakeManager), 0o755))
+	must(t, os.WriteFile(filepath.Join(f.bins, "pkgutil"), []byte(fakePkgutil), 0o755))
+	openssl, err := exec.LookPath("openssl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mac := []string{"APPKATALOG_OS=Darwin", "APPKATALOG_ARCH=x86_64", "APPKATALOG_OPENSSL_CANDIDATES=" + openssl, "FAKE_SETUP_FAILS=1"}
+	cli := filepath.Join(f.prefix, "bin", "appkatalog")
+	output, asked, ok := f.run(os.Getenv("PATH"), mac...)
+	if ok || !strings.Contains(output, "taking the package out again") || !strings.Contains(asked, "pkgutil --forget net.appkatalog.pkg.appkatalog") {
+		t.Fatalf("a failed setup went on, or the package stayed:\n%s\n%s", output, asked)
+	}
+	if _, err := os.Stat(cli); err == nil {
+		t.Fatal("the package's CLI is still there")
+	}
+	// installed before: a failed setup leaves it
+	must(t, os.MkdirAll(filepath.Dir(cli), 0o755))
+	must(t, os.WriteFile(cli, must2(os.ReadFile(filepath.Join(f.dir, "cli"))), 0o755))
+	output, asked, ok = f.run(os.Getenv("PATH"), mac...)
+	if ok || strings.Contains(asked, "--forget") {
+		t.Fatalf("a package installed before was taken out:\n%s\n%s", output, asked)
+	}
+	if _, err := os.Stat(cli); err != nil {
+		t.Fatal("the package installed before is gone")
+	}
 }
