@@ -35,7 +35,11 @@ var StopRunning = func(folder string, system bool) int {
 			continue
 		}
 		info, err := process.Info()
-		if err != nil || info.Executable == "" || !underAny(sameCase(info.Executable), prefixes) {
+		if err != nil {
+			continue
+		}
+		program := programOf(info.Executable, info.Args)
+		if program == "" || !underAny(sameCase(program), prefixes) {
 			continue
 		}
 		if !system && runtime.GOOS != "windows" && info.UserID != "" && info.UserID != uid {
@@ -69,4 +73,17 @@ func underAny(path string, prefixes []string) bool {
 		}
 	}
 	return false
+}
+
+// programOf is a process's program: its executable, else (a process that
+// hides it, as secretvaultd does: not dumpable, so /proc/<pid>/exe does not
+// read) its command line's first word when that is an absolute path.
+func programOf(executable string, args []string) string {
+	if executable != "" {
+		return executable
+	}
+	if len(args) > 0 && filepath.IsAbs(args[0]) {
+		return args[0]
+	}
+	return ""
 }

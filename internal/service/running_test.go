@@ -64,3 +64,22 @@ func TestStopRunning(t *testing.T) {
 		t.Fatalf("the program outside the app's folder was stopped: %v", err)
 	}
 }
+
+// TestProgramOf: a process that hides its executable (not dumpable) is
+// known by its command line's absolute first word, never a bare name.
+func TestProgramOf(t *testing.T) {
+	for _, each := range []struct {
+		executable string
+		args       []string
+		want       string
+	}{
+		{"/a/b/x", []string{"/c/y"}, "/a/b/x"},
+		{"", []string{"/home/p/.appkatalog/apps/x/1/bin/xd", "serve"}, "/home/p/.appkatalog/apps/x/1/bin/xd"},
+		{"", []string{"xd"}, ""},
+		{"", nil, ""},
+	} {
+		if got := programOf(each.executable, each.args); got != each.want {
+			t.Errorf("programOf(%q, %q) = %q, want %q", each.executable, each.args, got, each.want)
+		}
+	}
+}

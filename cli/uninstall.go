@@ -181,15 +181,18 @@ func stopOurs(root string) int {
 		if runtime.GOOS != "windows" && info.UserID != "" && info.UserID != uid {
 			continue
 		}
-		name := strings.TrimSuffix(filepath.Base(info.Executable), ".exe")
-		if name == "" {
-			name = strings.TrimSuffix(info.Name, ".exe")
+		// the program: its executable, else an absolute first argument (a
+		// process that hides its executable: secretvaultd is not dumpable)
+		program := info.Executable
+		if program == "" && len(info.Args) > 0 && filepath.IsAbs(info.Args[0]) {
+			program = info.Args[0]
 		}
+		name := strings.TrimSuffix(filepath.Base(program), ".exe")
 		// App Katalog's own programs only from this edition's folder (the
 		// OS package's, beside this CLI): never another copy's, as a test's
 		// or a second home's would be
-		under := info.Executable != "" && strings.HasPrefix(samePath(info.Executable), samePath(prefix))
-		ours := slices.Contains(ourPrograms, name) && info.Executable != "" && samePath(filepath.Dir(info.Executable)) == samePath(filepath.Dir(beside("appkatalog")))
+		under := program != "" && strings.HasPrefix(samePath(program), samePath(prefix))
+		ours := slices.Contains(ourPrograms, name) && program != "" && samePath(filepath.Dir(program)) == samePath(filepath.Dir(beside("appkatalog")))
 		if !under && !ours {
 			continue
 		}
