@@ -54,6 +54,16 @@ Apps are installed in `~/.appkatalog`, their commands in
 `~/.appkatalog/bin`; appkatalog's own state and cache are in
 `~/.data/appkatalog`, its config files in `~/.config/appkatalog`.
 
+## removing App Katalog
+
+`appkatalog uninstall` takes App Katalog away for you: every app it
+installed for you (and their data; `--keep-data` keeps it), its service,
+the tray's start at login, its PATH entries and its folders. Then remove
+its package as it prints (`sudo apt remove appkatalog`, `sudo pacman -R
+appkatalog`, `sudo pkg delete appkatalog`; on Windows Settings, Apps, App
+Katalog, Uninstall). Removing only the package leaves your apps and
+folders in your home.
+
 ## keys
 
 The same keys in the window, the terminal and the browser.

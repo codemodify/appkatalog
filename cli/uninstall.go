@@ -1,0 +1,238 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+
+	"github.com/codemodify/appkatalog/akapi"
+	"github.com/codemodify/appkatalog/internal/brand"
+	"github.com/codemodify/appkatalog/internal/launch"
+	"goframework.io/cliflags"
+	entries "goframework.io/system-desktop-entries"
+	processes "goframework.io/system-process-all"
+	disk "goframework.io/vfs-source-disk"
+	"goframework.io/vfs-source-disk/pathenv"
+)
+
+// uninstall takes App Katalog away for this user, the reverse of setup and
+// of what it did since (the first-time-user gate, 2026-11-27: an OS
+// package's removal cannot reach each user's home): every app installed
+// for this user removed (their data too, unless --keep-data), the user's
+// service, the tray's start at login, PATH's entries, the running
+// programs of App Katalog's and of the apps', then its folders
+// (~/.appkatalog, ~/.data/appkatalog, ~/.config/appkatalog, the GUI's
+// ~/.data/appkatalog-gui). Apps installed for everyone stay (the system
+// daemon's). The OS package itself is the system's to remove: the command
+// is printed.
+func uninstall(inv *cliflags.Invocation) error {
+	flags := inv.Flags.(*uninstallFlags)
+	layout, err := launch.UserLayout()
+	if err != nil {
+		return err
+	}
+	var done, problems []string
+	// the apps, through the daemon (their menu entries, file types, shims, data)
+	if api, err := katalog(); err == nil {
+		rows, err := api.Catalogue(current.ctx, akapi.Filter{Installed: true})
+		if err != nil {
+			problems = append(problems, "the installed apps could not be read: "+err.Error())
+		}
+		for _, row := range rows {
+			if row.Active == "" || slices.Contains(row.Marks, "system") || isSelf(row.ID) {
+				continue
+			}
+			job, err := api.Remove(current.ctx, akapi.RemoveRequest{ID: row.ID, Data: !flags.KeepData})
+			if err == nil {
+				err = follow([]akapi.Job{job})
+			}
+			if err != nil {
+				problems = append(problems, row.ID+": "+err.Error())
+				continue
+			}
+			done = append(done, "removed "+row.ID)
+		}
+		if current.link != nil {
+			current.link.Close()
+			current.link = nil
+		}
+	} else {
+		problems = append(problems, "appkatalogd could not be reached, the apps' menu entries and file types may stay: "+err.Error())
+	}
+	// the user's service: never started at login again
+	if output, err := exec.Command(beside("appkatalogd"), "uninstall").CombinedOutput(); err == nil {
+		done = append(done, strings.TrimSpace(string(output)))
+	}
+	// the tray's start at login (the GUI's Startup)
+	if err := (entries.Desktop{}).DisableAutostart("appkatalog-gui"); err == nil {
+		done = append(done, "no start at login for the tray")
+	}
+	// the programs still running from App Katalog's folders, and its own
+	stopped := stopOurs(layout.Root)
+	if stopped > 0 {
+		done = append(done, fmt.Sprintf("stopped %d running program(s)", stopped))
+	}
+	// PATH
+	if err := pathenv.Remove("appkatalog", layout.Bin(), pathenv.User); err != nil {
+		problems = append(problems, "PATH: "+err.Error())
+	} else {
+		done = append(done, layout.Bin()+" off PATH")
+	}
+	if programs := filepath.Dir(beside("appkatalog")); runtime.GOOS == "windows" && underFolder(programs, filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs")) {
+		if err := pathenv.Remove("appkatalog-"+filepath.Base(filepath.Dir(programs)), programs, pathenv.User); err == nil {
+			done = append(done, programs+" off PATH")
+		}
+	}
+	// the folders
+	folders := []string{layout.Root, layout.Data}
+	if places, err := disk.UserPlaces("appkatalog"); err == nil {
+		folders = append(folders, places.Config, places.Data)
+	}
+	if places, err := disk.UserPlaces(guiFolderName()); err == nil {
+		folders = append(folders, places.Data, places.Config)
+	}
+	for _, folder := range uniqueFolders(folders) {
+		if _, err := os.Lstat(folder); errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err := os.RemoveAll(folder); err != nil {
+			problems = append(problems, err.Error())
+			continue
+		}
+		done = append(done, "removed "+folder)
+	}
+	result := map[string]any{"done": done, "problems": problems, "package": packageRemoval()}
+	if err := out(result, func(w io.Writer) {
+		for _, each := range done {
+			fmt.Fprintln(w, "- "+each)
+		}
+		for _, each := range problems {
+			fmt.Fprintln(w, "! "+each)
+		}
+		if command := packageRemoval(); command != "" {
+			fmt.Fprintln(w, "App Katalog's own programs are the system's package; remove it with: "+command)
+		}
+	}); err != nil {
+		return err
+	}
+	if len(problems) > 0 {
+		return exit(1, "")
+	}
+	return nil
+}
+
+// isSelf is the edition's own app (appkatalog.net/appkatalog, a brand's
+// self_app): its copy in ~/.appkatalog goes with the folder.
+func isSelf(id string) bool {
+	if baked := brand.Baked(); baked != nil {
+		return id == baked.SelfApp
+	}
+	return id == "appkatalog.net/appkatalog"
+}
+
+// guiFolderName is the GUI's own folder's name (gui/main.go's dataFolder).
+func guiFolderName() string {
+	if baked := brand.Baked(); baked != nil && baked.ID != "" {
+		return "appkatalog-gui-" + baked.ID
+	}
+	return "appkatalog-gui"
+}
+
+func uniqueFolders(folders []string) []string {
+	var kept []string
+	for _, folder := range folders {
+		if folder != "" && filepath.IsAbs(folder) && !slices.Contains(kept, folder) {
+			kept = append(kept, folder)
+		}
+	}
+	return kept
+}
+
+// ourPrograms are App Katalog's programs, by name.
+var ourPrograms = []string{"appkatalogd", "appkatalog-gui", "appkatalog-wui", "appkatalog-tui"}
+
+// stopOurs stops this user's processes running a program from root (the
+// apps', the self-updated App Katalog's) or one of ourPrograms beside this
+// CLI, never this process; the count stopped.
+func stopOurs(root string) int {
+	list, err := processes.List()
+	if err != nil {
+		return 0
+	}
+	me := os.Getpid()
+	uid := fmt.Sprint(os.Getuid())
+	prefix := filepath.Clean(root) + string(filepath.Separator)
+	count := 0
+	for _, process := range list {
+		info, err := process.Info()
+		if err != nil || process.ID().PID == me {
+			continue
+		}
+		if runtime.GOOS != "windows" && info.UserID != "" && info.UserID != uid {
+			continue
+		}
+		name := strings.TrimSuffix(filepath.Base(info.Executable), ".exe")
+		if name == "" {
+			name = strings.TrimSuffix(info.Name, ".exe")
+		}
+		// App Katalog's own programs only from this edition's folder (the
+		// OS package's, beside this CLI): never another copy's, as a test's
+		// or a second home's would be
+		under := info.Executable != "" && strings.HasPrefix(samePath(info.Executable), samePath(prefix))
+		ours := slices.Contains(ourPrograms, name) && info.Executable != "" && samePath(filepath.Dir(info.Executable)) == samePath(filepath.Dir(beside("appkatalog")))
+		if !under && !ours {
+			continue
+		}
+		if process.Stop() == nil {
+			count++
+		}
+	}
+	return count
+}
+
+func samePath(path string) string {
+	if runtime.GOOS == "windows" {
+		return strings.ToLower(path)
+	}
+	return path
+}
+
+// packageRemoval is the command that removes App Katalog's OS package on
+// this system ("" where its programs are not a package's).
+func packageRemoval() string {
+	exe := beside("appkatalog")
+	switch runtime.GOOS {
+	case "windows":
+		if underFolder(exe, filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs")) {
+			return "Settings, Apps, Installed apps, App Katalog, Uninstall (or: winget uninstall \"App Katalog\")"
+		}
+	case "darwin":
+		if strings.HasPrefix(exe, "/usr/local/") {
+			id := "net.appkatalog.pkg." + strings.TrimSuffix(filepath.Base(exe), ".exe")
+			return "pkgutil --only-files --files " + id + " | sed 's|^|/|' | sudo xargs rm -f; sudo pkgutil --forget " + id
+		}
+	case "freebsd":
+		if strings.HasPrefix(exe, "/usr/local/bin/") {
+			return "sudo pkg delete appkatalog"
+		}
+	case "linux":
+		if strings.HasPrefix(exe, "/usr/bin/") || strings.HasPrefix(exe, "/usr/lib/") {
+			for _, manager := range []struct{ program, command string }{
+				{"/usr/bin/apt", "sudo apt remove appkatalog"}, {"/usr/bin/dnf", "sudo dnf remove appkatalog"},
+				{"/usr/bin/pacman", "sudo pacman -R appkatalog"}, {"/usr/bin/zypper", "sudo zypper remove appkatalog"},
+			} {
+				if _, err := os.Stat(manager.program); err == nil {
+					return manager.command
+				}
+			}
+		}
+	}
+	return ""
+}

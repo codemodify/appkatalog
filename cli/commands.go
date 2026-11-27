@@ -104,6 +104,9 @@ type (
 	cancelFlags struct {
 		Job string `argName:"job" flagRequired:"true" flagDescription:"The job"`
 	}
+	uninstallFlags struct {
+		KeepData bool `flagName:"keep-data" flagDescription:"Keep the apps' data (their settings and files)"`
+	}
 	setupFlags struct {
 		NoPath    bool `flagName:"no-path" flagDescription:"Do not put ~/.appkatalog/bin on PATH"`
 		NoService bool `flagName:"no-service" flagDescription:"Do not install appkatalogd as the user's service"`
@@ -143,6 +146,7 @@ var commands = map[string]any{
 	"cache clear":      &noFlags{},
 	"doctor":           &noFlags{},
 	"setup":            &setupFlags{},
+	"uninstall":        &uninstallFlags{},
 	"daemon status":    &noFlags{},
 	"daemon start":     &noFlags{},
 	"daemon stop":      &noFlags{},
@@ -279,6 +283,7 @@ func newCLI() (*cliflags.Command, error) {
 		cache,
 		leaf("doctor", "Check PATH, the daemon, the registries", doctor),
 		leaf("setup", "First-run setup: ~/.appkatalog, the shim, PATH, the service, appk", setup),
+		leaf("uninstall", "Take App Katalog away for this user: every app, the service, PATH, its folders [--keep-data]", uninstall),
 		daemon,
 		remote, fleet,
 	); err != nil {
