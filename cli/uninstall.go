@@ -168,6 +168,9 @@ func stopOurs(root string) int {
 	}
 	me := os.Getpid()
 	uid := fmt.Sprint(os.Getuid())
+	if resolved, err := filepath.EvalSymlinks(root); err == nil { // macOS' /tmp is /private/tmp
+		root = resolved
+	}
 	prefix := filepath.Clean(root) + string(filepath.Separator)
 	count := 0
 	for _, process := range list {

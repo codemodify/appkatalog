@@ -22,7 +22,12 @@ var StopRunning = func(folder string, system bool) int {
 	if err != nil {
 		return 0
 	}
-	prefix := sameCase(filepath.Clean(folder) + string(filepath.Separator))
+	// the folder as the system names a process's program: its links
+	// resolved (macOS' /tmp is /private/tmp), and as given
+	prefixes := []string{sameCase(filepath.Clean(folder) + string(filepath.Separator))}
+	if resolved, err := filepath.EvalSymlinks(folder); err == nil {
+		prefixes = append(prefixes, sameCase(filepath.Clean(resolved)+string(filepath.Separator)))
+	}
 	me, uid := os.Getpid(), fmt.Sprint(os.Getuid())
 	count := 0
 	for _, process := range list {
@@ -30,7 +35,7 @@ var StopRunning = func(folder string, system bool) int {
 			continue
 		}
 		info, err := process.Info()
-		if err != nil || info.Executable == "" || !strings.HasPrefix(sameCase(info.Executable), prefix) {
+		if err != nil || info.Executable == "" || !underAny(sameCase(info.Executable), prefixes) {
 			continue
 		}
 		if !system && runtime.GOOS != "windows" && info.UserID != "" && info.UserID != uid {
@@ -55,4 +60,13 @@ func (thisRef *Service) stopApp(current *job, id, folder string) {
 	if stopped := StopRunning(folder, thisRef.options.System); stopped > 0 {
 		thisRef.jobs.note(current, fmt.Sprintf("stopped %d running program(s) of %s", stopped, id))
 	}
+}
+
+func underAny(path string, prefixes []string) bool {
+	for _, prefix := range prefixes {
+		if strings.HasPrefix(path, prefix) {
+			return true
+		}
+	}
+	return false
 }
