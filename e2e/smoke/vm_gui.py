@@ -314,7 +314,7 @@ def smoke_gui(s, home, work, publish, release, run, offline):
         settle(s, gui, "list-320-selected")
         s.note(f"gui: narrow at {narrow[0]}x{narrow[1]}")
         # desktop-web's RememberWindow (R397) keeps it, looked at every 2 s
-        kept = home.folder / ".data/desktop-web/appkatalog.invalid/desktop-web-window.json"
+        kept = home.folder / ".data/appkatalog-gui/desktop-web-window.json"
         s.wait("the size kept (desktop-web-window.json)", lambda: kept.exists() and "320" in kept.read_text(), timeout=10,
                seen=lambda: kept.read_text() if kept.exists() else "none")
         gui.resize(440, 640)

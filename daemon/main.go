@@ -39,6 +39,7 @@ import (
 	"github.com/codemodify/appkatalog/internal/desktop"
 	"github.com/codemodify/appkatalog/internal/format"
 	"github.com/codemodify/appkatalog/internal/launch"
+	"github.com/codemodify/appkatalog/internal/layoutmove"
 	"github.com/codemodify/appkatalog/internal/link"
 	"github.com/codemodify/appkatalog/internal/selfupdate"
 	"github.com/codemodify/appkatalog/internal/service"
@@ -61,7 +62,7 @@ var Version = "0.1.0"
 const Name = "appkatalog"
 
 // Config is appkatalogd's configuration (the daemon's own; the user's
-// settings are in ~/.appkatalog/state/settings.json).
+// settings are in ~/.data/appkatalog/state/settings.json).
 type Config struct {
 	// Listen are where clients connect: the Unix socket appkatalogd.sock
 	// in the runtime folder by default.
@@ -113,11 +114,15 @@ func main() {
 	format.AllowOwnApp(selfApp) // its commands may be appkatalog's names
 	layout, err := launch.UserLayout()
 	if system {
-		if root == "" {
-			root = link.SystemRoot()
-		}
-		layout, err = launch.Layout{Root: root}, nil
+		layout, err = link.SystemLayout(root), nil
+		root = layout.Root
 	}
+	if err != nil {
+		fail(err)
+	}
+	// the suite's one layout (2026-11-26): the state and the cache moved
+	// once out of ~/.appkatalog, before anything reads them
+	moved, err := layoutmove.Layout(layout)
 	if err != nil {
 		fail(err)
 	}
@@ -160,7 +165,7 @@ func main() {
 		// a user's daemon applies the machine's fleet rules (spec 4.7)
 		options.MachineRules = service.MachineRules(filepath.Join(link.SystemRoot(), "policy.json"))
 		// and lists, read-only, the apps installed for everyone
-		options.SystemApps = service.SystemApps(filepath.Join(link.SystemRoot(), "state", service.EveryoneFile))
+		options.SystemApps = service.SystemApps(filepath.Join(link.SystemLayout("").State(), service.EveryoneFile))
 		lock, err := disk.Single(context.Background(), Name)
 		if errors.Is(err, vfs.ErrLocked) {
 			fmt.Fprintln(os.Stderr, "appkatalogd: another appkatalogd runs for this user")
@@ -242,6 +247,9 @@ func main() {
 					selfupdate.Handoff(layout, selfApp, "appkatalogd", Version)
 					os.Exit(ExitRestart)
 				})
+			}
+			if len(moved) > 0 {
+				a.Log.Infof("moved to the suite's layout: %s", strings.Join(moved, ", "))
 			}
 			katalog, err = service.New(options)
 			if err != nil {

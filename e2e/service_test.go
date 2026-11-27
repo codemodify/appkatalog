@@ -174,7 +174,7 @@ func TestInstallUpdateSwitchPinRemove(t *testing.T) {
 	if got := d.runs(id, "hello", d.home); got != "hello 1.0" {
 		t.Fatalf("the command runs %q", got)
 	}
-	for _, path := range []string{"bin/hello", "state/shims/hello", "apps/example.com/hello/.appkatalog/active"} {
+	for _, path := range []string{"bin/hello", "shims/hello", "apps/example.com/hello/.appkatalog/active"} {
 		if _, err := os.Stat(filepath.Join(d.layout.Root, path)); err != nil {
 			t.Errorf("%s: %v", path, err)
 		}

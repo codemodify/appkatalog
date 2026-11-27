@@ -24,11 +24,13 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/codemodify/appkatalog/akapi"
 	"github.com/codemodify/appkatalog/internal/brand"
 	"github.com/codemodify/appkatalog/internal/launch"
+	"github.com/codemodify/appkatalog/internal/layoutmove"
 	"github.com/codemodify/appkatalog/internal/link"
 	"github.com/codemodify/appkatalog/internal/open"
 	"github.com/codemodify/appkatalog/internal/page"
@@ -144,6 +146,9 @@ func gui(startToTray bool) error {
 			CSP: "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'",
 		},
 	}
+	if cfg.DataFolder, err = dataFolder(); err != nil {
+		return err
+	}
 	return desktopweb.RunEmbedded(cfg, desktopweb.EmbeddedContent{
 		Files: newGUIFiles(page.Files, backend.Katalog),
 		Setup: func(session desktopweb.EmbeddedSession) error {
@@ -217,9 +222,39 @@ func openCommand(command string) error {
 	}
 	err = open.Command(layout, command)
 	if err != nil { // an app installed for everyone: the system's shims
-		if system := open.Command(launch.Layout{Root: link.SystemRoot()}, command); system == nil {
+		if system := open.Command(link.SystemLayout(""), command); system == nil {
 			return nil
 		}
 	}
 	return err
+}
+
+// dataFolder is the window's desktop-web folder (its profile, its window
+// state): the suite's one layout (the owner, 2026-11-26), ~/.data/
+// appkatalog-gui, a branded edition's ~/.data/appkatalog-gui-<brand>.
+// The plain edition's folder before, desktop-web's default for the page's
+// origin (~/.data/desktop-web/appkatalog.invalid), moves there once,
+// never over a folder there; a move that fails (a window of the old
+// version still holding it) keeps the old folder for this start.
+func dataFolder() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	name := "appkatalog-gui"
+	if baked := brand.Baked(); baked != nil && baked.ID != "" {
+		name += "-" + baked.ID
+		return filepath.Join(home, ".data", name), nil
+	}
+	folder := filepath.Join(home, ".data", name)
+	old := filepath.Join(home, ".data", "desktop-web", strings.TrimPrefix(Origin, "https://"))
+	moved, err := layoutmove.Folder(old, folder)
+	switch {
+	case moved:
+		fmt.Fprintf(os.Stderr, "appkatalog-gui: moved to the suite's layout: %s -> %s\n", old, folder)
+	case err != nil:
+		fmt.Fprintf(os.Stderr, "appkatalog-gui: moving %s to %s: %v (kept where it is)\n", old, folder, err)
+		return old, nil
+	}
+	return folder, nil
 }

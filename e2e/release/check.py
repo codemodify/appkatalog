@@ -292,7 +292,7 @@ def inside(target, out, editions):
             unix_phase(target, edition, "update", log("update"))
             unix_phase(target, edition, "remove", log("remove"))
             # the edition's folders and the test users' copies go: the VMs' disks are small
-            vm_run(target, f"rm -rf {here} /home/ak-*/.appkatalog /root/.appkatalog")
+            vm_run(target, f"rm -rf {here} /home/ak-*/.appkatalog /home/ak-*/.data/appkatalog /root/.appkatalog /root/.data/appkatalog")
         else:
             here = f"{root}\\{edition}"
             vm_run(target, f"mkdir {here}")

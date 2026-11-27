@@ -40,7 +40,8 @@ To remove an app, select it and press `Delete`; it asks first.
 ## where your data lives
 
 Apps are installed in `~/.appkatalog`, their commands in
-`~/.appkatalog/bin`.
+`~/.appkatalog/bin`; appkatalog's own state and cache are in
+`~/.data/appkatalog`, its config files in `~/.config/appkatalog`.
 
 ## keys
 

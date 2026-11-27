@@ -146,7 +146,7 @@ func (thisRef *Service) pruneCommands(app *installedApp) error {
 			keep[name] = true
 		}
 	}
-	entries, _ := os.ReadDir(filepath.Join(thisRef.layout.State(), "shims"))
+	entries, _ := os.ReadDir(thisRef.layout.Shims())
 	for _, entry := range entries {
 		if !keep[entry.Name()] && thisRef.owner(entry.Name()) == app.ID {
 			thisRef.unlinkCommands([]string{entry.Name()})

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/codemodify/appkatalog/akapi"
+	"github.com/codemodify/appkatalog/internal/launch"
 	client "goframework.io/app-plugin/client"
 	"goframework.io/app-plugin/client/ensure"
 	"goframework.io/app-plugin/client/ensure/userservice"
@@ -91,6 +92,30 @@ func SystemRoot() string {
 		return "/Library/appkatalog"
 	}
 	return "/opt/appkatalog"
+}
+
+// SystemLayout is the system daemon's places (spec 4.1; the suite's one
+// layout, 2026-11-26): root (SystemRoot, or --root) keeps bin, apps, shims
+// and staging; the state in the machine's data folder (/var/lib/appkatalog
+// on Linux, /var/db/appkatalog on the BSDs, /Library/Application Support/
+// appkatalog on macOS, %ProgramData%\appkatalog on Windows) and the cache in
+// its cache folder. A root given (--root, APPKATALOG_SYSTEM_ROOT: tests,
+// another place) keeps them under it, unless APPKATALOG_SYSTEM_DATA names
+// the data folder.
+func SystemLayout(root string) launch.Layout {
+	given := root != "" || os.Getenv("APPKATALOG_SYSTEM_ROOT") != ""
+	if root == "" {
+		root = SystemRoot()
+	}
+	layout := launch.Layout{Root: root}
+	if data := os.Getenv("APPKATALOG_SYSTEM_DATA"); data != "" {
+		layout.Data = data
+	} else if !given {
+		if places, err := disk.SystemPlaces("appkatalog"); err == nil {
+			layout.Data, layout.CacheDir = places.Data, places.Cache
+		}
+	}
+	return layout
 }
 
 // PinnedTLS is a TLS configuration trusting exactly the certificate whose

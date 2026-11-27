@@ -79,7 +79,7 @@ func setup(inv *cliflags.Invocation) error {
 		return err
 	}
 	var done []string
-	for _, folder := range []string{layout.Root, layout.Bin(), layout.Apps(), layout.State(), filepath.Join(layout.State(), "shims"), layout.Cache(), layout.Staging()} {
+	for _, folder := range []string{layout.Root, layout.Bin(), layout.Apps(), layout.State(), layout.Shims(), layout.Cache(), layout.Staging()} {
 		if err := os.MkdirAll(folder, 0o700); err != nil {
 			return err
 		}

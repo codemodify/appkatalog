@@ -79,7 +79,7 @@ type Options struct {
 	SelfApp string
 	Restart func()
 	// SystemApps reads the machine's apps installed for everyone (a
-	// user's daemon: SystemApps of the system root's state/everyone.json).
+	// user's daemon: SystemApps of the system layout's state/everyone.json).
 	SystemApps func() map[string]EveryoneApp
 }
 
@@ -173,7 +173,7 @@ func New(options Options) (*Service, error) {
 	service.installed.Apps = map[string]*installedApp{}
 	service.trust.Publishers = map[string]*pinnedPublisher{}
 	for _, folder := range []string{service.layout.Root, service.layout.Bin(), service.layout.Apps(), service.layout.State(),
-		filepath.Join(service.layout.State(), "shims"), service.layout.Cache(), service.layout.Staging()} {
+		service.layout.Shims(), service.layout.Cache(), service.layout.Staging()} {
 		if err := os.MkdirAll(folder, 0o700); err != nil {
 			return nil, err
 		}
@@ -181,7 +181,8 @@ func New(options Options) (*Service, error) {
 	if options.System {
 		// every user runs the system's apps: its folder, bin, apps and the
 		// shims' table readable (the state's other files stay the daemon's)
-		for _, folder := range []string{service.layout.Root, service.layout.Bin(), service.layout.Apps(), service.layout.State(), filepath.Join(service.layout.State(), "shims")} {
+		// (its state in the system's data folder, everyone.json read by each user's daemon)
+		for _, folder := range []string{service.layout.Root, service.layout.Bin(), service.layout.Apps(), filepath.Dir(service.layout.State()), service.layout.State(), service.layout.Shims()} {
 			os.Chmod(folder, 0o755)
 		}
 	}

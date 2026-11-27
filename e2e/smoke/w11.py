@@ -59,11 +59,11 @@ Start-Sleep 1
 Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name appkatalog-gui -ErrorAction SilentlyContinue
 Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run' -Name appkatalog-gui -ErrorAction SilentlyContinue
 Remove-ItemProperty 'HKCU:\Software\goframework.io\desktop-autostart' -Name appkatalog-gui -ErrorAction SilentlyContinue
-Remove-Item -Recurse -Force "$env:USERPROFILE\.appkatalog", "$env:LOCALAPPDATA\appkatalog" -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force "$env:USERPROFILE\.appkatalog", "$env:USERPROFILE\.data\appkatalog", "$env:LOCALAPPDATA\appkatalog" -ErrorAction SilentlyContinue
 # the GUI's first start answer (gui.json in its config folder): a round's
 # first GUI is asked again
 Remove-Item -Force "$env:USERPROFILE\.config\appkatalog\appkatalog-gui.json" -ErrorAction SilentlyContinue
-Remove-Item -Force "$env:USERPROFILE\.data\desktop-web\appkatalog.invalid\desktop-web-window.json" -ErrorAction SilentlyContinue"""
+Remove-Item -Force "$env:USERPROFILE\.data\appkatalog-gui\desktop-web-window.json" -ErrorAction SilentlyContinue"""
 
 # The program's notification icon (desktop-ui's message window, class
 # desktop-ui.StatusItem, its icon 1) and its rectangle, as desktop-web's
@@ -343,7 +343,7 @@ def tray_and_memory(s, first):
         s.check(large[0] <= 1366 and large[1] <= 768, "a resize to 1500x950 held at 1366x768 at most", f"the page {large}")
         s.note(f"bounds: 200x200 gave {small}, 1500x950 gave {large}")
         again.program.stop()
-        s.ps(r"""Set-Content -Path "$env:USERPROFILE\.data\desktop-web\appkatalog.invalid\desktop-web-window.json" -Value '{"width":120,"height":150}'""")
+        s.ps(r"""Set-Content -Path "$env:USERPROFILE\.data\appkatalog-gui\desktop-web-window.json" -Value '{"width":120,"height":150}'""")
         held = s.gui("gui-held", "appkatalog-gui", env=tray)
         w = s.wait("its window", lambda: held.window(quiet=True), timeout=60, every=2)
         s.note(f"bounds: a remembered 120x150 opened at the page {w['client'][2:]}")

@@ -1568,33 +1568,55 @@ Every hole of agoratool's review (its section 3.6) and the main others:
 
 ### 4.1 State on disk
 
-Per user (decision: one folder in the home, the same on every OS, and
-the same for **every edition, brands included** (the owner's answer 8):
-one machine, one set of apps; a brand's name shows only in the UI):
+Per user (decision: the same on every OS, and the same for **every
+edition, brands included** (the owner's answer 8): one machine, one set
+of apps; a brand's name shows only in the UI). The suite's one layout
+(the owner, 2026-11-26): `~/.appkatalog` keeps only what must stay at a
+stable path, the state and the cache are in the suite's data folder,
+the config files in `~/.config/appkatalog`:
 
 ```
-~/.appkatalog/                         (%USERPROFILE%\.appkatalog on Windows)
+~/.appkatalog/                         (%USERPROFILE%\.appkatalog on Windows): the stable paths
   bin/                                 the shims (+ appkatalog-shim itself); on PATH
-  apps/<publisher id>/<name>/
+  apps/<publisher id>/<name>/          the paths the shims, desktop entries and launches name
       <version>/                       exactly the archive's content (decision)
       .appkatalog/                     appkatalog's own files for this app (a version can't start with ".")
           active                       one line: the active version
           commands.json                {"<version>": {"<command>": "<path for this OS>"}}
+  shims/<command>                      one line: the app ID owning that command (read by the shim, 5.4,
+                                       with the standard library alone, beside bin/: no other place to find)
+  staging/<job id>/                    unpacking; removed on success, failure and at start (beside apps/:
+                                       an unpacked version is renamed into apps/, one file system)
+~/.data/appkatalog/                    (vfs-source-disk UserPlaces("appkatalog").Data)
   state/
       installed.json                   apps, versions, active, owners of command names, policies, desktop entries made
       registries.json                  the user's registries, order, on/off, pinned root keys, last serials
       trust.json                       pinned publisher keys, accepted key changes
       settings.json                    the user's settings
       pins.json                        folders known to hold pin files (for the UI, 4.6)
-      shims/<command>                  one line: the app ID owning that command (read by the shim, 5.4)
+      remote/, fleet.json, brand-config  the remote's certificate and key, the fleet's, the brand's config
       jobs/                            journals of unfinished jobs (resumed at start)
       log/                             the daemon's log (logging-config, rolling file)
   cache/
       registries/<registry id>/        index.json, listing.json, manifests (validators kept, Conditional)
       downloads/<sha256>.<ext>         archives by content; .part while downloading
       media/<sha256>.png               re-encoded pictures
-  staging/<job id>/                    unpacking; removed on success, failure and at start
+~/.data/appkatalog-gui/                the GUI's desktop-web folder (profile, desktop-web-window.json);
+                                       a brand's ~/.data/appkatalog-gui-<brand id>
+~/.config/appkatalog/                  config files (appkatalog-gui.json, ...)
 ```
+
+- **The move (2026-11-26)**: appkatalogd, at its start and before
+  anything reads them, moves the folders of the layout before (all in
+  `~/.appkatalog`): `state/shims` to `shims`, `state` to the data
+  folder's `state`, `cache` to its `cache`; appkatalog-gui moves
+  desktop-web's folder for its origin (`~/.data/desktop-web/
+  appkatalog.invalid`) to `~/.data/appkatalog-gui`. Each folder moves only
+  when its new place does not exist (never overwritten), by a rename,
+  else a copy keeping the permissions and the old folder removed after;
+  one log line names what moved. Until the daemon has run, the shim
+  still reads `state/shims`. `appkatalog doctor` lists the folders and
+  an old one left beside a moved one.
 
 - Every state file goes through **vfs-statefile** (atomic, fsynced; a
   corrupt file moved aside). Files 0600, folders 0700 (agoratool forced
@@ -1604,10 +1626,9 @@ one machine, one set of apps; a brand's name shows only in the UI):
   appkatalog` on Linux and the BSDs, the temp folder elsewhere), as every
   suite daemon's (filled in: decisions.md says one folder for "apps, cache,
   state, bin", and a socket can't live in a synced or network home).
-  `~/.appkatalog` is the owner's decision (answer 8) and takes the place
-  of the suite's `~/.config/<app>` + `~/.data/<app>` standard for
-  appkatalog: one place holds the apps, their shims and appkatalog's
-  state.
+  `~/.appkatalog` is the owner's decision (answer 8) for the apps and
+  their shims; since 2026-11-26 appkatalog's own state and cache follow
+  the suite's `~/.config/<app>` + `~/.data/<app>` standard.
 - `bin` on PATH (decision: by appkatalog's own setup): Linux and the BSDs
   `~/.config/environment.d/appkatalog.conf` (systemd sessions) and a
   marked block in `~/.profile`; macOS `~/.zprofile` and `~/.profile`;
@@ -1620,11 +1641,21 @@ one machine, one set of apps; a brand's name shows only in the UI):
 **System-wide** (decision: administrators only, every user sees and runs
 them; OS standard places):
 
-| OS | apps and state | shims |
+| OS | apps | shims |
 |---|---|---|
 | Linux, BSDs | `/opt/appkatalog/` (same layout) | `/usr/local/bin` (filled in: each shim a hard link or copy, owned by the installed-app record, refused if a file of that name exists that appkatalog didn't make) |
 | macOS | `/Library/appkatalog/` | `/usr/local/bin` |
 | Windows | `%ProgramFiles%\appkatalog\` | `%ProgramFiles%\appkatalog\bin`, added to the machine `Path` |
+
+The state and the cache (the same split, 2026-11-26) in the machine's
+data and cache folders, vfs-source-disk `SystemPlaces("appkatalog")`:
+`/var/lib/appkatalog/state` and `/var/cache/appkatalog` on Linux,
+`/var/db/appkatalog/state` and its cache on the BSDs, `/Library/
+Application Support/appkatalog` on macOS, `%ProgramData%\appkatalog`
+(its `state`, its `Cache`) on Windows; the data folder 0755 (every
+user's daemon reads `state/everyone.json`). A root given (`--root`,
+`APPKATALOG_SYSTEM_ROOT`: tests, an image) keeps them under it, unless
+`APPKATALOG_SYSTEM_DATA` names the data folder.
 
 The system daemon (`appkatalogd --system`, a system service) owns these;
 its socket admits administrators only (app-spec clienthost `Admit` with
@@ -1742,7 +1773,8 @@ github.com/acme/cli-search        1.4.0
   same in every edition, brands included (8.5).
 - **How the shim resolves** a command `X` started in folder `D`:
   1. `bin/X` reads its own name (`X`, `X.exe` -> `X`); it finds the app
-     owning `X` in `state/shims/X` (one line: the app ID);
+     owning `X` in `shims/X` (one line: the app ID; `state/shims/X` before
+     the move, 4.1);
   2. it walks up from `D` to the root (stopping at 64 levels) reading
      `.appkatalog-pins`; the first file naming the app wins;
   3. without a pin: `apps/<id>/.appkatalog/active`;
@@ -1902,7 +1934,7 @@ the previous state intact):
 - One program, `appkatalog-shim`, placed in `bin/` once. Each command is a
   **hard link** to it (`bin/commander`, `bin/commander.exe` on Windows), or
   a copy where hard links fail (another volume, FAT).
-- `state/shims/<command>` holds the owning app's ID (one line), read by the
+- `shims/<command>` holds the owning app's ID (one line), read by the
   shim (4.6).
 - A command name is owned by one app. Installing an app whose command
   another installed app owns is refused, naming both, unless the user
@@ -3091,7 +3123,7 @@ in).
   macOS); `APPKATALOG_SYSTEM_DESKTOP_ROOT` puts them under another root
   (tests, an image).
 - Users see the apps installed for everyone in their lists, read-only:
-  the system daemon keeps `<root>/state/everyone.json` (0644: id, active,
+  the system daemon keeps `state/everyone.json` in its data folder (4.1; 0644: id, active,
   versions, main command, the app record); a user's daemon merges it
   (rows marked `system`, no update offered); removing, switching or
   changing the policy of such an app is refused ("only an administrator

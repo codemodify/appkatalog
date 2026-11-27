@@ -26,7 +26,7 @@ remote access: **built (M4)**.
 | `internal/sign/` | the signed bytes (spec 3.4), key IDs, key files (goframework R306 closed app-only) |
 | `internal/registry/` | reading a static registry as a client: the index chain (spec 3.5), pinned files, approvals |
 | `internal/service/` | the daemon's core: state, registries, trust, jobs, the install pipeline, shims, pins, remove, switch, policies, cache |
-| `internal/launch/` | ~/.appkatalog's layout and the shim's resolution (owner, folder pin, active, commands.json); shared by the shim and `appkatalog run` |
+| `internal/launch/` | appkatalog's layout (~/.appkatalog: bin, apps, shims, staging; ~/.data/appkatalog: state, cache) and the shim's resolution (owner, folder pin, active, commands.json); shared by the shim and `appkatalog run` |
 | `internal/desktop/` | desktop entries on Linux and the BSDs (the R304 workaround) |
 | `internal/link/` | the Go clients' connection (ensure starts the daemon on the default address) |
 | `web/` | the page of the WUI and the GUI (TypeScript; `web/build.sh` with tsc and esbuild into `internal/page`; `node --test src/`); `src/akapi.ts` generated (`go generate ./akapi`) |
@@ -38,6 +38,7 @@ remote access: **built (M4)**.
 | `fleet/`, `internal/fleet/`, `fleetapi/` | appkatalog-fleet (spec 10) and its contract with the machines and its admins |
 | `internal/unpack/` | the install pipeline's unpacking, shared by appkatalogd and the store's checks |
 | `e2e/smoke/testca/` | test tooling: a throwaway CA for the store's VM steps (never shipped) |
+| `internal/layoutmove/` | the one-time move to the suite's layout (2026-11-26): the daemon's state, cache and owners, the GUI's desktop-web folder |
 | `internal/open/` | Open: an installed app's shim started detached from the UI's process |
 | `e2e/` | the threats of spec 3.7 as tests (in process), TestSmoke (the built programs), `e2e/smoke/` the pre-try gate's entry |
 
@@ -474,7 +475,7 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   click hides the window in use, else shows it beside the icon; Wayland:
   where the desktop puts it) and `RememberWindow: true` (size and, on
   Windows/X11, place kept in `~/.data/desktop-web/appkatalog.invalid/
-  desktop-web-window.json`, held to the work area; the tray's place never
+  desktop-web-window.json` (since 2026-11-26 `~/.data/appkatalog-gui/`), held to the work area; the tray's place never
   kept); 440x640 is the first start's size. gui/window.go, the windowSize
   binding and the page's report are gone; an old
   appkatalog-gui-window.json is ignored. appkatalog's own bounds
@@ -659,6 +660,21 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   the GUI's reference before closing, so the next open makes a new window
   (the new desk step's fourth opening sometimes got no window, 2 of 4
   runs, the main window left blocked; with the change the gate passed).
+- **2026-11-26, the suite's one layout** (the owner; spec 4.1, decisions.md):
+  ~/.appkatalog keeps bin/ (PATH), apps/ (the shims', desktop entries' and
+  launches' paths), shims/ (was state/shims: the stdlib-only shim reads
+  it beside bin/) and staging/ (beside apps/ for the rename). The state
+  moved to ~/.data/appkatalog/state, the cache to ~/.data/appkatalog/cache,
+  the GUI's desktop-web folder (profile, desktop-web-window.json) from
+  ~/.data/desktop-web/appkatalog.invalid to ~/.data/appkatalog-gui (a
+  brand's -<brand id>; Config.DataFolder, no framework gap). --system:
+  SystemPlaces' data and cache folders (link.SystemLayout), bin/apps/
+  shims/staging in the system root. internal/layoutmove moves the old
+  folders once at the daemon's start (never over a folder, permissions
+  kept, one log line "moved to the suite's layout: ..."); the GUI moves
+  its own; the shim still reads state/shims until then; doctor lists the
+  folders and an old one left beside. The install scripts' fresh-install
+  undo takes ~/.data/appkatalog too.
 
 ## appkatalog's own packaging and distribution (2026-11-25/26; spec 1.1a)
 - **Pipeline**: `sh scripts/self-release.sh --version V --keys KEYS [--new-keys]

@@ -1,7 +1,7 @@
 // Package launch is what appkatalog-shim does (spec 4.6, 5.4), shared
 // with the CLI's "run": the layout of ~/.appkatalog, and how a command
 // started in a folder finds the version to run: the app owning the
-// command (state/shims/<command>), a folder pin (.appkatalog-pins, walking
+// command (shims/<command>), a folder pin (.appkatalog-pins, walking
 // up), else the app's active version, then that version's path of the
 // command (apps/<id>/.appkatalog/commands.json).
 //
@@ -23,19 +23,41 @@ const PinFile = ".appkatalog-pins"
 // MaxPinFile is the most a pin file is read.
 const MaxPinFile = 64 << 10
 
-// Layout is the places in appkatalog's folder (spec 4.1).
+// Layout is appkatalog's places (spec 4.1; the suite's one layout, the
+// owner 2026-11-26): Root keeps what must stay at a stable path, the rest
+// is in the suite's data folder.
 type Layout struct {
-	// Root is ~/.appkatalog (or the system place).
+	// Root is ~/.appkatalog (or the system place): bin/ (on PATH), apps/
+	// (the shims' and launches' paths), shims/ (each command's owner: the
+	// shim reads it, with nothing but the standard library) and staging/
+	// (beside apps/: an unpacked version is renamed into it).
 	Root string
+	// Data holds state/ (installed, registries, trust, pins, settings,
+	// the remote's certificate, the fleet's, the brand's config): the
+	// user's ~/.data/appkatalog, the system's its data folder. "" is Root
+	// (appkatalog before 2026-11-26, and tests).
+	Data string
+	// CacheDir is the cache's folder: "" is Data's cache/ (the user's
+	// ~/.data/appkatalog/cache; the system's own cache folder).
+	CacheDir string
 }
 
-// UserLayout is the user's: ~/.appkatalog, the same on every system.
+// UserLayout is the user's: ~/.appkatalog and ~/.data/appkatalog, the same
+// on every system (vfs-source-disk's UserPlaces data folder).
 func UserLayout() (Layout, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return Layout{}, err
 	}
-	return Layout{Root: filepath.Join(home, ".appkatalog")}, nil
+	return Layout{Root: filepath.Join(home, ".appkatalog"), Data: filepath.Join(home, ".data", "appkatalog")}, nil
+}
+
+// dataRoot is Data, else Root.
+func (thisRef Layout) dataRoot() string {
+	if thisRef.Data != "" {
+		return thisRef.Data
+	}
+	return thisRef.Root
 }
 
 // Bin holds the shims and appkatalog-shim itself.
@@ -67,15 +89,23 @@ func (thisRef Layout) Commands(id string) string {
 }
 
 // State holds appkatalog's state files.
-func (thisRef Layout) State() string { return filepath.Join(thisRef.Root, "state") }
+func (thisRef Layout) State() string { return filepath.Join(thisRef.dataRoot(), "state") }
+
+// Shims holds each command's owner file (the shim reads it).
+func (thisRef Layout) Shims() string { return filepath.Join(thisRef.Root, "shims") }
 
 // Owner is the file naming the app that owns a command.
 func (thisRef Layout) Owner(command string) string {
-	return filepath.Join(thisRef.State(), "shims", command)
+	return filepath.Join(thisRef.Shims(), command)
 }
 
 // Cache holds what can be fetched again.
-func (thisRef Layout) Cache() string { return filepath.Join(thisRef.Root, "cache") }
+func (thisRef Layout) Cache() string {
+	if thisRef.CacheDir != "" {
+		return thisRef.CacheDir
+	}
+	return filepath.Join(thisRef.dataRoot(), "cache")
+}
 
 // Staging holds unpacking jobs.
 func (thisRef Layout) Staging() string { return filepath.Join(thisRef.Root, "staging") }
@@ -111,6 +141,10 @@ func CommandName(arg0 string) string {
 // unless pins is false (APPKATALOG_PINS=off).
 func (thisRef Layout) Resolve(command, dir string, pins bool) (Target, error) {
 	owner, err := readSmall(thisRef.Owner(command), 1024)
+	if errors.Is(err, os.ErrNotExist) {
+		// not yet moved (the daemon moves state/shims to shims at its start, 2026-11-26)
+		owner, err = readSmall(filepath.Join(thisRef.Root, "state", "shims", command), 1024)
+	}
 	if err != nil || strings.TrimSpace(string(owner)) == "" {
 		return Target{}, &Error{Code: 127, Text: command + ": not a command appkatalog installed (no " + thisRef.Owner(command) + ")"}
 	}

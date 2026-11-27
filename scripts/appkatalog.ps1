@@ -204,7 +204,7 @@ function Install-Appkatalog {
 		# the MSI, per user: nothing is installed before it is checked
 		$cli = Join-Path $env:LOCALAPPDATA "Programs\$PackageName\bin\appkatalog.exe"
 		$before = Test-Path -LiteralPath $cli -PathType Leaf
-		$fresh = -not (Test-Path -LiteralPath (Join-Path $env:USERPROFILE '.appkatalog'))
+		$fresh = -not (Test-Path -LiteralPath (Join-Path $env:USERPROFILE '.appkatalog')) -and -not (Test-Path -LiteralPath (Join-Path $env:USERPROFILE '.data\appkatalog'))
 		if ($before) {
 			# a running .exe can't be replaced: the edition's programs end first
 			& $cli daemon stop *> $null
@@ -248,7 +248,7 @@ function Install-Appkatalog {
 				& (Join-Path (Split-Path $cli) 'appkatalogd.exe') uninstall *> $null
 				Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith((Join-Path $env:LOCALAPPDATA "Programs\$PackageName") + '\', [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue
 				Start-Process msiexec.exe -ArgumentList @('/x', "`"$(Join-Path $work $name)`"", '/qn') -Wait | Out-Null
-				if ($fresh) { Remove-Item -LiteralPath (Join-Path $env:USERPROFILE '.appkatalog') -Recurse -Force -ErrorAction SilentlyContinue }
+				if ($fresh) { Remove-Item -LiteralPath (Join-Path $env:USERPROFILE '.appkatalog'), (Join-Path $env:USERPROFILE '.data\appkatalog') -Recurse -Force -ErrorAction SilentlyContinue }
 			}
 		}
 		Say "$Edition $version is installed ($cli); open a new terminal for its apps on Path (.appkatalog\bin)"

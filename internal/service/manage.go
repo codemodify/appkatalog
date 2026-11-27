@@ -404,6 +404,25 @@ func (thisRef *Service) Doctor(context.Context) (akapi.Doctor, error) {
 	thisRef.lock.Lock()
 	defer thisRef.lock.Unlock()
 	doctor := akapi.Doctor{Root: thisRef.layout.Root}
+	// the suite's one layout (2026-11-26): what stays at the stable path,
+	// the state and the cache in the data folder, and an old folder left
+	// beside a new one (the move never overwrites)
+	for _, folder := range []struct{ name, path string }{
+		{"folder (bin, apps)", thisRef.layout.Root},
+		{"state", thisRef.layout.State()},
+		{"cache", thisRef.layout.Cache()},
+	} {
+		_, err := os.Stat(folder.path)
+		doctor.Checks = append(doctor.Checks, akapi.DoctorCheck{Name: folder.name, OK: err == nil, Text: folder.path})
+	}
+	for _, pair := range [][2]string{{"state", thisRef.layout.State()}, {"cache", thisRef.layout.Cache()}} {
+		old, now := pair[0], pair[1]
+		path := filepath.Join(thisRef.layout.Root, old)
+		if _, err := os.Stat(path); err == nil && filepath.Clean(path) != filepath.Clean(now) {
+			doctor.Checks = append(doctor.Checks, akapi.DoctorCheck{Name: "old " + old, OK: false,
+				Text: path + " left beside the moved one: not used, remove it once checked"})
+		}
+	}
 	_, err := os.Stat(thisRef.shimProgram())
 	doctor.Checks = append(doctor.Checks, akapi.DoctorCheck{Name: "shim", OK: err == nil, Text: thisRef.shimProgram()})
 	for _, registry := range thisRef.registries.Registries {

@@ -1,7 +1,7 @@
 // Command appkatalog-shim runs an app's command (spec 4.6, 5.4). It is
 // copied or hard-linked into ~/.appkatalog/bin under each command's name;
 // started as `commander`, it reads its own name, finds the app owning
-// that command (state/shims/commander), the version to run (the first
+// that command (shims/commander), the version to run (the first
 // .appkatalog-pins naming the app, walking up from the working folder,
 // unless APPKATALOG_PINS=off; else the app's active version), that
 // version's path of the command (apps/<id>/.appkatalog/commands.json),
@@ -53,6 +53,10 @@ func layoutOf() (launch.Layout, error) {
 		bin := filepath.Dir(exe)
 		root := filepath.Dir(bin)
 		if filepath.Base(bin) == "bin" {
+			// its owners' folder: shims/ (since 2026-11-26), state/shims/ before (read too)
+			if info, err := os.Stat(filepath.Join(root, "shims")); err == nil && info.IsDir() {
+				return launch.Layout{Root: root}, nil
+			}
 			if info, err := os.Stat(filepath.Join(root, "state", "shims")); err == nil && info.IsDir() {
 				return launch.Layout{Root: root}, nil
 			}

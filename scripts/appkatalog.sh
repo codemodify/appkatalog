@@ -271,7 +271,7 @@ main() {
 	# the package: nothing is installed before it is checked
 	installed_before=
 	fresh=
-	[ -e "$HOME/.appkatalog" ] || fresh=1
+	[ -e "$HOME/.appkatalog" ] || [ -e "$HOME/.data/appkatalog" ] || fresh=1
 	case $format in
 	deb) ! dpkg-query -W -f '${Status}' "$NAME" 2>/dev/null | grep -q 'ok installed' || installed_before=1 ;; # (removed with its files left: not installed)
 	rpm) ! rpm -q "$NAME" >/dev/null 2>&1 || installed_before=1 ;;
@@ -305,7 +305,7 @@ main() {
 		if [ -z "$installed_before" ]; then
 			"$cli" daemon stop >/dev/null 2>&1 || true
 			"$prefix/bin/appkatalogd" uninstall >/dev/null 2>&1 || true
-			[ -z "$fresh" ] || rm -rf "$HOME/.appkatalog"
+			[ -z "$fresh" ] || rm -rf "$HOME/.appkatalog" "$HOME/.data/appkatalog"
 			say "taking the package out again"
 			case $format in
 			deb) as_root dpkg -r "$NAME" >/dev/null 2>&1 || true ;;
