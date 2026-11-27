@@ -204,7 +204,7 @@ func TestInstallScriptStopsWhereNoPackage(t *testing.T) {
 	for _, each := range []struct{ os, arch, release, want string }{
 		{"OpenBSD", "amd64", "", "openbsd has no appkatalog package yet"},
 		{"NetBSD", "amd64", "", "netbsd has no appkatalog package yet"},
-} {
+	} {
 		if each.release != "" {
 			must(t, os.WriteFile(filepath.Join(f.dir, "os-release"), []byte(each.release), 0o644))
 		}
