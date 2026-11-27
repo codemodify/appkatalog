@@ -34,14 +34,11 @@ import (
 	"github.com/codemodify/appkatalog/internal/pagesrv"
 	"github.com/codemodify/appkatalog/internal/selfupdate"
 	app "goframework.io/app-as-service"
-	"goframework.io/app-spec/protocol/transport"
+	"goframework.io/app-plugin/client/ensure/webui"
 	config "goframework.io/config-json"
 	source "goframework.io/config-source-file"
 	logconfig "goframework.io/logging-config"
 	httpserver "goframework.io/networking-http-server"
-	sysopen "goframework.io/system-open"
-	all "goframework.io/system-process-all"
-	spec "goframework.io/system-process-spec"
 	disk "goframework.io/vfs-source-disk"
 )
 
@@ -100,7 +97,7 @@ func main() {
 		Logging: logconfig.Config{Level: logconfig.Info},
 		Start: func(ctx context.Context, a *app.Context[Config]) error {
 			settings := a.Config()
-			key, err := launchKey(places)
+			key, err := wuiPage(places, settings).LaunchKey()
 			if err != nil {
 				return err
 			}
@@ -146,102 +143,30 @@ func main() {
 // openCommand starts an installed app's main command (Open).
 func openCommand(kind, command string) error { return open.Installed(kind, command) }
 
-// launchKey is the key the links are signed with: appkatalog-wui.key's,
-// made when missing, only the user may read it.
-func launchKey(places disk.Places) ([]byte, error) {
-	if err := disk.MkdirAll(places.Runtime, 0o700); err != nil {
-		return nil, err
-	}
-	text, err := transport.TokenFile(filepath.Join(places.Runtime, KeyFile))
-	if err != nil {
-		return nil, err
-	}
-	return []byte(text), nil
-}
-
 // giveLink prints a new launch link ("link") or opens it in the default
 // browser ("open") through a page in the runtime folder, so the link is
 // never on a command line other users may read. With sign-in off, the
 // page's plain address. "open" first starts the server, detached, when
 // none answers at Listen (the suite's WUIs' standard, spec 2.3: what
-// App Katalog's Run starts for a WUI).
+// App Katalog's Run starts for a WUI), through goframework's
+// app-plugin/client/ensure/webui (R408).
 func giveLink(how string, places disk.Places, settings Config) error {
-	address := pagesrv.PageAddress(settings.Listen)
 	if how == "open" {
-		if err := serving(settings.Listen); err != nil {
-			return err
-		}
+		return wuiPage(places, settings).Open(context.Background())
 	}
-	if !settings.signIn() {
-		if how == "link" {
-			fmt.Println(address)
-			return nil
-		}
-		return sysopen.URI(address, "http")
-	}
-	key, err := launchKey(places)
+	link, err := wuiPage(places, settings).Link()
 	if err != nil {
 		return err
 	}
-	link, err := httpserver.LaunchLink(key, address)
-	if err != nil {
-		return err
-	}
-	if how == "link" {
-		fmt.Println(link)
-		return nil
-	}
-	page, err := writeOpenPage(places.Runtime, link)
-	if err != nil {
-		return err
-	}
-	return sysopen.File(page)
+	fmt.Println(link)
+	return nil
 }
 
-// serving starts this program as the server, detached, when nothing
-// answers at listen, and waits (10 s at most) until it does.
-func serving(listen string) error {
-	answers := func() bool {
-		conn, err := net.DialTimeout("tcp", listen, time.Second)
-		if err == nil {
-			conn.Close()
-		}
-		return err == nil
-	}
-	if answers() {
-		return nil
-	}
-	self, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	if _, err := all.Start(spec.Definition{Program: self, Detached: true}); err != nil {
-		return fmt.Errorf("starting appkatalog-wui: %w", err)
-	}
-	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
-		if answers() {
-			return nil
-		}
-	}
-	return fmt.Errorf("appkatalog-wui started, but nothing answers at %s", listen)
-}
-
-// writeOpenPage writes appkatalog-wui-open.html, only the user may read
-// it, a page sending the browser on to link at once.
-func writeOpenPage(folder, link string) (string, error) {
-	page := filepath.Join(folder, "appkatalog-wui-open.html")
-	escaped := strings.NewReplacer("&", "&amp;", `"`, "&quot;", "<", "&lt;", ">", "&gt;").Replace(link)
-	content := "<!doctype html><meta charset=utf-8><meta name=referrer content=no-referrer><meta http-equiv=refresh content=\"0;url=" + escaped + "\"><title>appkatalog</title><a href=\"" + escaped + "\">appkatalog</a>\n"
-	os.Remove(page)
-	file, err := os.OpenFile(page, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
-		return "", err
-	}
-	if _, err := file.WriteString(content); err != nil {
-		file.Close()
-		return "", err
-	}
-	return page, file.Close()
+// wuiPage is the web UI's page: its key, open page and locks in the runtime
+// folder, the server's output in the logs folder.
+func wuiPage(places disk.Places, settings Config) webui.Page {
+	return webui.Page{Name: "appkatalog-wui", Title: "appkatalog", Listen: settings.Listen, SignIn: settings.signIn(),
+		Runtime: places.Runtime, Logs: places.Logs}
 }
 
 func fail(err error) {
