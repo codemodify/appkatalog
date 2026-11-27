@@ -47,6 +47,7 @@ import (
 	"goframework.io/app-spec/protocol"
 	"goframework.io/app-spec/protocol/transport"
 	logconfig "goframework.io/logging-config"
+	"goframework.io/terminal/console"
 	"goframework.io/vfs"
 	disk "goframework.io/vfs-source-disk"
 )
@@ -90,6 +91,7 @@ func systemFlags(args []string) (system bool, root, socket string, rest []string
 }
 
 func main() {
+	console.AttachParent() // Windows: no console window at logon, a prompt's when run from one
 	app.AnswerVersion("appkatalogd", Version)
 	system, root, socket, rest := systemFlags(os.Args[1:])
 	if !system && command(rest) { // install, uninstall (the user's service)
