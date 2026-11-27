@@ -6,6 +6,7 @@
 	- as a company to provide your customers an app that will let them install your products
 	- as a community to provide own app store type experience to allow users install your products
 - `appkatalog.net` - is a courtesy registry and sample how to do it
+- first steps for people using it: [`guide.md`](guide.md)
 
 ### how it works - self-hosted and branded
 - publish `https://example.com/appkatalog/` with registry info you get from `App Katalog Packager`

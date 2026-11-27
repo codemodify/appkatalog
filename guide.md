@@ -1,0 +1,75 @@
+# App Katalog: first steps
+
+App Katalog finds, installs and updates apps for you. It reads signed
+registries (lists of apps their publishers sign), checks every download,
+and keeps your apps up to date.
+
+## starting it
+
+- **In a window:** pick **App Katalog** in your desktop's menu, or run
+  `appkatalog-gui`. At its first start it asks whether to start in the
+  tray at every login; the tray icon offers Open, Update all and Quit.
+- **In a terminal** (or over SSH): `appkatalog-tui`. `Alt+X` quits it.
+- **In a browser:** run `appkatalog-wui &`, then `appkatalog-wui open`,
+  which opens the page signed in by a one-time link.
+- **On the command line:** `appkatalog` (or `appk`), for example
+  `appkatalog search editor`.
+
+Behind them runs `appkatalogd`, the daemon: it keeps the list of
+registries and installed apps and does the installing and updating; the
+UIs start it when it is not running.
+
+## first things to do
+
+1. **Find an app.** Type in the search box (`Ctrl+F` takes you there).
+   Apps with an update come first, then those installed, then the rest.
+2. **Look at it.** Select a row and press `Enter` for its details: the
+   Overview and the Versions tabs (`Left` and `Right` switch them).
+3. **Install it.** `Ctrl+Enter` installs the row's app; on an installed
+   app it updates it, or opens it. On the command line:
+   `appkatalog install <app>`.
+4. **Keep apps up to date.** `Ctrl+Shift+U` updates every app that has
+   an update (`appkatalog update --all` on the command line). `Ctrl+I`
+   shows the installed apps only.
+5. **Add a registry or change the settings.** `Ctrl+,` opens Settings:
+   the theme, how often to check for updates, the cache's size, and the
+   registries (add one by its URL).
+
+To remove an app, select it and press `Delete`; it asks first.
+
+## where your data lives
+
+Apps are installed in `~/.appkatalog`, their commands in
+`~/.appkatalog/bin`.
+
+## keys
+
+The same keys in the window, the terminal and the browser.
+
+| Key | Does |
+| --- | --- |
+| `Ctrl+F` | search |
+| `Escape` | clear the search, or close a dialog |
+| `Up` `Down` `PgUp` `PgDn` `Home` `End` | move in the list |
+| `Enter` | the app's details |
+| `Ctrl+Enter` | the app's main action: Install, Update or Open |
+| `Ctrl+I` | installed apps only |
+| `Ctrl+Shift+U` | update all |
+| `F5` | refresh |
+| `Ctrl+,` | Settings |
+| `Delete` | remove the app (asks first) |
+| `Ctrl+.` | cancel the app's running job |
+| `Left` `Right` | the details' tabs |
+| `Alt+X` | quit (the terminal UI) |
+
+In a terminal without the kitty keyboard protocol, the `Ctrl` keys it
+cannot send are also on `Alt` in place of `Ctrl` (`Alt+Enter` for
+`Ctrl+Enter`, for example).
+
+## help
+
+- `appkatalog doctor` checks PATH, the daemon and the registries.
+- `appkatalog --help` lists every command, and `appkatalog <command>
+  --help` its options.
+- [`readme.md`](readme.md) explains how registries work.
+- The source: https://github.com/codemodify/appkatalog
