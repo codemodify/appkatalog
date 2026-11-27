@@ -166,10 +166,16 @@ Two scenarios, nothing else:
      it with openssl, which it first checks on RFC 8032's test 2: OpenSSL
      1.1.1 and later can (current Linux distributions, FreeBSD 12 and later
      in base); OpenSSL 1.1.0 and older, and LibreSSL's pkeyutl (macOS's
-     /usr/bin/openssl) cannot, and there it **refuses by default**, saying
-     how to get an OpenSSL that can (macOS: Homebrew's, first on PATH), or
-     installs checked by the SHA-256 alone only when
-     `APPKATALOG_ALLOW_UNVERIFIED=1` asks for it (said). (No Ed25519 in pure
+     /usr/bin/openssl) cannot. **macOS** (the owner, 2026-11-26): Homebrew's
+     OpenSSL is used when present (its usual places first, whatever PATH
+     says); without one, HTTPS and **macOS's own check of the package's
+     signature**, `pkgutil --check-signature`: it must report a valid
+     signature and, when the release names one (`self-release.sh
+     --mac-team ID`, the script's MAC_TEAM), the expected Developer ID team;
+     it refuses only when neither check is there or passes. Elsewhere, with
+     no OpenSSL that can, it **refuses by default**, saying how to get one.
+     `APPKATALOG_ALLOW_UNVERIFIED=1` stays the explicit override: an install
+     checked by the SHA-256 alone (said). (No Ed25519 in pure
      sh: not worth its size and speed where a newer openssl is one install
      away.) Then, as the user, `NAME setup` (the user's service, PATH; on
      Windows the MSI's own `bin` on Path too) and, for appkatalog's own

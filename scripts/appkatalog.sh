@@ -17,10 +17,14 @@
 # own yet: it says so and stops. It downloads over HTTPS (curl, wget or
 # FreeBSD's fetch; never without checking the certificate), checks the
 # package's SHA-256 and its Ed25519 signature with openssl (against the
-# publisher key written below), before anything is installed. Where no
-# openssl checks Ed25519 (LibreSSL, as macOS ships it; OpenSSL before
-# 1.1.1) it stops, unless APPKATALOG_ALLOW_UNVERIFIED=1 asks for an install
-# checked by the SHA-256 alone (said). Then, as the
+# publisher key written below), before anything is installed. On macOS,
+# Homebrew's OpenSSL is used when present (macOS's own is LibreSSL's, which
+# can't); without one, HTTPS and macOS's own check of the package's
+# signature (pkgutil --check-signature: valid, and the release's Developer
+# ID team when it names one). Where nothing can check (OpenSSL before 1.1.1
+# elsewhere; on macOS no OpenSSL and a failed pkgutil check) it stops,
+# unless APPKATALOG_ALLOW_UNVERIFIED=1 asks for an install checked by the
+# SHA-256 alone (said). Then, as the
 # user, `NAME setup` (the user's service, PATH) and, for appkatalog's own
 # edition, its registry added (its root key and publisher key pinned as
 # below), so the edition updates itself from it: a newer copy in
@@ -54,6 +58,7 @@ EDITION='appkatalog'
 NAME='appkatalog'
 PUBLISHER_ID='appkatalog.net'
 PUBLISHER_KEY=''
+MAC_TEAM='' # the Developer ID team that signs the macOS package (pkgutil's check), when the release names one
 PUBLISHER_PEM='-----BEGIN PUBLIC KEY-----
 -----END PUBLIC KEY-----'
 # ---------------------------------------------------------------------------
@@ -127,16 +132,41 @@ sha256() {
 	fi
 }
 
-# openssl_ed25519 DIR says whether the openssl here checks Ed25519 signatures,
+# find_openssl DIR sets OPENSSL to an openssl that checks Ed25519 signatures,
 # by checking one: RFC 8032's test 2 (OpenSSL 1.1.1 and later do; OpenSSL
-# 1.1.0 and older, and LibreSSL's pkeyutl, as macOS ships it, do not).
-openssl_ed25519() {
-	command -v openssl >/dev/null 2>&1 || return 1
+# 1.1.0 and older, and LibreSSL's pkeyutl, as macOS ships it, do not). On
+# macOS Homebrew's OpenSSL first (the owner, 2026-11-26): /usr/bin/openssl
+# is LibreSSL's. Fails (returns 1) when none can.
+find_openssl() {
+	OPENSSL=
+	candidates=openssl
+	[ "$os" != macos ] || candidates="${APPKATALOG_OPENSSL_CANDIDATES:-/opt/homebrew/opt/openssl@3/bin/openssl /usr/local/opt/openssl@3/bin/openssl /opt/homebrew/opt/openssl/bin/openssl /usr/local/opt/openssl/bin/openssl} openssl"
 	printf '%s\n' '-----BEGIN PUBLIC KEY-----' 'MCowBQYDK2VwAyEAPUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=' '-----END PUBLIC KEY-----' >"$1/rfc8032.pem"
 	printf '%s' 'kqAJqfDUyrhyDoILX2QlQKKye1QWUD+Ps3YiI+vbadoIWsHkPhWZbkWPNhPQ8R2MOHsurrQwKu6wDSkWErsMAA==' >"$1/rfc8032.sig.b64"
 	printf 'r' >"$1/rfc8032.msg" # its message: the one byte 0x72 (an empty one OpenSSL 3.0's pkeyutl won't read)
-	openssl base64 -d -A -in "$1/rfc8032.sig.b64" -out "$1/rfc8032.sig" 2>/dev/null &&
-		openssl pkeyutl -verify -pubin -inkey "$1/rfc8032.pem" -rawin -in "$1/rfc8032.msg" -sigfile "$1/rfc8032.sig" >/dev/null 2>&1
+	for candidate in $candidates; do
+		command -v "$candidate" >/dev/null 2>&1 || continue
+		if "$candidate" base64 -d -A -in "$1/rfc8032.sig.b64" -out "$1/rfc8032.sig" 2>/dev/null &&
+			"$candidate" pkeyutl -verify -pubin -inkey "$1/rfc8032.pem" -rawin -in "$1/rfc8032.msg" -sigfile "$1/rfc8032.sig" >/dev/null 2>&1; then
+			OPENSSL=$candidate
+			return 0
+		fi
+	done
+	return 1
+}
+
+# pkg_signed FILE: macOS's own check of a package's signature (pkgutil
+# --check-signature): signed, by a certificate macOS trusts, and when this
+# release names one (MAC_TEAM), by that Developer ID team. Prints why not.
+pkg_signed() {
+	command -v pkgutil >/dev/null 2>&1 || { echo "no pkgutil"; return 1; }
+	checked=$(pkgutil --check-signature "$1" 2>&1) || { echo "pkgutil: $(printf '%s' "$checked" | grep -m 1 'Status' || echo 'no valid signature')"; return 1; }
+	printf '%s\n' "$checked" | grep -q '^ *Status: signed' || { echo "pkgutil: not signed"; return 1; }
+	if [ -n "$MAC_TEAM" ] && ! printf '%s\n' "$checked" | grep -q "Developer ID Installer: .*($MAC_TEAM)"; then
+		echo "pkgutil: not signed by the Developer ID team $MAC_TEAM"
+		return 1
+	fi
+	return 0
 }
 
 # verify DIR NAME: DIR/NAME against DIR/NAME.sha256 and DIR/NAME.ed25519, or fail.
@@ -148,15 +178,21 @@ verify() {
 	if [ -z "$PUBLISHER_KEY" ]; then
 		fail "this $NAME.sh has no publisher key: use one from a release"
 	fi
-	if openssl_ed25519 "$1"; then
+	if find_openssl "$1"; then
 		size=$(wc -c <"$file" | tr -d ' ')
 		# the signed message (spec 3.4): the purpose, then the canonical record
 		printf 'appkatalog/download/v1\n{"name":"%s","sha256":"%s","size":%s}' "$2" "$got" "$size" >"$1/message"
 		printf '%s\n' "$PUBLISHER_PEM" >"$1/publisher.pem"
-		openssl base64 -d -A -in "$file.ed25519" -out "$1/signature" 2>/dev/null || fail "$2: its signature is not base64"
-		openssl pkeyutl -verify -pubin -inkey "$1/publisher.pem" -rawin -in "$1/message" -sigfile "$1/signature" >/dev/null 2>&1 ||
+		"$OPENSSL" base64 -d -A -in "$file.ed25519" -out "$1/signature" 2>/dev/null || fail "$2: its signature is not base64"
+		"$OPENSSL" pkeyutl -verify -pubin -inkey "$1/publisher.pem" -rawin -in "$1/message" -sigfile "$1/signature" >/dev/null 2>&1 ||
 			fail "$2: its signature is not appkatalog's ($PUBLISHER_ID's key $PUBLISHER_KEY): not installed"
 		say "$2: SHA-256 and signature checked ($PUBLISHER_ID)"
+	elif [ "$os" = macos ] && why=$(pkg_signed "$file"); then
+		# macOS without an openssl that can (the owner, 2026-11-26): HTTPS, then
+		# macOS's own check of the package's signature
+		say "$2: SHA-256 checked, and macOS's own check of the package's signature (pkgutil${MAC_TEAM:+, the Developer ID team $MAC_TEAM}): no openssl here checks the publisher's Ed25519 signature (brew install openssl adds one)"
+	elif [ "$os" = macos ] && [ -z "${APPKATALOG_ALLOW_UNVERIFIED:-}" ]; then
+		fail "$2's signature can't be checked: no openssl here checks Ed25519 (macOS's own is LibreSSL's: brew install openssl) and macOS's check of the package's signature failed ($why): not installed. Or, knowing the SHA-256 alone proves only that the file arrived whole, run it with APPKATALOG_ALLOW_UNVERIFIED=1."
 	elif [ -n "${APPKATALOG_ALLOW_UNVERIFIED:-}" ]; then
 		say "WARNING: no openssl here checks Ed25519 signatures, and APPKATALOG_ALLOW_UNVERIFIED is set: only the SHA-256 of $2 was checked, which proves the file arrived whole, not that it is $PUBLISHER_ID's."
 	else

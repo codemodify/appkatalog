@@ -355,3 +355,116 @@ func TestInstallScriptWithoutOpenSSL(t *testing.T) {
 	}
 	f2.nothingInstalled(output, asked)
 }
+
+// fakePkgutil stands in for macOS's pkgutil --check-signature: FAKE_PKGUTIL
+// says how the package's signature looks (signed, or none).
+const fakePkgutil = `#!/bin/sh
+echo "pkgutil $*" >>"$FAKE_LOG"
+case $FAKE_PKGUTIL in
+signed)
+	echo "Package \"$2\":"
+	echo "   Status: signed by a developer certificate issued by Apple for distribution"
+	echo "   Certificate Chain:"
+	echo "    1. Developer ID Installer: Example Ltd (ABCDE12345)"
+	exit 0 ;;
+*)
+	echo "Package \"$2\":"
+	echo "   Status: no signature"
+	exit 1 ;;
+esac
+`
+
+// TestInstallScriptMacOS: on macOS (the owner, 2026-11-26) Homebrew's
+// OpenSSL checks the Ed25519 signature when it is there; without it,
+// macOS's own check of the package's signature (pkgutil): passed, refused
+// when it fails or is missing or names another Developer ID team, and
+// APPKATALOG_ALLOW_UNVERIFIED the override. pkgutil and installer are
+// fakes: no Mac needed.
+func TestInstallScriptMacOS(t *testing.T) {
+	f := newInstallFixture(t, "2026.11.26")
+	f.name = "appkatalog-macos-amd64.pkg"
+	must(t, os.WriteFile(filepath.Join(f.dl, f.name), []byte("a macOS package"), 0o644))
+	if _, err := pack.SignDownload(f.publisher, filepath.Join(f.dl, f.name)); err != nil {
+		t.Fatal(err)
+	}
+	must(t, os.WriteFile(filepath.Join(f.bins, "installer"), []byte(fakeManager), 0o755))
+	// a PATH with the tools it uses, but no openssl (macOS's LibreSSL can't: as none)
+	tools := filepath.Join(f.dir, "tools")
+	must(t, os.MkdirAll(tools, 0o755))
+	for _, tool := range []string{"sh", "cp", "mkdir", "rm", "mv", "mktemp", "sha256sum", "cut", "tr", "wc", "sed", "head",
+		"grep", "chmod", "uname", "id", "sleep", "cat", "dirname", "basename"} {
+		if path, err := exec.LookPath(tool); err == nil {
+			must(t, os.Symlink(path, filepath.Join(tools, tool)))
+		}
+	}
+	mac := []string{"APPKATALOG_OS=Darwin", "APPKATALOG_ARCH=x86_64", "APPKATALOG_OPENSSL_CANDIDATES=/nonexistent/openssl"}
+	withPkgutil := func(how string) []string {
+		must(t, os.WriteFile(filepath.Join(f.bins, "pkgutil"), []byte(fakePkgutil), 0o755))
+		return append(append([]string{}, mac...), "FAKE_PKGUTIL="+how)
+	}
+
+	// Homebrew's OpenSSL (a candidate path) checks the Ed25519 signature; pkgutil not asked
+	openssl, err := exec.LookPath("openssl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := append(withPkgutil("signed"), "APPKATALOG_OPENSSL_CANDIDATES=/nonexistent/openssl "+openssl)
+	output, asked, ok := f.run(tools, env...)
+	if !ok || !strings.Contains(output, "SHA-256 and signature checked") || strings.Contains(asked, "pkgutil") ||
+		!strings.Contains(asked, "installer -pkg") {
+		t.Fatalf("with Homebrew's OpenSSL:\n%s\n%s", output, asked)
+	}
+
+	// no openssl: pkgutil's check passes
+	output, asked, ok = f.run(tools, withPkgutil("signed")...)
+	if !ok || !strings.Contains(output, "macOS's own check of the package's signature") || !strings.Contains(asked, "pkgutil --check-signature") {
+		t.Fatalf("pkgutil signed:\n%s\n%s", output, asked)
+	}
+
+	// pkgutil's check fails: refused, nothing installed (the earlier installs taken away first)
+	reset := func() {
+		must(t, os.RemoveAll(filepath.Join(f.home, ".appkatalog")))
+		must(t, os.RemoveAll(f.prefix))
+	}
+	reset()
+	output, asked, ok = f.run(tools, withPkgutil("none")...)
+	if ok || !strings.Contains(output, "macOS's check of the package's signature failed") {
+		t.Fatalf("pkgutil not signed:\n%s", output)
+	}
+	f.nothingInstalled(output, asked)
+
+	// the release names another Developer ID team: refused
+	team := strings.ReplaceAll(string(must2(os.ReadFile(f.script))), "MAC_TEAM=''", "MAC_TEAM='ZZZZZ99999'")
+	must(t, os.WriteFile(f.script, []byte(team), 0o755))
+	reset()
+	output, asked, ok = f.run(tools, withPkgutil("signed")...)
+	if ok || !strings.Contains(output, "not signed by the Developer ID team ZZZZZ99999") {
+		t.Fatalf("another team:\n%s", output)
+	}
+	f.nothingInstalled(output, asked)
+	// its own team: passed
+	ours := strings.ReplaceAll(team, "MAC_TEAM='ZZZZZ99999'", "MAC_TEAM='ABCDE12345'")
+	must(t, os.WriteFile(f.script, []byte(ours), 0o755))
+	if output, asked, ok := f.run(tools, withPkgutil("signed")...); !ok || !strings.Contains(output, "the Developer ID team ABCDE12345") {
+		t.Fatalf("its own team:\n%s\n%s", output, asked)
+	}
+
+	// no pkgutil at all: refused; APPKATALOG_ALLOW_UNVERIFIED the override
+	must(t, os.Remove(filepath.Join(f.bins, "pkgutil")))
+	reset()
+	output, asked, ok = f.run(tools, mac...)
+	if ok || !strings.Contains(output, "no pkgutil") {
+		t.Fatalf("no pkgutil:\n%s", output)
+	}
+	f.nothingInstalled(output, asked)
+	if output, _, ok := f.run(tools, append(append([]string{}, mac...), "APPKATALOG_ALLOW_UNVERIFIED=1")...); !ok || !strings.Contains(output, "only the SHA-256") {
+		t.Fatalf("no pkgutil, APPKATALOG_ALLOW_UNVERIFIED=1:\n%s", output)
+	}
+}
+
+func must2(data []byte, err error) []byte {
+	if err != nil {
+		panic(err)
+	}
+	return data
+}

@@ -59,6 +59,9 @@
 #                       fat-native's libchromium_webview.so and cwv_helper, built
 #                       on the oldest system to run it: desk's); without it
 #                       linux has no GUI
+#   --mac-team ID       the Developer ID team that signs the macOS packages: the
+#                       install script's pkgutil check (macOS without Homebrew's
+#                       OpenSSL) then requires it
 #   --no-packages       no OS packages
 #
 # The GUI: Linux the fat one (CEF) where --cef gives its runtime
@@ -79,7 +82,7 @@ REPO=$(cd "$(dirname "$0")/.." && pwd)
 CAP=${CAPPED:-$HOME/go/src/goframework.io/tools/capped.sh}
 VERSION= KEYS= NEWKEYS= OUT=$REPO/out/release FROM= CEF= PACKAGES=1 BRAND=
 PLATFORMS="linux/amd64 linux/arm64 freebsd/amd64 freebsd/arm64 openbsd/amd64 openbsd/arm64 netbsd/amd64 netbsd/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64"
-BASE_URL= REGISTRY_URL=
+BASE_URL= REGISTRY_URL= MAC_TEAM=
 while [ $# -gt 0 ]; do
 	case $1 in
 	--version) VERSION=$2; shift 2 ;;
@@ -93,6 +96,7 @@ while [ $# -gt 0 ]; do
 	--from) FROM=$2; shift 2 ;;
 	--cef) CEF=$2; shift 2 ;;
 	--no-packages) PACKAGES=; shift ;;
+	--mac-team) MAC_TEAM=$2; shift 2 ;;
 	-h | --help) sed -n '2,/^set -eu/p' "$0" | sed '$d'; exit 0 ;;
 	*) fail "unknown argument $1 (--help)" ;;
 	esac
@@ -360,7 +364,8 @@ REGISTRY_KEY=$ROOT
 sed -e "s|^VERSION_DEFAULT=.*|VERSION_DEFAULT='$VERSION'|" -e "s|^BASE_DEFAULT=.*|BASE_DEFAULT='$BASE_URL'|" \
 	-e "s|^REGISTRY_DEFAULT=.*|REGISTRY_DEFAULT='$REGISTRY_URL'|" -e "s|^REGISTRY_KEY=.*|REGISTRY_KEY='$REGISTRY_KEY'|" \
 	-e "s|^EDITION=.*|EDITION='$EDITION'|" -e "s|^NAME=.*|NAME='$NAME'|" \
-	-e "s|^PUBLISHER_ID=.*|PUBLISHER_ID='$PUBLISHER_ID'|" -e "s|^PUBLISHER_KEY=.*|PUBLISHER_KEY='$PUBLISHER'|" "$REPO/scripts/appkatalog.sh" |
+	-e "s|^PUBLISHER_ID=.*|PUBLISHER_ID='$PUBLISHER_ID'|" -e "s|^PUBLISHER_KEY=.*|PUBLISHER_KEY='$PUBLISHER'|" \
+	-e "s|^MAC_TEAM=''|MAC_TEAM='$MAC_TEAM'|" "$REPO/scripts/appkatalog.sh" |
 	PEM=$PEM awk '/^PUBLISHER_PEM=/ { printf "PUBLISHER_PEM='"'"'%s'"'"'\n", ENVIRON["PEM"]; skip = 1; next } skip && /^-----END/ { skip = 0; next } !skip' >"$D/$NAME.sh"
 sed -e "s|^\$VersionDefault = .*|\$VersionDefault = '$VERSION'|" -e "s|^\$BaseDefault = .*|\$BaseDefault = '$BASE_URL'|" \
 	-e "s|^\$RegistryDefault = .*|\$RegistryDefault = '$REGISTRY_URL'|" -e "s|^\$RegistryKey = .*|\$RegistryKey = '$REGISTRY_KEY'|" \
@@ -386,6 +391,9 @@ Install:
   curl -fsSL ${BASE_URL}$NAME.sh | sh
   irm ${BASE_URL}$NAME.ps1 | iex
 or an OS package from downloads/ ($NAME-<os>-<arch>.msi, .pkg, .deb, .rpm).
+
+On macOS the script checks the signature with Homebrew's OpenSSL when present,
+else with macOS's own pkgutil --check-signature${MAC_TEAM:+ (Developer ID team $MAC_TEAM)}.
 
 Check a download (the publisher key $PUBLISHER_ID $PUBLISHER):
   appkatalog-packager download-verify FILE --key $PUBLISHER

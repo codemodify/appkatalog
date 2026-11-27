@@ -204,9 +204,10 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
         # the screenshots one under the other, each at its own size, centred, a soft shadow under each, the large made smaller to fit (the owner, 2026-11-25)
         page.eval("document.querySelector('#details .strip-shots').scrollIntoView()")
         boxes = page.eval("[...document.querySelectorAll('#details .strip-shots img')].map(i => { const b = i.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom), Math.round(b.width), Math.round(b.left)]; })")
-        body = page.eval("Math.round(document.querySelector('#details .strip-shots').clientWidth)")
+        # the strip's inner width: its width less its padding (the page's to choose)
+        body = page.eval("(() => { const s = document.querySelector('#details .strip-shots'), c = getComputedStyle(s); return Math.round(s.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight)); })()")
         s.check(len(boxes) == 3 and boxes[0][2] == 240 and boxes[1][2] == 480 and boxes[1][0] >= boxes[0][1] and boxes[2][0] >= boxes[1][1]
-                and abs(boxes[2][2] - (body - 28)) <= 1 and max(b[3] * 2 + b[2] for b in boxes) - min(b[3] * 2 + b[2] for b in boxes) <= 2, "the screenshots one under the other, centred: 240 and 480 at their sizes, 1600 made smaller to fit", f"{boxes} in {body}")
+                and abs(boxes[2][2] - body) <= 1 and max(b[3] * 2 + b[2] for b in boxes) - min(b[3] * 2 + b[2] for b in boxes) <= 2, "the screenshots one under the other, centred: 240 and 480 at their sizes, 1600 made smaller to fit", f"{boxes} in {body}")
         look = page.eval("(() => { const strip = getComputedStyle(document.querySelector('#details .strip-shots')), img = getComputedStyle(document.querySelector('#details .strip-shots img')); return [strip.backgroundColor, img.boxShadow, img.borderTopWidth]; })()")
         s.check(look[0] == "rgba(0, 0, 0, 0)" and "rgba(0, 0, 0" in look[1] and look[2] == "0px", "the screenshots on the page's background, a soft shadow each, no frame", look)
         # the shadows in Light and Dark, square and rounded (the looks shown as Settings previews them)
