@@ -497,6 +497,22 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   Windows, answer then restart); the w11 gate's later GUI starts check
   the question is not asked. Gate PASS desk and w11 (ak-r9a, 2071 s, most
   of it waiting for w11's lock). try/appkatalog rebuilt.
+- **2026-11-26, the Mac's checks** (macOS 15.8.1, Intel; the screen
+  locked, clicks posted into the program, scratch HOME): appkatalog-gui
+  (built -tags thin there) shows its blue mark in the menu bar at 18
+  points (18 and 36 px bitmaps), a left click shows the window under the
+  icon (after goframework desktop-web 535eccb; before, where it was), a
+  right or control-click opens Open / Update all / Quit; the hide on the
+  next click not seen (locked). Start at login: the LaunchAgent of
+  EnableAutostart, bootstrapped, started appkatalog-gui --start-to-tray in
+  the session. `appkatalogd install`/`uninstall`: the agent written, run,
+  removed. The .pkg built there by os-package: pkgutil, lsbom (after
+  goframework packaging-macos-pkg c0428d0) and installer -pkginfo read it;
+  appkatalog.sh's checks run for real (Homebrew's OpenSSL, the unsigned
+  package refused without it, the override, a changed package refused),
+  with a sudo that runs nothing: **installer -pkg not run, the package
+  installs system-wide only (/usr/local/bin): the owner's call.** Fixed:
+  the script's undo on macOS (3a0333b). Ledger R304, R339, R404 updated.
 - **2026-11-26, start at login on Windows and macOS (R304, 42f6415)**:
   gui/startup.go uses system-desktop-entries' EnableAutostart,
   DisableAutostart and AutostartEnabled (goframework c120321): the Run
