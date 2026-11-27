@@ -213,6 +213,62 @@ def distance(a, b):
     return max(dx, dy)
 
 
+# The share of an icon's drawn pixels (those unlike the box's corner, the
+# background) that are appkatalog's mark's blue (#2f6fd0), for a picture
+# of the tray icon and, beside it, for Windows' generic application icon
+# drawn the same way: "drawn blue drawn blue".
+ICON_SHARE = r"""Add-Type -AssemblyName System.Drawing
+function Share($bmp) {
+	$bg = $bmp.GetPixel(0, 0); $n = 0; $blue = 0
+	for ($x = 0; $x -lt $bmp.Width; $x++) { for ($y = 0; $y -lt $bmp.Height; $y++) {
+		$p = $bmp.GetPixel($x, $y)
+		if ([math]::Abs($p.R - $bg.R) + [math]::Abs($p.G - $bg.G) + [math]::Abs($p.B - $bg.B) -gt 60) {
+			$n++
+			if ([math]::Abs($p.R - 0x2f) -lt 40 -and [math]::Abs($p.G - 0x6f) -lt 40 -and [math]::Abs($p.B - 0xd0) -lt 40) { $blue++ }
+		}
+	} }
+	"$n $blue"
+}
+$shot = [System.Drawing.Bitmap]::new('{path}'); $a = Share $shot; $shot.Dispose()
+$generic = [System.Drawing.Bitmap]::new({w}, {h}); $g = [System.Drawing.Graphics]::FromImage($generic)
+$g.Clear($([System.Drawing.Color]::FromArgb(255, 238, 238, 238)))
+$g.DrawIcon([System.Drawing.SystemIcons]::Application, [System.Drawing.Rectangle]::new(({w} - {side}) / 2, ({h} - {side}) / 2, {side}, {side}))
+$b = Share $generic; $g.Dispose(); $generic.Dispose()
+"$a $b"
+"""
+
+
+def tray_icon_drawn(s):
+    """R395: the notification area shows appkatalog's mark, not Windows'
+    generic application icon. The icon is shot where the notification
+    area shows it (the overflow's flyout, opened by a click on its button,
+    or the task bar), then most of its drawn pixels must be the mark's
+    blue, as few of the generic icon's are. The window's state is put
+    back as it was (shown)."""
+    icon = s.wait("the notification icon", lambda: tray_rect(s), timeout=30, every=2)
+    s.agent.ask({"op": "grab", "key": "tray-a"})
+    s.agent.ask({"op": "click", "x": icon[0] + icon[2] // 2, "y": icon[1] + icon[3] // 2, "button": "left"})
+    time.sleep(1.2)
+    moved = tray_rect(s)
+    if moved and moved != icon:  # in the overflow: its flyout open now
+        s.agent.ask({"op": "grab", "key": "tray-b"})
+        key, box = "tray-b", moved
+        s.key("Escape")
+    else:  # on the task bar: the click hid the window; shown again
+        key, box = "tray-a", icon
+        tray_click(s)
+    path = rf"{s.win}\out\tray-icon.png"
+    s.agent.ask({"op": "save", "key": key, "path": path, "box": list(box)})
+    side = max(min(box[2], box[3]) * 3 // 5, 16)
+    out = s.ps(ICON_SHARE.replace("{path}", path).replace("{w}", str(box[2])).replace("{h}", str(box[3])).replace("{side}", str(side)))
+    drawn, blue, generic_drawn, generic_blue = (int(v) for v in out.split()[-4:])
+    share = blue / drawn if drawn else 0
+    generic = generic_blue / generic_drawn if generic_drawn else 0
+    s.note(f"tray icon: {box}, {drawn} drawn pixels, {share:.0%} the mark's blue; the generic application icon {generic:.0%}")
+    s.check(drawn >= 40 and share >= 0.4 and share > generic + 0.2, "the mark's blue in the tray icon",
+            f"{share:.0%} of {drawn} drawn pixels (the generic icon {generic:.0%})")
+
+
 def tray_and_memory(s, first):
     """desktop-web's TrayToggleBeside (R396) and RememberWindow (R397) in
     the GUI with its real tray: a click hides the window in use, the next
@@ -220,8 +276,16 @@ def tray_and_memory(s, first):
     person gives it come back at the next start, the tray's place never."""
     first.program.stop()
     tray = {"GOFRAMEWORK_DESKTOP_UI_TRAY": "real"}
-    with s.step("a tray click hides the window, the next shows it beside the icon, the next hides it (R396)", timeout=180):
+    gui = None
+    with s.step("the tray shows appkatalog's own mark, not the generic application icon (R395)", timeout=180):
         gui = s.gui("gui-tray", "appkatalog-gui", env=tray)
+        s.wait("its window", lambda: gui.window(quiet=True), timeout=60, every=2)
+        s.wait("the list", lambda: "AK Note" in " ".join(gui.texts()), timeout=60, every=2, seen=lambda: gui.texts()[:30])
+        tray_icon_drawn(s)
+        s.wait("shown", lambda: bool(gui.windows()), timeout=15, every=1)
+    with s.step("a tray click hides the window, the next shows it beside the icon, the next hides it (R396)", timeout=180):
+        if gui is None:
+            gui = s.gui("gui-tray", "appkatalog-gui", env=tray)
         s.wait("its window", lambda: gui.window(quiet=True), timeout=60, every=2)
         # the first start's question was answered (Start at login) by the
         # round's first GUI: a later start never asks again (it did on
