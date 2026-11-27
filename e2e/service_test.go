@@ -266,7 +266,12 @@ func TestInstallUpdateSwitchPinRemove(t *testing.T) {
 		t.Fatalf("the pin file stays after the last unpin: %v", err)
 	}
 
-	// remove one version, then the app with its data
+	// remove one version, then the app with its data; what runs from the
+	// version's folder, then from the app's, is stopped first
+	var stopped []string
+	stopRunning := service.StopRunning
+	service.StopRunning = func(folder string, system bool) int { stopped = append(stopped, folder); return 0 }
+	t.Cleanup(func() { service.StopRunning = stopRunning })
 	done(t, d.wait(d.s.Remove(background, akapi.RemoveRequest{ID: id, Version: "1.0"})))
 	if _, err := os.Stat(d.layout.Version(id, "1.0")); !os.IsNotExist(err) {
 		t.Fatalf("1.0's folder stays: %v", err)
@@ -274,6 +279,9 @@ func TestInstallUpdateSwitchPinRemove(t *testing.T) {
 	dataFolder := filepath.Join(d.home, ".config", "hello")
 	must(t, os.MkdirAll(dataFolder, 0o755))
 	done(t, d.wait(d.s.Remove(background, akapi.RemoveRequest{ID: id, Data: true})))
+	if want := []string{d.layout.Version(id, "1.0"), d.layout.App(id)}; !slices.Equal(stopped, want) {
+		t.Errorf("stopped before removing: %q, want %q", stopped, want)
+	}
 	for _, path := range []string{d.layout.App(id), filepath.Join(d.layout.Bin(), "hello"), d.layout.Owner("hello"), entry, dataFolder} {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Errorf("%s stays after remove: %v", path, err)

@@ -193,6 +193,7 @@ func (thisRef *Service) remove(current *job, request akapi.RemoveRequest) error 
 			thisRef.jobs.note(current, fmt.Sprintf("%s %s is active now", request.ID, next))
 			thisRef.desktopFor(app)
 		}
+		thisRef.stopApp(current, request.ID, thisRef.layout.Version(request.ID, version))
 		removed := app.Versions[version]
 		delete(app.Versions, version)
 		if app.Hold == version {
@@ -208,7 +209,8 @@ func (thisRef *Service) remove(current *job, request akapi.RemoveRequest) error 
 		}
 		return thisRef.removeFolder(thisRef.layout.Version(request.ID, version))
 	}
-	// the whole app: entries, shims, every version, its folder; data when asked
+	// the whole app: its programs stopped, entries, shims, every version, its folder; data when asked
+	thisRef.stopApp(current, request.ID, thisRef.layout.App(request.ID))
 	var data []string
 	if request.Data {
 		data = thisRef.dataFolders(app)
