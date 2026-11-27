@@ -176,6 +176,9 @@ func TestWUI(t *testing.T) {
 		data, _ := os.ReadFile(log.Name())
 		t.Fatalf("Open of an installed app: %d\n%s", code, data)
 	}
+	if code := post(strings.TrimSuffix(base, "/"), `{"id":"example.com/hello","ui":"tui"}`); code == http.StatusOK {
+		t.Fatalf("Run of a UI the app has not: %d", code)
+	}
 }
 
 // between is the text after start up to end in text, "" when not there.

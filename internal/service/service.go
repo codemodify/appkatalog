@@ -24,6 +24,7 @@ import (
 	"github.com/codemodify/appkatalog/internal/desktop"
 	"github.com/codemodify/appkatalog/internal/format"
 	"github.com/codemodify/appkatalog/internal/launch"
+	"github.com/codemodify/appkatalog/internal/syslib"
 	httpclient "goframework.io/networking-http-client"
 	sysinfo "goframework.io/system-info-all"
 )
@@ -45,6 +46,9 @@ type Options struct {
 	OSVersion func() string
 	// GOOS and GOARCH are the platform installed for.
 	GOOS, GOARCH string
+	// Libraries is the machine the system libraries are looked for on
+	// (spec 5.1): this one by default; tests stand in for it.
+	Libraries func() syslib.System
 	// Desktop makes menu entries; nil: the platform's (Linux and the BSDs
 	// only in this milestone).
 	Desktop desktop.Integration
@@ -123,7 +127,14 @@ type Service struct {
 	// reads under way; under lock.
 	proofChecks   map[string]proofCheck
 	proofChecking map[string]bool
+	// libraryLook is the system libraries looked for (found or not),
+	// libraryLooked when: the rows' look, at most libraryLookAge old.
+	libraryLook   map[string]bool
+	libraryLooked time.Time
 }
+
+// libraryLookAge is how long the rows take a look for a system library.
+const libraryLookAge = time.Minute
 
 // New loads the state (moving aside a state file that does not read) and
 // cleans what a crash left: staging folders, half-made version folders.

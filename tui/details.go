@@ -48,6 +48,8 @@ type details struct {
 	shots       *ui.Flex
 	shotIDs     []string
 	permissions *widgets.Label
+	needs       *widgets.Label // the system libraries missing, and the command (spec 5.1)
+	needsBox    *ui.Flex
 	dataLabel   *widgets.Label
 	facts       *ui.Flex // the publisher, the app, the licence, the links, the registries
 	factsShown  string   // what facts shows, so a refresh keeps its buttons
@@ -235,6 +237,18 @@ func (thisRef *details) buildOverview() ui.Widget {
 	thisRef.shots.SetHidden(true)
 	thisRef.permissions = widgets.NewLabel("")
 	thisRef.permissions.SetWrap(true)
+	thisRef.needs = widgets.NewLabel("")
+	thisRef.needs.SetWrap(true)
+	thisRef.needs.SetTone(widgets.ToneWarning)
+	retry := widgets.NewButton("Retry", func() { // the install (or update) checks again
+		if len(thisRef.data.Installed) > 0 {
+			thisRef.view.update(thisRef.id)
+		} else {
+			thisRef.view.install(thisRef.id, "", false)
+		}
+	})
+	thisRef.needsBox = ui.Column(thisRef.needs, retry)
+	thisRef.needsBox.SetHidden(true)
 	thisRef.dataLabel = widgets.NewLabel("")
 	thisRef.dataLabel.SetWrap(true)
 	thisRef.facts = ui.Column()
@@ -245,7 +259,7 @@ func (thisRef *details) buildOverview() ui.Widget {
 	thisRef.keyButtons = ui.Row(accept, keep)
 	thisRef.keyButtons.SetGap(2)
 	thisRef.keyButtons.SetHidden(true)
-	page := ui.Column(thisRef.summary, thisRef.description, thisRef.facts, thisRef.keyButtons, thisRef.permissions, thisRef.dataLabel, thisRef.shots)
+	page := ui.Column(thisRef.summary, thisRef.needsBox, thisRef.description, thisRef.facts, thisRef.keyButtons, thisRef.permissions, thisRef.dataLabel, thisRef.shots)
 	page.SetGap(1)
 	page.SetPadding(ui.Symmetric(1, 1))
 	scroll := widgets.NewScrollView(page)
@@ -263,6 +277,10 @@ func (thisRef *details) showOverview() {
 	}
 	thisRef.description.SetHidden(data.Description == "")
 	thisRef.permissions.SetText(permissionsText(data.Permissions))
+	if data.Needs != nil {
+		thisRef.needs.SetText(data.Needs.Text)
+	}
+	thisRef.needsBox.SetHidden(data.Needs == nil)
 	if len(data.Data) > 0 {
 		folders := make([]string, len(data.Data))
 		for index, folder := range data.Data {

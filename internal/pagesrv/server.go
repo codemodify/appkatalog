@@ -32,6 +32,7 @@ import (
 
 	"github.com/codemodify/appkatalog/akapi"
 	"github.com/codemodify/appkatalog/internal/brand"
+	"github.com/codemodify/appkatalog/internal/open"
 	"goframework.io/graphics-fonts/webfonts"
 	httpserver "goframework.io/networking-http-server"
 )
@@ -59,8 +60,9 @@ type Config struct {
 	// Katalog is the daemon's API, for the pictures and Open; nil while
 	// the daemon is not reached.
 	Katalog func() akapi.Katalog
-	// Open starts an installed app's main command (internal/open).
-	Open func(command string) error
+	// Open starts an installed app's UI of kind, or its main command
+	// (internal/open's UI).
+	Open func(kind, command string) error
 	// Unreachable is told when a page's WebSocket cannot reach the daemon.
 	Unreachable func()
 	// Log hears what goes wrong.
@@ -164,6 +166,8 @@ func New(config Config) (server *Server, err error) {
 	mux.Handle("POST /open", origins(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var asked struct {
 			ID string `json:"id"`
+			// UI is the kind Run asked for ("gui", "tui", "wui"), "" its first
+			UI string `json:"ui,omitempty"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&asked); err != nil {
 			http.Error(w, "an app's ID", http.StatusBadRequest)
@@ -177,11 +181,12 @@ func New(config Config) (server *Server, err error) {
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()
 		details, err := katalog.App(ctx, asked.ID)
-		if err == nil && (details.Active == "" || details.Command == "") {
-			err = fmt.Errorf("%s is not installed", asked.ID)
+		var kind, command string
+		if err == nil {
+			kind, command, err = open.Choose(details.Row, asked.UI)
 		}
 		if err == nil {
-			err = config.Open(details.Command)
+			err = config.Open(kind, command)
 		}
 		answer(w, err)
 	})))

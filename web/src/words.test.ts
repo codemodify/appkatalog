@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Details, Job, Row } from "./akapi.ts";
 import { gradientOf, gradients, initialsOf } from "./dom.ts";
-import { allowedChannels, badges, detailsTitle, keyShort, licenceName, licenceURL, proofResult, proven, trustReason, failureText, installCommand, installTip, mainAction, managed, ofText, permissionsText, phaseText, progressOf, sizeText, sortRows, storageText } from "./words.ts";
+import { allowedChannels, badges, canRun, uiWord, detailsTitle, keyShort, licenceName, licenceURL, proofResult, proven, trustReason, failureText, installCommand, installTip, mainAction, managed, ofText, permissionsText, phaseText, progressOf, sizeText, sortRows, storageText } from "./words.ts";
 
 const row = (fields: Partial<Row>): Row => ({ id: "example.com/x", title: "X", summary: "", publisher: "example.com", ...fields });
 const job = (fields: Partial<Job>): Job => ({ id: "1", app: "example.com/x", kind: "install", phase: "queued", ...fields });
@@ -111,4 +111,14 @@ test("the publisher's proof: proven, vouched, the result", () => {
 test("the details' title: App Katalog, the app, its publisher (the owner, 2026-11-25)", () => {
 	assert.equal(detailsTitle(row({ title: "AK Note", publisher_name: "Example" })), "App Katalog - AK Note - Example");
 	assert.equal(detailsTitle(row({ title: "", publisher_name: "" })), "App Katalog - example.com/x - example.com");
+});
+
+test("Run: the UIs' words, and what runs", () => {
+	assert.deepEqual(["gui", "tui", "wui"].map(uiWord), ["Window", "Terminal", "Browser"]);
+	const installed = { installed: ["1.0"], active: "1.0", command: "x" };
+	assert.equal(canRun(row({ ...installed, uis: [{ kind: "tui", command: "x-tui" }] })), true);
+	assert.equal(canRun(row({ ...installed, menu: true })), true);
+	assert.equal(canRun(row({ ...installed })), false); // a CLI: from a terminal
+	assert.equal(canRun(row({ uis: [{ kind: "gui", command: "x" }] })), false); // not installed
+	assert.equal(mainAction(row({ ...installed, uis: [{ kind: "wui", command: "x-wui" }] }), undefined), "open");
 });

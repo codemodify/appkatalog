@@ -69,7 +69,7 @@ func (thisRef *detailsWindow) show(id, title string) error {
 		made.Close()
 		return err
 	}
-	if err := made.Bind("open", func(ctx context.Context, id string) error { return openApp(ctx, thisRef.katalog, id) }); err != nil {
+	if err := made.Bind("open", func(ctx context.Context, id, kind string) error { return openApp(ctx, thisRef.katalog, id, kind) }); err != nil {
 		made.Close()
 		return err
 	}

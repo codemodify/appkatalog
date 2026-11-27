@@ -514,6 +514,9 @@ func CheckRelease(release Release, app AppRecord) error {
 	if err := checkCommands(release); err != nil {
 		return err
 	}
+	if err := checkLibraries(release); err != nil {
+		return err
+	}
 	if release.Media.Icon != nil {
 		image := *release.Media.Icon
 		if err := CheckImage("release.media.icon", image, MaxIcon); err != nil {
@@ -576,10 +579,20 @@ func checkCommands(release Release) error {
 	}
 	mains := 0
 	seen := map[string]bool{}
+	uis := map[string]string{}
 	for i, command := range release.Commands {
 		field := fmt.Sprintf("release.commands[%d]", i)
 		if err := checkAppCommand(release.App, command.Name); err != nil {
 			return fmt.Errorf("%s: %w", field, err)
+		}
+		if command.UI != "" {
+			if !known(UIs, command.UI) {
+				return invalid(field+".ui", "%q: gui, tui, wui or nothing", command.UI)
+			}
+			if other, ok := uis[command.UI]; ok {
+				return invalid(field+".ui", "%q is also %s's: one command per UI", command.UI, other)
+			}
+			uis[command.UI] = command.Name
 		}
 		if seen[command.Name] {
 			return invalid(field, "%q twice", command.Name)
@@ -665,6 +678,42 @@ func checkCommands(release Release) error {
 	}
 	if mains != 1 {
 		return invalid("release.commands", "%d main commands: exactly one", mains)
+	}
+	return nil
+}
+
+// checkLibraries checks a release's system libraries: per OS or
+// platform, at most 16 each, a name, a library file's name, and packages
+// by known package managers.
+func checkLibraries(release Release) error {
+	for where, libraries := range release.SystemLibraries {
+		field := "release.system_libraries." + where
+		if !known(GOOSes, where) && CheckPlatform(field, where) != nil {
+			return invalid(field, "%q is not an OS or a platform", where)
+		}
+		if len(libraries) == 0 || len(libraries) > 16 {
+			return invalid(field, "1 to 16 libraries")
+		}
+		for i, library := range libraries {
+			libraryField := fmt.Sprintf("%s[%d]", field, i)
+			if library.Name == "" {
+				return invalid(libraryField+".name", "none")
+			}
+			if err := checkLine(libraryField+".name", library.Name, 64); err != nil {
+				return err
+			}
+			if !libraryRule.MatchString(library.File) {
+				return invalid(libraryField+".file", "%q is not a library's file name", library.File)
+			}
+			for manager, name := range library.Packages {
+				if !known(PackageManagers, manager) {
+					return invalid(libraryField+".packages", "%q is not a package manager appkatalog knows (%s)", manager, strings.Join(PackageManagers, ", "))
+				}
+				if !packageRule.MatchString(name) {
+					return invalid(libraryField+".packages."+manager, "%q is not a package's name", name)
+				}
+			}
+		}
 	}
 	return nil
 }

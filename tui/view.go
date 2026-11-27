@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/codemodify/appkatalog/akapi"
-	"github.com/codemodify/appkatalog/internal/launch"
 	"github.com/codemodify/appkatalog/internal/open"
 	sysopen "goframework.io/system-open"
 	colors "goframework.io/terminal-colors"
@@ -68,7 +67,7 @@ type view struct {
 	mediaWaiting map[string][]func(image.Image)
 	// openCommand starts an installed app's main command (Open); tests
 	// stand in for it.
-	openCommand func(command string) error
+	openCommand func(kind, command string) error
 	// lastWords is the search shown
 	lastWords string
 	// openURL opens a web address in the system's browser (system-open:
@@ -82,14 +81,9 @@ func newView(app *ui.App, themePath string) *view {
 		openURL: func(url string) error { return sysopen.URI(url, "https", "http") }}
 }
 
-// openShim starts command through its shim in the user's ~/.appkatalog.
-func openShim(command string) error {
-	layout, err := launch.UserLayout()
-	if err != nil {
-		return err
-	}
-	return open.Command(layout, command)
-}
+// openShim starts command as kind's UI through its shim in the user's
+// ~/.appkatalog, else the system's.
+func openShim(kind, command string) error { return open.Installed(kind, command) }
 
 // The keys (spec 6.8) and their commands' names. The list's keys are the
 // page's (root), so that a dialog over it does not take them.
@@ -777,14 +771,39 @@ func (thisRef *view) remove(id string, versions []string, all, data bool) {
 	}, nil)
 }
 
-// openApp starts the app's main command (Open), through its shim, as a
-// process of this program's own, detached (spec 6.2).
+// openApp is Run (spec 6.2): an app with several UIs offers them in a
+// menu under the focused widget (Window, Terminal, Browser), one with
+// one runs it, one with none its main command; through its shim, as a
+// process of this program's own, detached.
 func (thisRef *view) openApp(row akapi.Row) {
-	if err := thisRef.openCommand(row.Command); err != nil {
-		widgets.Notify(thisRef.app, "Could not open "+titleOf(row)+": "+err.Error(), widgets.Failure)
+	if len(row.UIs) < 2 {
+		thisRef.runUI(row, "")
 		return
 	}
-	widgets.Notify(thisRef.app, "Opened "+titleOf(row), widgets.Info)
+	items := make([]widgets.MenuItem, 0, len(row.UIs))
+	for _, each := range row.UIs {
+		kind := each.Kind
+		items = append(items, widgets.MenuItem{Title: "&" + open.Word(kind), Run: func() { thisRef.runUI(row, kind) }})
+	}
+	placement := ui.Centered()
+	if focused := thisRef.app.Focused(); focused != nil {
+		placement = ui.Below(focused)
+	}
+	widgets.ShowMenu(thisRef.app, items, placement)
+}
+
+// runUI starts the app's UI of kind ("" its only one, or its main
+// command).
+func (thisRef *view) runUI(row akapi.Row, kind string) {
+	kind, command, err := open.Choose(row, kind)
+	if err == nil {
+		err = thisRef.openCommand(kind, command)
+	}
+	if err != nil {
+		widgets.Notify(thisRef.app, "Could not run "+titleOf(row)+": "+err.Error(), widgets.Failure)
+		return
+	}
+	widgets.Notify(thisRef.app, "Started "+titleOf(row)+" ("+open.Word(kind)+")", widgets.Info)
 }
 
 // openLink opens a URL the details show in the system's browser.

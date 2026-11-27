@@ -691,6 +691,20 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   its own; the shim still reads state/shims until then; doctor lists the
   folders and an old one left beside. The install scripts' fresh-install
   undo takes ~/.data/appkatalog too.
+- **2026-11-26, Run's menu, ui roles, system libraries** (the owner; spec
+  2.3, 5.1, 6.2, 6.4, 8.1; decisions.md): `commands[].ui` gui|tui|wui
+  (format, packager check); `system_libraries` per OS/platform
+  `{name, file, packages{apt,dnf,pacman,apk,zypper,pkg,pkg_add,pkgin,
+  brew,winget,choco}}`. internal/syslib looks for the files and picks the
+  manager (os-release); the daemon refuses an install whose library is
+  missing with the exact command, Row.Needs carries it (looked for at most
+  once a minute; an install looks again). Row.UIs; internal/open's
+  Choose/UI/Installed (gui detached, tui system-open Terminal, wui
+  `<cmd> open`). The page's Run menu (web/src/run.ts: Window, Terminal,
+  Browser), the details' needs box with Copy and Retry; the TUI's Run
+  (was Open) with widgets.ShowMenu, its details' needs line and Retry.
+  appkatalog-wui `open` now starts the server when nothing answers (the
+  suite's WUI standard; the other WUIs adopt it).
 
 ## appkatalog's own packaging and distribution (2026-11-25/26; spec 1.1a)
 - **Pipeline**: `sh scripts/self-release.sh --version V --keys KEYS [--new-keys]

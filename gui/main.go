@@ -29,9 +29,7 @@ import (
 
 	"github.com/codemodify/appkatalog/akapi"
 	"github.com/codemodify/appkatalog/internal/brand"
-	"github.com/codemodify/appkatalog/internal/launch"
 	"github.com/codemodify/appkatalog/internal/layoutmove"
-	"github.com/codemodify/appkatalog/internal/link"
 	"github.com/codemodify/appkatalog/internal/open"
 	"github.com/codemodify/appkatalog/internal/page"
 	"github.com/codemodify/appkatalog/internal/pagesrv"
@@ -153,7 +151,7 @@ func gui(startToTray bool) error {
 		Files: newGUIFiles(page.Files, backend.Katalog),
 		Setup: func(session desktopweb.EmbeddedSession) error {
 			// Open and the start at login: bound calls from the page
-			if err := session.Bind("open", func(ctx context.Context, id string) error { return openApp(ctx, backend.Katalog, id) }); err != nil {
+			if err := session.Bind("open", func(ctx context.Context, id, kind string) error { return openApp(ctx, backend.Katalog, id, kind) }); err != nil {
 				return err
 			}
 			if err := session.Bind("startup", func() startupState { return startup.state() }); err != nil {
@@ -194,9 +192,10 @@ func gui(startToTray bool) error {
 // it (WebView2, CEF; desktop-web://appkatalog.invalid on WebKit).
 const Origin = "https://appkatalog.invalid"
 
-// openApp starts an installed app's main command (the page's Open), from
-// this process, never the daemon's.
-func openApp(ctx context.Context, katalog func() akapi.Katalog, id string) error {
+// openApp starts an installed app's main command (the page's Run), or
+// the UI of kind ("gui", "tui", "wui"; spec 6.2), from this process,
+// never the daemon's.
+func openApp(ctx context.Context, katalog func() akapi.Katalog, id, kind string) error {
 	daemon := katalog()
 	if daemon == nil {
 		return fmt.Errorf("appkatalogd cannot be reached")
@@ -207,26 +206,11 @@ func openApp(ctx context.Context, katalog func() akapi.Katalog, id string) error
 	if err != nil {
 		return err
 	}
-	if details.Active == "" || details.Command == "" {
-		return fmt.Errorf("%s is not installed", id)
-	}
-	return openCommand(details.Command)
-}
-
-// openCommand starts an installed app's main command (Open), from this
-// process, never the daemon's.
-func openCommand(command string) error {
-	layout, err := launch.UserLayout()
+	kind, command, err := open.Choose(details.Row, kind)
 	if err != nil {
 		return err
 	}
-	err = open.Command(layout, command)
-	if err != nil { // an app installed for everyone: the system's shims
-		if system := open.Command(link.SystemLayout(""), command); system == nil {
-			return nil
-		}
-	}
-	return err
+	return open.Installed(kind, command)
 }
 
 // dataFolder is the window's desktop-web folder (its profile, its window

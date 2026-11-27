@@ -26,12 +26,19 @@ UIs start it when it is not running.
 2. **Look at it.** Select a row and press `Enter` for its details: the
    Overview and the Versions tabs (`Left` and `Right` switch them).
 3. **Install it.** `Ctrl+Enter` installs the row's app; on an installed
-   app it updates it, or opens it. On the command line:
-   `appkatalog install <app>`.
-4. **Keep apps up to date.** `Ctrl+Shift+U` updates every app that has
+   app it updates it, or runs it. On the command line:
+   `appkatalog install <app>`. If the app needs a library your system
+   lacks (libmpv, for example), App Katalog says which and shows the
+   command that installs it (`sudo apt install libmpv2`); run it, then
+   press **Retry**. App Katalog never runs it for you.
+4. **Run it.** **Run** starts the app. An app with several faces offers
+   them in a small menu: **Window** (its desktop window), **Terminal**
+   (in a terminal window) and **Browser** (its web page, signed in);
+   press the underlined letter or pick one.
+5. **Keep apps up to date.** `Ctrl+Shift+U` updates every app that has
    an update (`appkatalog update --all` on the command line). `Ctrl+I`
    shows the installed apps only.
-5. **Add a registry or change the settings.** `Ctrl+,` opens Settings:
+6. **Add a registry or change the settings.** `Ctrl+,` opens Settings:
    the theme, how often to check for updates, the cache's size, and the
    registries (add one by its URL).
 
@@ -53,7 +60,7 @@ The same keys in the window, the terminal and the browser.
 | `Escape` | clear the search, or close a dialog |
 | `Up` `Down` `PgUp` `PgDn` `Home` `End` | move in the list |
 | `Enter` | the app's details |
-| `Ctrl+Enter` | the app's main action: Install, Update or Open |
+| `Ctrl+Enter` | the app's main action: Install, Update or Run |
 | `Ctrl+I` | installed apps only |
 | `Ctrl+Shift+U` | update all |
 | `F5` | refresh |

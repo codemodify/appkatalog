@@ -29,10 +29,10 @@ func startWith(t *testing.T, fake *fakeKatalog, options ...uitest.Option) (*uite
 	driver := uitest.NewDriver(t, append([]uitest.Option{uitest.Size(110, 34), uitest.WithOptions(ui.Options{Mouse: ui.MouseAll})}, options...)...)
 	thisRef := newView(driver.App, "")
 	owntheme.Apply(driver.App, "") // Light, as the program starts
-	thisRef.openCommand = func(command string) error {
+	thisRef.openCommand = func(kind, command string) error {
 		fake.lock.Lock()
 		defer fake.lock.Unlock()
-		fake.note("open %s", command)
+		fake.note("open %s %s", kind, command)
 		return nil
 	}
 	thisRef.openURL = func(url string) error {
@@ -141,7 +141,7 @@ func TestTheList(t *testing.T) {
 			t.Errorf("the crosses for not installed are not red: %+v", cell.Style)
 		}
 	}
-	if hello, _, versions, _ := rowOf(driver, "example.com/hello"); !inOrder(hello, "Hello", "Open") || !strings.Contains(versions, "2.0 -> 2.0") || strings.Contains(hello, "Update") {
+	if hello, _, versions, _ := rowOf(driver, "example.com/hello"); !inOrder(hello, "Hello", "Run") || !strings.Contains(versions, "2.0 -> 2.0") || strings.Contains(hello, "Update") {
 		t.Fatalf("the installed row: %q %q", hello, versions)
 	}
 	if old, _, versions, _ := rowOf(driver, "example.com/old"); !inOrder(old, "Old Tool") || !inOrder(versions, "Withdrawn", "source unavailable", "2.1.0") {
@@ -189,8 +189,8 @@ func TestKeys(t *testing.T) {
 	driver.Wait(func() bool { return thisRef.selected == "codemodify.net/commander" && thisRef.list.HasFocus() })
 	driver.Press("ctrl+enter")
 	driver.Wait(func() bool { return fake.called("update codemodify.net/commander") })
-	driver.Press("down", "ctrl+enter") // Hello: Open
-	driver.Wait(func() bool { return fake.called("open hello") })
+	driver.Press("down", "ctrl+enter") // Hello: Run
+	driver.Wait(func() bool { return fake.called("open gui hello") })
 	driver.Press("end", "ctrl+enter") // Zeta: Install
 	driver.Wait(func() bool { return thisRef.selected == "example.com/zeta" && fake.called("install example.com/zeta ") })
 	driver.Press("home")
@@ -553,7 +553,7 @@ func TestNarrow(t *testing.T) {
 	driver, thisRef, _ := start(t, uitest.Size(80, 24))
 	screen := driver.Screen()
 	for _, want := range []string{"Update all (1)", "Refresh", "Settings", "[ ] installed", "All registries",
-		"appk install codemodify.net", "example.com/hello", "example.com/zeta", "Install 3.1 MB", "Update", "Open", "Clear cache"} {
+		"appk install codemodify.net", "example.com/hello", "example.com/zeta", "Install 3.1 MB", "Update", "Run", "Clear cache"} {
 		if !strings.Contains(screen, want) {
 			t.Errorf("%q not shown at 80 columns:\n%s", want, screen)
 		}
@@ -823,4 +823,38 @@ func TestSixtyColumns(t *testing.T) {
 	if _, command, versions, _ := rowOf(driver, "example.com/zeta"); !inOrder(command, "appk install", "1.4.0 -> ×·×·×", "Copy") || !strings.Contains(versions, "1.4.0 -> ×·×·×") {
 		t.Fatalf("a row at 60 columns:\n%s", driver.Screen())
 	}
+}
+
+// TestRunMenu: Run on an app with several UIs offers them in a menu,
+// Window, Terminal, Browser; the letter picks one; an app with one UI
+// runs it directly (spec 6.2).
+func TestRunMenu(t *testing.T) {
+	fake := newFake()
+	fake.setRow("example.com/hello", func(row *akapi.Row) {
+		row.UIs = []akapi.UI{{Kind: "gui", Command: "hello"}, {Kind: "tui", Command: "hello-tui"}, {Kind: "wui", Command: "hello-wui"}}
+	})
+	driver, thisRef, _ := startWith(t, fake)
+	driver.Press("ctrl+f", "down", "down")
+	driver.Wait(func() bool { return thisRef.selected == "example.com/hello" })
+	driver.Press("ctrl+enter")
+	driver.Wait(func() bool {
+		screen := driver.Screen()
+		return strings.Contains(screen, "Window") && strings.Contains(screen, "Terminal") && strings.Contains(screen, "Browser")
+	})
+	driver.Press("t")
+	driver.Wait(func() bool { return fake.called("open tui hello-tui") })
+	fake.setRow("example.com/hello", func(row *akapi.Row) { row.UIs = []akapi.UI{{Kind: "wui", Command: "hello-wui"}} })
+	driver.App.Do(func() {
+		thisRef.catalogueState(akapi.CatalogueState{Revision: 2, Updates: 1, Problems: []akapi.Problem{}})
+	})
+	driver.Wait(func() bool {
+		for _, row := range thisRef.rows {
+			if row.ID == "example.com/hello" {
+				return len(row.UIs) == 1
+			}
+		}
+		return false
+	})
+	driver.Press("ctrl+enter")
+	driver.Wait(func() bool { return fake.called("open wui hello-wui") })
 }

@@ -265,7 +265,42 @@ type Release struct {
 	Media       Media               `json:"media"`
 	Permissions []string            `json:"permissions,omitempty"`
 	Data        map[string][]string `json:"data,omitempty"`
+	// SystemLibraries are the system's libraries the release needs and
+	// does not carry, per OS or platform ("linux", "linux/amd64"; a
+	// platform's list in place of its OS's): appkatalog checks for them
+	// before an install and shows the command that installs them (spec
+	// 2.3, 5.1), never installing them itself.
+	SystemLibraries map[string][]Library `json:"system_libraries,omitempty"`
 }
+
+// LibrariesFor is the system libraries the release needs on goos/goarch:
+// the platform's list first, then the OS's.
+func (thisRef Release) LibrariesFor(goos, goarch string) []Library {
+	if libraries, ok := thisRef.SystemLibraries[goos+"/"+goarch]; ok {
+		return libraries
+	}
+	return thisRef.SystemLibraries[goos]
+}
+
+// Library is one system library a release needs.
+type Library struct {
+	// Name is the library in words, as people know it: "libmpv",
+	// "WebKitGTK 4.1".
+	Name string `json:"name"`
+	// File is the library's file as the system's loader finds it: a
+	// soname on Linux and the BSDs ("libmpv.so.2"), a dylib on macOS
+	// ("libmpv.2.dylib"), a DLL on Windows ("libmpv-2.dll"). A file
+	// named File or File followed by "." and more ("libmpv.so" finds
+	// libmpv.so.2) in the system's library folders is the library.
+	File string `json:"file"`
+	// Packages are the package that brings it, per package manager: apt,
+	// dnf, pacman, apk, zypper, pkg (FreeBSD), pkg_add (OpenBSD), pkgin
+	// (NetBSD), brew, winget, choco.
+	Packages map[string]string `json:"packages,omitempty"`
+}
+
+// The package managers a Library's Packages name.
+var PackageManagers = []string{"apt", "dnf", "pacman", "apk", "zypper", "pkg", "pkg_add", "pkgin", "brew", "winget", "choco"}
 
 // Platform is a release's build for one os/arch.
 type Platform struct {
@@ -290,13 +325,33 @@ const (
 
 // Command is a command a release puts on PATH.
 type Command struct {
-	Name      string            `json:"name"`
-	Main      bool              `json:"main,omitempty"`
+	Name string `json:"name"`
+	Main bool   `json:"main,omitempty"`
+	// UI says the command is one of the app's user interfaces, and how
+	// the UIs' Run starts it (spec 2.3, 6.2): UIGUI, UITUI, UIWUI; ""
+	// is no UI (a daemon, a CLI), never in Run's menu.
+	UI        string            `json:"ui,omitempty"`
 	Path      map[string]string `json:"path"`
 	Menu      *Menu             `json:"menu,omitempty"`
 	Opens     *Opens            `json:"opens,omitempty"`
 	Autostart *Autostart        `json:"autostart,omitempty"`
 }
+
+// The UIs a command can be.
+const (
+	// UIGUI is a desktop window: Run starts the command.
+	UIGUI = "gui"
+	// UITUI is a terminal UI: Run starts it in a terminal window
+	// (system-open's Terminal).
+	UITUI = "tui"
+	// UIWUI is a web UI: Run starts "<command> open", which starts the
+	// WUI's server when none answers and opens its signed launch link in
+	// the browser (the suite's WUIs' standard, spec 2.3).
+	UIWUI = "wui"
+)
+
+// UIs are the command UIs in Run's menu order.
+var UIs = []string{UIGUI, UITUI, UIWUI}
 
 // PathFor is the command's path on goos/goarch: per platform first, then
 // per OS; "" when it has none there.

@@ -69,3 +69,5 @@
 ### after install
 - `App Katalog` updates itself
 - the install packages and scripts install `App Katalog` for the whole machine; apps install per user, or for everyone when run as admin
+- `Run` offers the app's UIs: Window, Terminal, Browser (your app's manifest marks each command `"ui": "gui"`, `"tui"` or `"wui"`)
+- an app that needs a system library (libmpv, WebKitGTK) declares it; `App Katalog` checks before installing and shows the command for the system's package manager, with Retry (it never runs sudo)

@@ -138,6 +138,10 @@ func (thisRef *Service) resolve(ctx context.Context, request akapi.InstallReques
 	if err != nil {
 		return chosen{}, err
 	}
+	// its system libraries, looked for again (Retry after installing them)
+	if needs := thisRef.needsOf(parsed.App.Title.In(thisRef.settings.Language), release, true); needs != nil {
+		return chosen{}, refused("%s", needs.Text)
+	}
 	if thisRef.settings.Install == "approved" && !registry.Approved(parsed.Manifest.Versions[index], release, body.Registry.ID, thisRef.approvalKeys(loaded)) {
 		return chosen{}, refused("%s %s carries no approval by a trusted approval key, and approved versions only are installed here", request.ID, release.Version)
 	}

@@ -723,9 +723,10 @@ URLs stay unsigned.
 | `platforms` | `"<goos>/<goarch>": {file, min_os}`, Go's names (decision) |
 | `platforms.*.file` | `{name, format, size, sha256, unpacked}`: `name` a safe file name, `format` `tar.xz` or `zip` (decision: portable archives only), `size` in bytes (the download is refused past it), `sha256` lowercase hex, `unpacked` the total size of its files (extraction is refused past it) |
 | `platforms.*.min_os` | the oldest OS version it runs on (decision), compared part by part as numbers (section 5.1): Windows `10.0.<build>`, macOS `13.0`, Linux the kernel `5.10`, FreeBSD `14.0`, OpenBSD `7.6`, NetBSD `10.0` |
-| `commands[]` | (decision) each `{name, main?, path, menu?, opens?, autostart?}` |
+| `commands[]` | (decision) each `{name, main?, ui?, path, menu?, opens?, autostart?}` |
 | `commands[].name` | the shim's name on PATH: `^[a-z0-9][a-z0-9._-]{0,63}$`, not ending in `.`, not a Windows reserved name; never the name of a shim another app owns (section 5.4); never `appk` or a name starting with `appkatalog` (filled in: appkatalog's own commands) |
-| `commands[].main` | exactly one command is the main one (the one the details window's "Open" starts) |
+| `commands[].main` | exactly one command is the main one (the one Run starts when the release declares no `ui`) |
+| `commands[].ui` | (the owner, 2026-11-26) the command is one of the app's user interfaces, and how Run starts it (6.2): `gui` (a desktop window: started as it is), `tui` (a terminal UI: started in a terminal window, system-open's `Terminal`: Linux and the BSDs xdg-terminal-exec, `$TERMINAL`, x-terminal-emulator, the desktop's own, then the known ones; macOS `$TERMINAL`, iTerm, Ghostty, WezTerm, kitty, Alacritty, else Terminal.app; Windows Terminal (wt.exe), else a console window (conhost) with cmd), `wui` (a web UI: Run starts `<command> open`, below); at most one command per value; no `ui` (a daemon, a CLI) is never in Run's menu |
 | `commands[].path` | the program inside the archive, per OS (`linux`, `windows`...) or per platform (`linux/arm64` wins over `linux`): a **safe relative path** (below) |
 | `commands[].menu` | a desktop menu entry (decision): `title`, `comment` (text by language), `icon` (`"icon"`: the version's icon), `categories` (freedesktop main categories, mapped per OS), `terminal` (true: opened in a terminal) |
 | `commands[].opens.file_types[]` | `{mime, extensions[], description, default}`: the file types the command opens; `default: "ask"` asks the user whether to make it the default (never silently) |
@@ -735,6 +736,33 @@ URLs stay unsigned.
 | `media.screenshots[]` | `{file, caption}`: at most 10 |
 | `permissions` | from the fixed list below (decision: informational until sandboxing) |
 | `data` | the app's data folders (decision) per OS or `"*"`: paths starting with `{home}/` (below) |
+| `system_libraries` | (the owner, 2026-11-26) the system's libraries the release needs and does not carry, per OS or platform (`linux`, `linux/arm64`: a platform's list in place of its OS's), 1 to 16 each: `{name, file, packages}`. `name` the library in words (`libmpv`, `WebKitGTK 4.1`, at most 64); `file` the file the system's loader finds (`^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$`: a soname `libmpv.so.2`, a dylib `libmpv.2.dylib`, a DLL `libmpv-2.dll`; a file named so, or so followed by `.` and more, in the system's library folders is the library); `packages` the package bringing it per package manager, among `apt`, `dnf`, `pacman`, `apk`, `zypper`, `pkg` (FreeBSD), `pkg_add` (OpenBSD), `pkgin` (NetBSD), `brew`, `winget`, `choco` (`^[A-Za-z0-9][A-Za-z0-9._+@/:-]{0,127}$`). Checked before an install (5.1); appkatalog never installs them |
+
+**The WUI standard** (the owner, 2026-11-26; every suite WUI): a `ui:
+"wui"` command takes `open`: it starts the WUI's server, detached, when
+nothing answers at its listen address (waiting up to 10 s for it), then
+opens a new signed launch link (networking-http-server's `LaunchLink`)
+in the default browser through a 0600 page in the runtime folder, so the
+link is never on a command line; it exits 0 once the browser was asked,
+else non-zero with its reason on stderr, which Run shows. `link` prints
+the link instead (for a terminal). No other argument form is part of
+the standard.
+
+**Example** (media-player-video):
+
+```json
+"commands": [
+  {"name": "media-player-video", "main": true, "ui": "gui", "path": {"linux": "bin/media-player-video-gui"}, "menu": {...}},
+  {"name": "media-player-video-tui", "ui": "tui", "path": {"linux": "bin/media-player-video-tui"}},
+  {"name": "media-player-video-wui", "ui": "wui", "path": {"linux": "bin/media-player-video-wui"}},
+  {"name": "media-player-videod", "path": {"linux": "bin/media-player-videod"}}
+],
+"system_libraries": {
+  "linux": [{"name": "libmpv", "file": "libmpv.so.2", "packages": {"apt": "libmpv2", "dnf": "mpv-libs", "pacman": "mpv", "apk": "mpv-libs", "zypper": "libmpv2"}}],
+  "freebsd": [{"name": "libmpv", "file": "libmpv.so.2", "packages": {"pkg": "mpv"}}],
+  "darwin": [{"name": "libmpv", "file": "libmpv.2.dylib", "packages": {"brew": "mpv"}}]
+}
+```
 
 **Image file objects:** `{name, type, size, sha256, width, height}`.
 Types `image/png`, `image/jpeg`, `image/webp` (decision; SVG is
@@ -1832,6 +1860,25 @@ resolve -> download -> verify -> unpack (staging) -> move -> link -> switch & re
      element as numbers (xtend-strings' `NaturalCompare` does this).
    - Policy: fleet allow/deny; the brand's and user's `install` rule.
    - Validate every string of the release record (2.3).
+   - **System libraries** (the owner, 2026-11-26): each of the release's
+     `system_libraries` for this platform is looked for in the system's
+     library folders (Linux: `LD_LIBRARY_PATH`, `/etc/ld.so.conf` and its
+     includes, musl's `/etc/ld-musl-*.path`, the multiarch folders,
+     `/lib64`, `/usr/lib64`, `/lib`, `/usr/lib`, `/usr/local/lib`; FreeBSD
+     those and the ports' ldconfig folders; OpenBSD `/usr/X11R6/lib`;
+     NetBSD `/usr/pkg/lib`; macOS `DYLD_LIBRARY_PATH`, Homebrew's,
+     MacPorts', `/usr/lib`; Windows System32 and `PATH`). One missing:
+     the install is **refused**, saying which and the exact command for
+     this system's package manager (Linux by `/etc/os-release`'s `ID` and
+     `ID_LIKE`, then the managers on `PATH`; the BSDs' own; macOS brew;
+     Windows winget, else Chocolatey): "Video needs libmpv
+     (libmpv.so.2), which this system does not have. Install it with:
+     sudo apt install libmpv2, then Retry." (without a package for this
+     manager: "Install it with the system's package manager, then
+     Retry."). appkatalog never runs it and never asks for sudo. The
+     rows carry the same (`Row.Needs`, looked for at most once a
+     minute); the job's Retry, or the details window's Retry, installs
+     again, looking again.
    - Already installed and complete (the version folder and its record)?
      Skip to **switch**.
 2. **download** (`phase: download`, `done`/`total` bytes)
@@ -2043,7 +2090,7 @@ question 18).
 |      acme.example/pixel-editor                                         ACME internal |
 |      Paint and edit pictures                                               [Details] |
 |--------------------------------------------------------------------------------------|
-| [ic] Lambda Runtime                              (cloud) 0.5.2 -> (pc) 0.5.2  [Open] |
+| [ic] Lambda Runtime                              (cloud) 0.5.2 -> (pc) 0.5.2  [Run]  |
 |      github.com/lambda-lab/runtime                                    appkatalog.net |
 |      A small runtime                                                       [Details] |
 |--------------------------------------------------------------------------------------|
@@ -2082,10 +2129,20 @@ question 18).
   Remove), Key changed (red), Held at 2026.11.01, Required by your
   organisation.
 - Every button has a **text label** (decision: no unlabelled icons). Main
-  actions per state: not installed: Install; installed, no update: Open
-  (runs the main command through its shim; the GUI starts it with
-  system-process-all from the GUI process, never the daemon); update:
-  Update; running job: Cancel. Always: Details.
+  actions per state: not installed: Install; installed, no update: Run
+  (through the command's shim, from the UI's process, never the
+  daemon's; the GUI with system-process-all); update: Update; running
+  job: Cancel. Always: Details.
+- **Run** (the owner, 2026-11-26): an app whose release declares several
+  UIs (`commands[].ui`, 2.3) gets a menu under the Run button, in this
+  order and these words: **Window** (`gui`), **Terminal** (`tui`),
+  **Browser** (`wui`); Up and Down move, Enter or a click runs, the
+  underlined letter runs that one, Escape closes. One UI runs at once;
+  none runs the main command (as Open did before the ui roles). The
+  same menu in the GUI, the WUI and the TUI (a popup under the row);
+  Ctrl+Enter on the row opens it. The daemon (a command without `ui`)
+  is never offered. Each is started as 2.3 says: a GUI as it is, a TUI
+  in a terminal window, a WUI by `<command> open`.
 - **Installed apps never vanish** because their registry is off or gone
   (decision): "source unavailable" with no update offered.
 
@@ -2132,7 +2189,7 @@ at most 1100x660), with **a title bar holding the app's icon and title**
 ```
 +-- [ic] Commander -------------------------------------------- [x] --+
 |  codemodify (codemodify.net, key verified)   appkatalog.net  Approved|
-|  [Update to 2026.11.18]  [Open]  [Remove...]                          |
+|  [Update to 2026.11.18]  [Run]  [Remove...]                           |
 |  [Overview]  Versions                                                 |
 |----------------------------------------------------------------------|
 |  A two-pane file manager with terminal tabs                           |
@@ -2156,7 +2213,11 @@ at most 1100x660), with **a title bar holding the app's icon and title**
   links; the app ID; **Copy install command** (agoratool's per-row CLI
   hint, moved here, filled in); the publisher's key state ("key verified
   at codemodify.net, pinned 2026-11-01"; or the key-changed warning with
-  **Accept new key** and **Keep blocking**).
+  **Accept new key** and **Keep blocking**). A system library missing
+  for the version an install (or the update) takes (5.1; the owner,
+  2026-11-26): a box at the top with the same words as the refusal, the
+  command (selectable, with Copy) and **Retry**, which installs (or
+  updates) again, looking again; the TUI the same lines and Retry.
 - **Versions**:
 
 ```
@@ -2267,7 +2328,7 @@ get Alt+ the same key.
 | Escape | clear Search; close the details window or a dialog; cancel nothing |
 | Up / Down, Page Up / Page Down, Home / End | move in the list |
 | Enter | open Details of the selected app |
-| Ctrl+Enter | the selected row's main action (Install / Update / Open) |
+| Ctrl+Enter | the selected row's main action (Install / Update / Run: its menu when the app has several UIs) |
 | Ctrl+I | Installed only on/off |
 | Ctrl+Shift+U | Update all |
 | F5 | refresh registries (the browser's reload is taken over in the WUI) |
@@ -2595,8 +2656,12 @@ publish; filled in: `{file}` too).
 - `notes.from`: the release notes from `CHANGELOG.md` (the section whose
   heading is the version: `## 2026.11.18` or `## [2026.11.18]`), or a
   notes file per version (`notes/<version>.<lang>.md`) (decision).
-- `commands`, `permissions`, `data`, `min_os` as in the release record;
-  the command paths are checked in each `dist` folder at build.
+- `commands` (with their `ui` roles), `permissions`, `data`, `min_os`,
+  `system_libraries` as in the release record (2.3), checked by the same
+  rules at `check` and `build` (a `ui` not known or twice, a package
+  manager not known, a library file or package name that is not one:
+  refused, naming the field); the command paths are checked in each
+  `dist` folder at build.
 - `media.icon` may be SVG: rasterised at build to 256x256 PNG
   (graphics-svg); screenshots PNG/JPEG/WebP, checked for size.
 

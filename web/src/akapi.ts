@@ -71,6 +71,8 @@ export interface Details {
 	unpacked?: number;
 	command?: string;
 	menu?: boolean;
+	uis?: UI[] | null;
+	needs?: Needs | null;
 	publisher_name?: string;
 	asks?: Asks | null;
 	answers?: Answers | null;
@@ -175,6 +177,13 @@ export interface Key {
 export interface MoveRequest {
 	id: string;
 	position: number;
+}
+
+export interface Needs {
+	libraries: string[] | null;
+	files: string[] | null;
+	command?: string;
+	text: string;
 }
 
 export interface Picture {
@@ -296,6 +305,8 @@ export interface Row {
 	unpacked?: number;
 	command?: string;
 	menu?: boolean;
+	uis?: UI[] | null;
+	needs?: Needs | null;
 	publisher_name?: string;
 	asks?: Asks | null;
 	answers?: Answers | null;
@@ -336,6 +347,11 @@ export interface Storage {
 	apps: number;
 	cache: number;
 	old: number;
+}
+
+export interface UI {
+	kind: string;
+	command: string;
 }
 
 export interface UnpinRequest {

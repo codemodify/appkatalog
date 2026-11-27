@@ -10,11 +10,12 @@ import { katalogStates, newKatalog, type Row } from "./akapi.ts";
 import { button, glyph, h, icon, iconButton, picture } from "./dom.ts";
 import { detailsOnly, openDetails, refreshDetails, detailsOpen } from "./details.ts";
 import { openRemove } from "./remove.ts";
+import { run, runMenuOpen } from "./run.ts";
 import { restore } from "./appearance.ts";
 import { mountTitleBar } from "./titlebar.ts";
 import { openSettings, refreshSettings } from "./settings.ts";
-import { cancel, call, copyButton, guiCall, install, jobFor, onCatalogue, onJobs, openApp, retry, running, state, tellCatalogue, tellJobs, update, updateAll } from "./store.ts";
-import { badges, failureText, installCommand, installTip, isInstalled, mainAction, managed, over, phaseText, progressOf, sortRows, storageText, detailsTitle, titleOf } from "./words.ts";
+import { cancel, call, copyButton, guiCall, install, jobFor, onCatalogue, onJobs, retry, running, state, tellCatalogue, tellJobs, update, updateAll } from "./store.ts";
+import { badges, canRun, uiWord, failureText, installCommand, installTip, isInstalled, mainAction, managed, over, phaseText, progressOf, sortRows, storageText, detailsTitle, titleOf } from "./words.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const list = $("list");
@@ -271,10 +272,12 @@ function actionsOf(row: Row): HTMLElement {
 	actions.dataset.primary = mainAction(row, undefined); // a narrow window shows this one alone (index.html)
 	const id = cssID(row.id);
 	const installed = isInstalled(row);
-	const canRun = installed && row.menu;
-	actions.append(iconButton("run", `Start ${titleOf(row)}`, () => openApp(row), { id: "run-" + id, class: "icon-btn run", disabled: !canRun },
-		canRun ? `Start ${titleOf(row)}` + (mainAction(row, undefined) === "open" ? " (Ctrl+Enter)" : "")
-			: installed ? `${titleOf(row)} has no menu entry: run ${row.command || "it"} from a terminal` : "Not installed"));
+	const runs = canRun(row);
+	const several = (row.uis ?? []).length > 1;
+	const runButton: HTMLButtonElement = iconButton("run", `Run ${titleOf(row)}`, () => run(row, runButton), { id: "run-" + id, class: "icon-btn run", disabled: !runs, ...(several ? { "aria-haspopup": "menu" } : {}) },
+		runs ? `Run ${titleOf(row)}` + (several ? ": " + (row.uis ?? []).map((ui) => uiWord(ui.kind)).join(", ") : "") + (mainAction(row, undefined) === "open" ? " (Ctrl+Enter)" : "")
+			: installed ? `${titleOf(row)} has no menu entry: run ${row.command || "it"} from a terminal` : "Not installed");
+	actions.append(runButton);
 	// run, details, copy, then install or update (the owner, 2026-11-25)
 	actions.append(iconButton("info", "Details", () => showDetails(row.id), { id: "info-" + id }, "Details (Enter)"));
 	actions.append(copyButton(installCommand(row.id), { id: "copy-" + id }));
@@ -344,7 +347,7 @@ function mainOfSelected(): void {
 			update(row.id);
 			break;
 		case "open":
-			openApp(row);
+			run(row, document.getElementById("run-" + cssID(row.id)) ?? undefined);
 			break;
 	}
 }
@@ -366,6 +369,7 @@ document.addEventListener("keydown", (event) => {
 		refreshNow();
 		return;
 	}
+	if (runMenuOpen()) return; // Run's menu has the keys (run.ts)
 	if (anyDialogOpen()) return; // the dialogs' own keys (details.ts, settings.ts); Escape closes them
 	if (ctrl && key.toLowerCase() === "f" && !event.shiftKey) {
 		event.preventDefault();

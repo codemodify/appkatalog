@@ -73,7 +73,7 @@ def smoke_wui(s, home, work, registry, keys, publish, release, run, offline):
         s.check("Says hello" not in hello and "Test registry" not in hello and "test.example" not in hello
                 and not page.eval(f"!!{row(APP)}.querySelector('.summary')"), "no summary, no registry on the row", hello)
         names = page.eval(f"[...{row(APP)}.querySelectorAll('.actions button')].map(b => b.getAttribute('aria-label')).join('|')")
-        s.check(names == "Start Hello|Details|Copy the install command|Update Hello", "the row's icons in order (run, info, copy, update: the owner, 2026-11-25), named", names)
+        s.check(names == "Run Hello|Details|Copy the install command|Update Hello", "the row's icons in order (run, info, copy, update: the owner, 2026-11-25), named", names)
         order = page.eval(f"(() => {{ const b = [...{row(APP)}.querySelectorAll('.actions button')]; const xs = b.map(e => e.getBoundingClientRect().left); return xs.every((x, i) => i === 0 || x > xs[i - 1]) && b.every(e => e.tabIndex >= 0 || e.disabled); }})()")
         s.check(order, "left to right in that order, the Tab order the same (the DOM's)")
         greet = text_of(page, GREET)

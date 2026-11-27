@@ -14,7 +14,8 @@ import type { Details, Job, VersionInfo } from "./akapi.ts";
 import { button, glyph, h, iconButton, picture, urlText } from "./dom.ts";
 import { mountTitleBar } from "./titlebar.ts";
 import { openRemove } from "./remove.ts";
-import { call, cancel, install, jobFor, onJobs, openApp, registryName, running, state, toast, update } from "./store.ts";
+import { run } from "./run.ts";
+import { call, cancel, copyButton, install, jobFor, onJobs, registryName, running, state, toast, update } from "./store.ts";
 import {
 	allowedChannels, failureText, keyShort, licenceName, over, permissionsText, phaseText, policies, policyWords,
 	detailsTitle, licenceURL, progressOf, proofResult, shortDate, sizeText, titleOf, trustReason, versionState,
@@ -112,7 +113,7 @@ function mainAction(details: Details): void {
 	if (job) return;
 	if (!(details.installed ?? []).length) install(details.id);
 	else if (details.update) update(details.id);
-	else if (details.menu) openApp(details);
+	else if (details.uis?.length || details.menu) run(details, dialog.querySelector<HTMLElement>("#details-run") ?? undefined);
 }
 
 function showTab(next: "overview" | "versions", focus: boolean): void {
@@ -205,6 +206,17 @@ function overview(body: HTMLElement, details: Details): void {
 			h("div", { class: "actions" },
 				button("Accept new key", () => acceptKey(details, changed), { id: "accept-key", class: "danger" }),
 				button("Keep blocking", () => toast("Updates from " + details.publisher + " stay stopped")))));
+	}
+	if (details.needs) {
+		// the system libraries missing (spec 5.1): the command, Retry (the
+		// install, or the update, checks again); appkatalog never runs it
+		const needs = details.needs;
+		const installed = !!(details.installed ?? []).length;
+		body.append(h("div", { class: "warnbox needs", role: "alert", id: "needs" },
+			h("p", {}, needs.text),
+			needs.command ? h("p", { class: "command" }, h("code", { id: "needs-command" }, needs.command), " ", copyButton(needs.command, { id: "needs-copy" })) : null,
+			h("div", { class: "actions" },
+				button("Retry", () => (installed ? update(details.id) : install(details.id)), { id: "needs-retry" }))));
 	}
 	const about = panel("panel-description", h("p", { class: "summary" }, details.summary));
 	if (details.description_html) {

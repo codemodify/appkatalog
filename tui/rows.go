@@ -24,7 +24,7 @@ const (
 
 // mainOf is a row's main action: Cancel while a job runs, Retry after one
 // failed, Remove for a version marked dangerous, Update while one waits,
-// Open for an installed app with a menu entry, Install for one not
+// Run for an installed app with a UI or a menu entry, Install for one not
 // installed that runs here.
 func mainOf(row akapi.Row, job *akapi.Job) action {
 	installed := len(row.Installed) > 0
@@ -37,7 +37,7 @@ func mainOf(row akapi.Row, job *akapi.Job) action {
 		return actionRemove
 	case installed && row.Update:
 		return actionUpdate
-	case installed && row.Menu && row.Command != "":
+	case installed && (len(row.UIs) > 0 || row.Menu && row.Command != ""):
 		return actionOpen
 	case !installed && row.Latest != "":
 		return actionInstall
@@ -110,8 +110,8 @@ func (thisRef *appRow) setJobs(job *akapi.Job) {
 		title = "Remove…"
 	case len(thisRef.row.Installed) > 0 && thisRef.row.Update:
 		title = "Update"
-	case len(thisRef.row.Installed) > 0 && thisRef.row.Menu && thisRef.row.Command != "":
-		title = "Open"
+	case len(thisRef.row.Installed) > 0 && (len(thisRef.row.UIs) > 0 || thisRef.row.Menu && thisRef.row.Command != ""):
+		title = "Run" // a menu of its UIs when it has several (spec 6.2)
 	case len(thisRef.row.Installed) == 0 && thisRef.row.Latest != "":
 		title = "Install"
 		if thisRef.row.Size > 0 {
@@ -137,8 +137,11 @@ func (thisRef *appRow) actionTip(title string) string {
 		return ""
 	case title == "Update":
 		return "Update " + titleOf(row) + " to " + row.Latest + " (" + thisRef.view.keyName("ctrl+enter") + ")"
-	case title == "Open":
-		return "Open " + titleOf(row) + " (" + thisRef.view.keyName("ctrl+enter") + ")"
+	case title == "Run":
+		if len(row.UIs) > 1 {
+			return "Run " + titleOf(row) + ": Window, Terminal or Browser (" + thisRef.view.keyName("ctrl+enter") + ")"
+		}
+		return "Run " + titleOf(row) + " (" + thisRef.view.keyName("ctrl+enter") + ")"
 	case title == "Remove…":
 		return "A version you have was marked dangerous: remove it (" + thisRef.view.keyName("delete") + ")"
 	}

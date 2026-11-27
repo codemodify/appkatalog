@@ -90,6 +90,11 @@ type app struct {
 	// asks adds a file type and a URL scheme whose default is "ask", and
 	// an autostart: the first install's questions.
 	asks bool
+	// uis gives the main command the gui role and adds <name>-tui and
+	// <name>-wui with theirs (spec 2.3's ui roles).
+	uis bool
+	// libraries are the release's system libraries (system_libraries).
+	libraries map[string]any
 }
 
 // release builds, signs and returns out/<version> for an app.
@@ -120,6 +125,18 @@ func (thisRef *world) release(a app) string {
 			command["autostart"] = map[string]any{"args": []string{"--tray"}, "ask": true}
 		}
 		source["commands"] = []any{command}
+		if a.uis {
+			command["ui"] = "gui"
+			commands := []any{command}
+			for _, kind := range []string{"tui", "wui"} {
+				name := a.name + "-" + kind
+				commands = append(commands, map[string]any{"name": name, "ui": kind, "path": map[string]string{"linux": "bin/" + name, "freebsd": "bin/" + name, "darwin": "bin/" + name}})
+			}
+			source["commands"] = commands
+		}
+		if a.libraries != nil {
+			source["system_libraries"] = a.libraries
+		}
 		if a.shots {
 			must(t, os.MkdirAll(filepath.Join(src, "art"), 0o755))
 			media, _ := source["media"].(map[string]any)
@@ -148,6 +165,11 @@ func (thisRef *world) release(a app) string {
 		bin := filepath.Join(src, "dist", platform, "bin")
 		must(t, os.MkdirAll(bin, 0o755))
 		must(t, os.WriteFile(filepath.Join(bin, a.name), []byte("#!/bin/sh\necho \""+output+" $*\"\n"), 0o755))
+		if a.uis {
+			for _, kind := range []string{"tui", "wui"} {
+				must(t, os.WriteFile(filepath.Join(bin, a.name+"-"+kind), []byte("#!/bin/sh\necho \""+a.name+" "+kind+" $*\"\n"), 0o755))
+			}
+		}
 	}
 	channels := a.channels
 	if channels == nil {

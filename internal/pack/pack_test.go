@@ -242,9 +242,22 @@ func TestSourceRules(t *testing.T) {
 		"channel": func(s string) string { return strings.Replace(s, `["stable", "beta"]`, `[]`, 1) },
 		"min_os":  func(s string) string { return strings.Replace(s, `"5.10"`, `"five"`, 1) },
 		"dist":    func(s string) string { return strings.Replace(s, "dist/{os}-{arch}", "../dist/{os}-{arch}", 1) },
+		"ui":      func(s string) string { return strings.Replace(s, `"name": "hello"`, `"name": "hello", "ui": "vr"`, 1) },
+		"library's manager": func(s string) string {
+			return strings.Replace(s, `"permissions": ["network"]`, `"permissions": ["network"], "system_libraries": {"linux": [{"name": "x", "file": "libx.so.1", "packages": {"emerge": "x"}}]}`, 1)
+		},
+		"library's file": func(s string) string {
+			return strings.Replace(s, `"permissions": ["network"]`, `"permissions": ["network"], "system_libraries": {"linux": [{"name": "x", "file": "lib/x.so"}]}`, 1)
+		},
 	}
 	if _, err := ParseSource([]byte(testSource)); err != nil {
 		t.Fatal(err)
+	}
+	// the ui roles and the system libraries read (spec 2.3, 8.1)
+	good := strings.Replace(strings.Replace(testSource, `"name": "hello"`, `"name": "hello", "ui": "gui"`, 1),
+		`"permissions": ["network"]`, `"permissions": ["network"], "system_libraries": {"linux": [{"name": "libmpv", "file": "libmpv.so.2", "packages": {"apt": "libmpv2"}}]}`, 1)
+	if source, err := ParseSource([]byte(good)); err != nil || source.Commands[0].UI != "gui" || source.SystemLibraries["linux"][0].Packages["apt"] != "libmpv2" {
+		t.Fatalf("ui and libraries: %+v %v", source, err)
 	}
 	for name, change := range cases {
 		changed := change(testSource)

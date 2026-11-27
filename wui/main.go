@@ -29,7 +29,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/codemodify/appkatalog/internal/launch"
 	"github.com/codemodify/appkatalog/internal/open"
 	"github.com/codemodify/appkatalog/internal/page"
 	"github.com/codemodify/appkatalog/internal/pagesrv"
@@ -41,6 +40,8 @@ import (
 	logconfig "goframework.io/logging-config"
 	httpserver "goframework.io/networking-http-server"
 	sysopen "goframework.io/system-open"
+	all "goframework.io/system-process-all"
+	spec "goframework.io/system-process-spec"
 	disk "goframework.io/vfs-source-disk"
 )
 
@@ -143,13 +144,7 @@ func main() {
 }
 
 // openCommand starts an installed app's main command (Open).
-func openCommand(command string) error {
-	layout, err := launch.UserLayout()
-	if err != nil {
-		return err
-	}
-	return open.Command(layout, command)
-}
+func openCommand(kind, command string) error { return open.Installed(kind, command) }
 
 // launchKey is the key the links are signed with: appkatalog-wui.key's,
 // made when missing, only the user may read it.
@@ -167,9 +162,16 @@ func launchKey(places disk.Places) ([]byte, error) {
 // giveLink prints a new launch link ("link") or opens it in the default
 // browser ("open") through a page in the runtime folder, so the link is
 // never on a command line other users may read. With sign-in off, the
-// page's plain address.
+// page's plain address. "open" first starts the server, detached, when
+// none answers at Listen (the suite's WUIs' standard, spec 2.3: what
+// App Katalog's Run starts for a WUI).
 func giveLink(how string, places disk.Places, settings Config) error {
 	address := pagesrv.PageAddress(settings.Listen)
+	if how == "open" {
+		if err := serving(settings.Listen); err != nil {
+			return err
+		}
+	}
 	if !settings.signIn() {
 		if how == "link" {
 			fmt.Println(address)
@@ -194,6 +196,34 @@ func giveLink(how string, places disk.Places, settings Config) error {
 		return err
 	}
 	return sysopen.File(page)
+}
+
+// serving starts this program as the server, detached, when nothing
+// answers at listen, and waits (10 s at most) until it does.
+func serving(listen string) error {
+	answers := func() bool {
+		conn, err := net.DialTimeout("tcp", listen, time.Second)
+		if err == nil {
+			conn.Close()
+		}
+		return err == nil
+	}
+	if answers() {
+		return nil
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	if _, err := all.Start(spec.Definition{Program: self, Detached: true}); err != nil {
+		return fmt.Errorf("starting appkatalog-wui: %w", err)
+	}
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		if answers() {
+			return nil
+		}
+	}
+	return fmt.Errorf("appkatalog-wui started, but nothing answers at %s", listen)
 }
 
 // writeOpenPage writes appkatalog-wui-open.html, only the user may read

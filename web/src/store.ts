@@ -3,7 +3,7 @@
 
 import { NotConnectedError } from "app-client-typescript";
 import type { Asks, BrandInfo, CatalogueState, Job, Katalog, Registry, Row, Storage } from "./akapi.ts";
-import { over } from "./words.ts";
+import { over, uiWord } from "./words.ts";
 import { glyph, iconButton, type Attrs } from "./dom.ts";
 
 export const state = {
@@ -181,23 +181,24 @@ export function guiCall<T>(name: string, ...args: unknown[]): Promise<T> | undef
 	return bridge?.invoke?.(name, ...args);
 }
 
-// openApp starts an installed app's main command, in the UI's process
-// (never the daemon's): the GUI's bound call, the WUI's server.
-export async function openApp(row: Row): Promise<void> {
+// openApp starts an installed app's UI of kind ("gui", "tui", "wui"; ""
+// its first, or its main command), in the UI's process (never the
+// daemon's): the GUI's bound call, the WUI's server.
+export async function openApp(row: Row, kind = ""): Promise<void> {
 	try {
-		const bound = guiCall<void>("open", row.id);
+		const bound = guiCall<void>("open", row.id, kind);
 		if (bound) {
 			await bound;
-			toast(`Starting ${row.title}`);
+			toast(`Starting ${row.title}` + (kind ? ` (${uiWord(kind)})` : ""));
 			return;
 		}
-		const answer = await fetch("/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: row.id }) });
+		const answer = await fetch("/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: row.id, ui: kind }) });
 		if (!answer.ok) {
 			const body = await answer.json().catch(() => ({ error: answer.statusText }));
 			toast(`${row.title}: ${body.error ?? answer.statusText}`);
 			return;
 		}
-		toast(`Starting ${row.title}`);
+		toast(`Starting ${row.title}` + (kind ? ` (${uiWord(kind)})` : ""));
 	} catch (error) {
 		toast(messageOf(error));
 	}

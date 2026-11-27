@@ -29,6 +29,7 @@ import (
 	"github.com/codemodify/appkatalog/internal/registry"
 	"github.com/codemodify/appkatalog/internal/service"
 	"github.com/codemodify/appkatalog/internal/sign"
+	"github.com/codemodify/appkatalog/internal/syslib"
 )
 
 // clock is a daemon's clock a test moves.
@@ -71,6 +72,12 @@ type daemon struct {
 
 func newDaemon(t testing.TB, client *http.Client) *daemon {
 	t.Helper()
+	return newDaemonWith(t, client, nil)
+}
+
+// newDaemonWith is newDaemon with its options changed first.
+func newDaemonWith(t testing.TB, client *http.Client, change func(*service.Options)) *daemon {
+	t.Helper()
 	home := t.TempDir()
 	shim := filepath.Join(t.TempDir(), "appkatalog-shim")
 	must(t, os.WriteFile(shim, []byte("#!/bin/sh\nexit 0\n"), 0o755))
@@ -79,9 +86,13 @@ func newDaemon(t testing.TB, client *http.Client) *daemon {
 	}
 	d := &daemon{t: t, home: home, layout: launch.Layout{Root: filepath.Join(home, ".appkatalog")}, clock: &clock{now: time.Now().UTC()}}
 	var err error
-	d.s, err = service.New(service.Options{Layout: d.layout, Home: home, Shim: shim, HTTP: client, Downloads: client, Now: d.clock.Now,
+	options := service.Options{Layout: d.layout, Home: home, Shim: shim, HTTP: client, Downloads: client, Now: d.clock.Now,
 		GOOS: "linux", GOARCH: "amd64", OSVersion: func() string { return "6.12.1" },
-		Desktop: desktop.ForHome(home)})
+		Desktop: desktop.ForHome(home)}
+	if change != nil {
+		change(&options)
+	}
+	d.s, err = service.New(options)
 	must(t, err)
 	t.Cleanup(d.s.Close)
 	return d
@@ -1128,4 +1139,68 @@ func TestRemoveVersion(t *testing.T) {
 	if rows, _ := d.s.Catalogue(background, akapi.Filter{Installed: true}); len(rows) != 1 || rows[0].Active != "2.0" {
 		t.Fatalf("the installed 2.0 after its app left the registry: %+v", rows)
 	}
+}
+
+// TestUIsAndLibraries: the rows carry the app's UIs (its commands' ui
+// roles, in Run's order) before and after the install; a release's system
+// library missing here is in the row with this system's command, the
+// install is refused with the same words, and once the library is there
+// Retry (the install again) installs (spec 2.3, 5.1; the owner,
+// 2026-11-26).
+func TestUIsAndLibraries(t *testing.T) {
+	w := newWorld(t)
+	library := map[string]any{"name": "libnothere", "file": "libnothere.so.9", "packages": map[string]string{"apt": "libnothere9", "pacman": "nothere"}}
+	w.publish(w.release(app{name: "hello", version: "1.0", seq: 1, menu: true, uis: true}),
+		w.release(app{name: "needy", version: "1.0", seq: 1, libraries: map[string]any{"linux": []any{library}}}))
+	folder := t.TempDir()
+	d := newDaemonWith(t, nil, func(options *service.Options) {
+		options.Libraries = func() syslib.System {
+			return syslib.System{GOOS: "linux", Folders: []string{folder}, Managers: []string{"apt", "pacman"}}
+		}
+	})
+	d.join(w, true)
+	rowOf := func(id string) akapi.Row {
+		t.Helper()
+		rows, err := d.s.Catalogue(background, akapi.Filter{})
+		must(t, err)
+		for _, row := range rows {
+			if row.ID == id {
+				return row
+			}
+		}
+		t.Fatalf("no row %s", id)
+		return akapi.Row{}
+	}
+	uis := func(row akapi.Row) string {
+		var words []string
+		for _, ui := range row.UIs {
+			words = append(words, ui.Kind+"="+ui.Command)
+		}
+		return strings.Join(words, " ")
+	}
+	if got := uis(rowOf("example.com/hello")); got != "gui=hello tui=hello-tui wui=hello-wui" {
+		t.Fatalf("hello's UIs before the install: %q", got)
+	}
+	done(t, d.install(akapi.InstallRequest{ID: "example.com/hello"}))
+	if got := uis(rowOf("example.com/hello")); got != "gui=hello tui=hello-tui wui=hello-wui" {
+		t.Fatalf("hello's UIs installed: %q", got)
+	}
+	if out := d.runs("example.com/hello", "hello-tui", d.home); !strings.Contains(out, "hello tui") {
+		t.Fatalf("hello-tui: %q", out)
+	}
+	if row := rowOf("example.com/hello"); row.Needs != nil {
+		t.Fatalf("hello needs: %+v", row.Needs)
+	}
+
+	needs := rowOf("example.com/needy").Needs
+	want := "App needy needs libnothere (libnothere.so.9), which this system does not have. Install it with: sudo apt install libnothere9, then Retry."
+	if needs == nil || needs.Command != "sudo apt install libnothere9" || needs.Text != want || len(needs.Files) != 1 || needs.Files[0] != "libnothere.so.9" {
+		t.Fatalf("needy's needs: %+v", needs)
+	}
+	refusedWith(t, d.install(akapi.InstallRequest{ID: "example.com/needy"}), want)
+	if len(rowOf("example.com/needy").Installed) != 0 {
+		t.Fatal("installed although its library is missing")
+	}
+	must(t, os.WriteFile(filepath.Join(folder, "libnothere.so.9.1.0"), nil, 0o644))
+	done(t, d.install(akapi.InstallRequest{ID: "example.com/needy"})) // Retry: looked for again
 }

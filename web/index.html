@@ -244,6 +244,12 @@
     .description h1 { font-size: 18px; } .description h2 { font-size: 16px; }
     .facts p { margin: 4px 0; }
     .warnbox { border: 1px solid var(--danger); background: var(--danger-bg); color: var(--danger); padding: 8px 10px; border-radius: var(--radius-sm); margin: 8px 0; }
+    .warnbox.needs { border-color: var(--warn); background: var(--view); color: var(--text); }
+    .warnbox.needs .command code { font-family: ui-monospace, monospace; user-select: all; }
+    /* Run's menu (run.ts): the app's UIs under the Run button */
+    .menu { position: fixed; z-index: 20; display: flex; flex-direction: column; min-width: 140px; padding: 4px; background: var(--view); color: var(--text); border: var(--border-width, 1px) solid var(--line); border-radius: var(--radius-sm); box-shadow: var(--shadow); }
+    .menu-item { text-align: left; border: 0; background: none; color: inherit; padding: 6px 12px; border-radius: var(--radius-sm); font: inherit; cursor: default; }
+    .menu-item:hover, .menu-item:focus { background: var(--select); outline: none; }
     .versions-top { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
     .policy { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
     .version { border-top: 1px solid var(--line); padding: 6px 0; }

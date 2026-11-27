@@ -458,3 +458,57 @@ func TestFleetWindow(t *testing.T) {
 		t.Error("RegistryAllowed")
 	}
 }
+
+// TestUIsAndLibraries: the commands' ui roles and the system libraries
+// (spec 2.3, the owner 2026-11-26) read, and their rules hold.
+func TestUIsAndLibraries(t *testing.T) {
+	both := func(pairs ...string) []byte {
+		data := string(read(t, "apps/codemodify.net/commander.json"))
+		for i := 0; i < len(pairs); i += 2 {
+			if !strings.Contains(data, pairs[i]) {
+				t.Fatalf("%q is not in the example", pairs[i])
+			}
+			data = strings.Replace(data, pairs[i], pairs[i+1], 1)
+		}
+		return []byte(data)
+	}
+	libraries := `"system_libraries": {"linux": [{"name": "libmpv", "file": "libmpv.so.2", "packages": {"apt": "libmpv2", "pacman": "mpv"}}], "windows/amd64": [{"name": "libmpv", "file": "libmpv-2.dll", "packages": {"winget": "shinchiro.mpv"}}]}, "permissions": [`
+	good := both(`"main": true,`, `"main": true, "ui": "gui",`, `"name": "commander-tui",`, `"name": "commander-tui", "ui": "tui",`, `"permissions": [`, libraries)
+	parsed, err := ParseManifest(good, "codemodify.net/commander")
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := parsed.Releases[0]
+	var uis []string
+	for _, command := range release.Commands {
+		if command.UI != "" {
+			uis = append(uis, command.Name+"="+command.UI)
+		}
+	}
+	if strings.Join(uis, " ") != "commander=gui commander-tui=tui" {
+		t.Fatalf("uis %v", uis)
+	}
+	if got := release.LibrariesFor("linux", "arm64"); len(got) != 1 || got[0].Packages["apt"] != "libmpv2" {
+		t.Fatalf("linux: %v", got)
+	}
+	if got := release.LibrariesFor("windows", "amd64"); len(got) != 1 || got[0].File != "libmpv-2.dll" {
+		t.Fatalf("windows/amd64: %v", got)
+	}
+	if got := release.LibrariesFor("darwin", "arm64"); got != nil {
+		t.Fatalf("darwin: %v", got)
+	}
+	for what, data := range map[string][]byte{
+		"a ui not known":          both(`"main": true,`, `"main": true, "ui": "web",`),
+		"two GUIs":                both(`"main": true,`, `"main": true, "ui": "gui",`, `"name": "commander-tui",`, `"name": "commander-tui", "ui": "gui",`),
+		"a manager not known":     both(`"permissions": [`, `"system_libraries": {"linux": [{"name": "x", "file": "libx.so.1", "packages": {"emerge": "x"}}]}, "permissions": [`),
+		"a library file climbing": both(`"permissions": [`, `"system_libraries": {"linux": [{"name": "x", "file": "../libx.so.1"}]}, "permissions": [`),
+		"a library without name":  both(`"permissions": [`, `"system_libraries": {"linux": [{"name": "", "file": "libx.so.1"}]}, "permissions": [`),
+		"a package with a space":  both(`"permissions": [`, `"system_libraries": {"linux": [{"name": "x", "file": "libx.so.1", "packages": {"apt": "x; rm"}}]}, "permissions": [`),
+		"an OS not known":         both(`"permissions": [`, `"system_libraries": {"beos": [{"name": "x", "file": "libx.so.1"}]}, "permissions": [`),
+		"an empty list":           both(`"permissions": [`, `"system_libraries": {"linux": []}, "permissions": [`),
+	} {
+		if _, err := ParseManifest(data, "codemodify.net/commander"); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+}

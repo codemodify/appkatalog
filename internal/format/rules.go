@@ -35,6 +35,8 @@ var (
 	sha256Rule  = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	keyIDRule   = regexp.MustCompile(`^[0-9a-f]{16}$`)
 	schemeRule  = regexp.MustCompile(`^[a-z][a-z0-9+.-]{1,31}$`)
+	libraryRule = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$`)
+	packageRule = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+@/:-]{0,127}$`)
 	mimeRule    = regexp.MustCompile(`^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$`)
 	extRule     = regexp.MustCompile(`^[a-z0-9][a-z0-9_+-]{0,31}$`)
 	minOSRule   = regexp.MustCompile(`^[0-9]{1,9}(\.[0-9]{1,9}){0,3}$`)

@@ -288,6 +288,13 @@ type Row struct {
 	// (a desktop app the UIs can Open).
 	Command string `json:"command,omitempty"`
 	Menu    bool   `json:"menu,omitempty"`
+	// UIs are the app's user interfaces (the commands with a ui role,
+	// spec 2.3) in Run's order, gui, tui, wui: Run starts the one, or
+	// offers a menu of them; none is the main command (Open, as before).
+	UIs []UI `json:"uis,omitempty"`
+	// Needs is the system libraries the version an install takes needs
+	// and this machine has not (spec 5.1), nil when none.
+	Needs *Needs `json:"needs,omitempty"`
 	// PublisherName is the publisher's display name.
 	PublisherName string `json:"publisher_name,omitempty"`
 	// Asks is what a first install of the latest version asks (spec
@@ -296,6 +303,30 @@ type Row struct {
 	// Answers are what the person said at the first install, when
 	// installed.
 	Answers *Answers `json:"answers,omitempty"`
+}
+
+// UI is one of an app's user interfaces.
+type UI struct {
+	// Kind is "gui", "tui" or "wui".
+	Kind string `json:"kind"`
+	// Command is its command's name.
+	Command string `json:"command"`
+}
+
+// Needs is the system libraries missing for an app, and how to install
+// them: appkatalog never does (no sudo of its own); the person runs
+// Command, then Retry checks again.
+type Needs struct {
+	// Libraries are the missing libraries' names ("libmpv").
+	Libraries []string `json:"libraries"`
+	// Files are their files ("libmpv.so.2").
+	Files []string `json:"files"`
+	// Command is the command installing them with this system's package
+	// manager ("sudo apt install libmpv2"), "" when the manifest names
+	// no package for it.
+	Command string `json:"command,omitempty"`
+	// Text is it in words, the same in every UI.
+	Text string `json:"text"`
 }
 
 // Asks are the first install's questions, from the manifest: the file

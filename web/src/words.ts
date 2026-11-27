@@ -148,13 +148,21 @@ export const titleOf = (row: Row): string => row.title || row.id;
 export const detailsTitle = (row: Pick<Row, "id" | "title" | "publisher" | "publisher_name">): string =>
 	`App Katalog - ${row.title || row.id} - ${row.publisher_name || row.publisher}`;
 
-// mainAction is the row's main action (Ctrl+Enter): Install, Update, Open
-// (a desktop app), or none.
+// canRun is whether Run starts something of the app: installed, with a UI
+// declared (spec 2.3's ui roles) or a menu entry (its main command).
+export const canRun = (row: Row): boolean => isInstalled(row) && (!!row.uis?.length || !!row.menu);
+
+// uiWord is a UI's kind in Run's menu, the same in every UI: Window,
+// Terminal, Browser.
+export const uiWord = (kind: string): string => kind === "tui" ? "Terminal" : kind === "wui" ? "Browser" : "Window";
+
+// mainAction is the row's main action (Ctrl+Enter): Install, Update, Run
+// ("open": a UI or a desktop app), or none.
 export function mainAction(row: Row, job: Job | undefined): "install" | "update" | "open" | "cancel" | "" {
 	if (job && !over(job)) return "cancel";
 	if (!isInstalled(row)) return row.latest ? "install" : "";
 	if (row.update) return "update";
-	if (row.menu) return "open";
+	if (row.uis?.length || row.menu) return "open";
 	return "";
 }
 

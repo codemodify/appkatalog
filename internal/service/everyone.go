@@ -32,6 +32,7 @@ type EveryoneApp struct {
 	Installed []string        `json:"installed"`
 	Command   string          `json:"command,omitempty"`
 	Menu      bool            `json:"menu,omitempty"`
+	UIs       []akapi.UI      `json:"uis,omitempty"`
 	App       json.RawMessage `json:"app,omitempty"`
 }
 
@@ -51,7 +52,7 @@ func (thisRef *Service) writeEveryone() {
 		made := EveryoneApp{ID: id, Active: app.Active, Installed: installedVersions(app), App: app.App}
 		if active, ok := app.Versions[app.Active]; ok {
 			main := releaseOf(active).MainCommand()
-			made.Command, made.Menu = main.Name, main.Menu != nil
+			made.Command, made.Menu, made.UIs = main.Name, main.Menu != nil, uisOf(releaseOf(active))
 		}
 		state.Apps = append(state.Apps, made)
 	}
@@ -120,7 +121,7 @@ func (thisRef *Service) forEveryoneOnly(id string) string {
 
 // everyoneRow fills a row with the app installed for everyone.
 func everyoneRow(row *akapi.Row, app EveryoneApp) {
-	row.Installed, row.Active, row.Command, row.Menu = app.Installed, app.Active, app.Command, app.Menu
-	row.Update, row.Asks = false, nil
+	row.Installed, row.Active, row.Command, row.Menu, row.UIs = app.Installed, app.Active, app.Command, app.Menu, app.UIs
+	row.Update, row.Asks, row.Needs = false, nil, nil
 	row.Marks = append(row.Marks, "system")
 }

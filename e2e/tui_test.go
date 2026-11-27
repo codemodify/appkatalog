@@ -295,7 +295,7 @@ func TestTUI(t *testing.T) {
 	// install with Ctrl+Enter: the phases in words in the row, then the
 	// version pair and Open
 	tui.send(t, tuiCtrlEnter)
-	tui.waitFor(t, "installed", "1.0 -> 1.0", "Open")
+	tui.waitFor(t, "installed", "1.0 -> 1.0", "Run")
 	if phases := regexp.MustCompile(`Waiting|Resolving|Downloading|Checking|Unpacking|Linking`).FindAllString(tui.output(), -1); len(phases) == 0 {
 		t.Errorf("no phase was shown while it installed")
 	} else {
@@ -318,7 +318,7 @@ func TestTUI(t *testing.T) {
 	}
 	tui.save("update")
 	tui.send(t, tuiCtrlEnter)
-	tui.waitFor(t, "updated", "2.0 -> 2.0", "Open")
+	tui.waitFor(t, "updated", "2.0 -> 2.0", "Run")
 	tui.waitUntil(t, "Update all gone", func(screen string) bool { return !strings.Contains(screen, "Update all") })
 	if output := u.ok(0, "", "hello"); strings.TrimSpace(output) != "hello 2.0" {
 		t.Fatalf("after the update the shim runs %q", output)

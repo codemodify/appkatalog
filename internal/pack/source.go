@@ -63,6 +63,9 @@ type Source struct {
 	Media       SourceMedia         `json:"media,omitzero"`
 	Permissions []string            `json:"permissions,omitempty"`
 	Data        map[string][]string `json:"data,omitempty"`
+	// SystemLibraries are the system libraries the app needs, per OS or
+	// platform, as the release record carries them (spec 2.3).
+	SystemLibraries map[string][]format.Library `json:"system_libraries,omitempty"`
 }
 
 // SourcePublisher is the publisher's display name and home page; its ID is
@@ -366,6 +369,8 @@ func (thisRef Source) release(app format.AppRecord, version string, seq int64, c
 		Commands:    thisRef.Commands,
 		Permissions: thisRef.Permissions,
 		Data:        thisRef.Data,
+
+		SystemLibraries: thisRef.SystemLibraries,
 	}
 }
 

@@ -191,7 +191,12 @@ func (thisRef *Service) row(id string) (akapi.Row, bool) {
 			if !installed {
 				main := release.MainCommand()
 				row.Command, row.Menu = main.Name, main.Menu != nil
+				row.UIs = uisOf(release)
 				row.Asks = asksOf(release, lang)
+			}
+			if !installed || row.Policy != akapi.PolicyHold && app.Versions[app.Active] != nil && release.Seq > app.Versions[app.Active].Seq {
+				// what an install or the update takes needs
+				row.Needs = thisRef.needsOf(row.Title, release, false)
 			}
 			row.Approved = registry.Approved(source.parsed.Manifest.Versions[i], release, source.registry.verified.Body.Registry.ID, thisRef.approvalKeys(source.registry))
 			if installed && row.Policy != akapi.PolicyHold {
@@ -220,6 +225,7 @@ func (thisRef *Service) row(id string) (akapi.Row, bool) {
 		if active, ok := app.Versions[app.Active]; ok {
 			main := releaseOf(active).MainCommand()
 			row.Command, row.Menu = main.Name, main.Menu != nil
+			row.UIs = uisOf(releaseOf(active))
 		}
 	}
 	if rules := thisRef.machineRules(); rules != nil {
