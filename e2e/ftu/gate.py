@@ -512,8 +512,20 @@ Start-ScheduledTask -TaskName '{task}'
     say(f"{system} {method}: the gate runs in the desktop session (offline)")
     deadline = time.time() + 3 * 3600
     text = ""
+    # the libmpv check asks for every copy of libmpv-2.dll to be taken away and put back,
+    # which needs an administrator (Chocolatey's folder): done here over SSH
+    folders = ["$env:LOCALAPPDATA\\Programs\\mpv.net", "$env:ProgramFiles\\mpv.net", "$env:ProgramData\\chocolatey\\lib\\mpvnet.portable\\tools"]
+    listed = ",".join(f'"{f}"' for f in folders)
+    hide = (f"$users = Get-ChildItem C:\\Users -Directory | ForEach-Object {{ \"$($_.FullName)\\AppData\\Local\\Programs\\mpv.net\" }}; "
+            f"$all = @({listed}) + $users; foreach ($d in $all) {{ $f = Join-Path $d 'libmpv-2.dll'; if (Test-Path -LiteralPath $f) {{ Rename-Item -LiteralPath $f -NewName 'libmpv-2.dll.ftu-hidden'; $f }} }}")
+    show = ("Get-ChildItem C:\\Users,C:\\ProgramData\\chocolatey,\"C:\\Program Files\\mpv.net\" -Recurse -Filter 'libmpv-2.dll.ftu-hidden' -ErrorAction SilentlyContinue -Depth 6 | "
+            "ForEach-Object { Rename-Item -LiteralPath $_.FullName -NewName 'libmpv-2.dll'; $_.FullName }")
     while time.time() < deadline:
         time.sleep(20)
+        for what, script in (("hide", hide), ("show", show)):
+            if vm_sh(system, f"if exist {root}\\libs-{what}.req echo yes", timeout=120).stdout.strip() == "yes":
+                done = powershell(system, script)
+                powershell(system, f"Remove-Item {root}\\libs-{what}.req; Set-Content {root}\\libs-{what}.done @'\n{done.stdout.strip()}\n'@")
         text = vm_sh(system, f"type {root}\\results.txt", timeout=120).stdout
         if text.strip().endswith("done"):
             break

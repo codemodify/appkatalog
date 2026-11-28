@@ -33,7 +33,7 @@ note() { put "note $*"; }
 notrun() { put "notrun $*"; }
 check() { # what command...
 	what=$1; shift
-	if out=$("$@" 2>&1); then ok "$what"; else bad "$what: $(printf '%s' "$out" | tail -n 6 | tr '\n' ' ' | cut -c1-600)"; fi
+	if out=$("$@" 2>&1); then ok "$what"; else bad "$what: $(printf '%s' "$out" | tail -n 6 | tr '\n' ' ' | cut -c1-600)"; return 1; fi
 }
 
 prefix=/usr
@@ -213,6 +213,16 @@ package_files() { # name: its files
 	pkg) pkg info -l "$1" | sed -n 's/^[[:space:]]*\(\/.*\)/\1/p' ;;
 	esac 2>/dev/null
 }
+if [ "$U" = root ]; then
+	# root is the person here (no sudo): an earlier round's App Katalog of root's
+	# (a self-updated copy, a branded edition, its crontab line) taken away first
+	pkill -f '/root/\.appkatalog/' 2>/dev/null; pkill -x appkatalogd 2>/dev/null
+	if crontab -l 2>/dev/null | grep -q appkatalog; then
+		crontab -l 2>/dev/null | grep -v appkatalog | crontab - 2>/dev/null
+		note "setup: an earlier round's App Katalog of root's taken away (its crontab line, folders)"
+	fi
+	rm -rf /root/.appkatalog /root/.data/appkatalog /root/.data/appkatalog-gui* /root/.config/appkatalog
+fi
 newuser
 packages >"$ROOT/packages-before.txt"
 scan "$ROOT/base.txt"
@@ -454,7 +464,8 @@ done <"$ROOT/apps.txt"
 mkdir -p "$ROOT/logs/appkatalog" && cp -R "$UHOME/.data/appkatalog/logs" "$ROOT/logs/appkatalog/" 2>/dev/null; cp /tmp/ftu-*.log "$ROOT/logs/" 2>/dev/null
 pkill -u "$U" -f appkatalog-gui 2>/dev/null
 sleep 1
-check "uninstall appkatalog: appkatalog uninstall (the person's part: apps, service, PATH, folders)" as "appkatalog uninstall"
+check "uninstall appkatalog: appkatalog uninstall (the person's part: apps, service, PATH, folders)" as "appkatalog uninstall" ||
+	note "uninstall appkatalog: the CLI that ran: $(as 'command -v appkatalog; appkatalog --version; ls -l $(command -v appkatalog)' 2>&1 | tr '\n' ' ' | cut -c1-300); the edition's copies: $(ls -d $UHOME/.appkatalog/apps/*/* 2>/dev/null | tr '\n' ' ' | cut -c1-200)"
 check "uninstall appkatalog: the OS package removed ($PM$([ "$METHOD" = script ] && echo '; the script installed it'))" remove_package
 sleep 2
 for p in Xvfb openbox; do pkill -u "$U" -x $p 2>/dev/null; done

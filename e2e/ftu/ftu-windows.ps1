@@ -124,15 +124,21 @@ function StopApp($a) { foreach ($p in @($a.Gui, $a.Tui, $a.Wui)) { if ($p) { Pro
 foreach ($a in $Apps) {
 	$n = $a.Name
 	if ($a.Libs -eq '1') {
-		# libmpv-2.dll: where mpv.net put it, taken away for the check (winget needs the network, offline here)
-		$dirs = @("$env:LOCALAPPDATA\Programs\mpv.net", "$env:ProgramFiles\mpv.net")
-		$hidden = @()
-		foreach ($d in $dirs) { if (Test-Path "$d\libmpv-2.dll") { Rename-Item -LiteralPath $d -NewName 'mpv.net-ftu-hidden'; $hidden += $d } }
+		# libmpv-2.dll: every copy in the folders the manifest names (mpv.net's per user and
+		# per machine, Chocolatey's mpvnet.portable) taken away for the check, by the
+		# gate over SSH (the person here is no administrator; winget needs the network)
+		function LibsAsk([string]$what) {
+			Remove-Item (Join-Path $Root "libs-$what.done") -ErrorAction SilentlyContinue
+			Set-Content (Join-Path $Root "libs-$what.req") 'x'
+			for ($i = 0; $i -lt 120; $i++) { if (Test-Path (Join-Path $Root "libs-$what.done")) { return (Get-Content (Join-Path $Root "libs-$what.done") -Raw) }; Start-Sleep -Seconds 1 }
+			return ''
+		}
+		$hidden = @((LibsAsk 'hide') -split "`r?`n" | Where-Object { $_ -match 'libmpv' })
 		$r = Ak @('install', $a.Id)
 		if ($r.Code -ne 0 -and $r.Out -like '*winget install --exact --id mpv.net*') { Ok "syslibs ${n}: without libmpv the install is refused and says: winget install --exact --id mpv.net" }
 		else { Bad "syslibs ${n}: without libmpv: exit $($r.Code), want a refusal with winget install --exact --id mpv.net: $(Cut $r.Out)" }
 		if ($hidden.Count -gt 0) {
-			foreach ($d in $hidden) { Rename-Item -LiteralPath ((Split-Path $d) + '\mpv.net-ftu-hidden') -NewName (Split-Path $d -Leaf) }
+			LibsAsk 'show' | Out-Null
 			Note "syslibs ${n}: mpv.net put back by hand (winget install needs the network; it was installed in this VM before)"
 			$r = Ak @('install', $a.Id)
 			Check "syslibs ${n}: Retry: the install passes once libmpv is there$(if ($r.Code -ne 0) { ': ' + (Cut $r.Out) })" { $r.Code -eq 0 }
