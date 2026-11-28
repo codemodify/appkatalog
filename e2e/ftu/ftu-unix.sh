@@ -328,7 +328,8 @@ app_step() { # id gui tui wui daemon libs
 	if [ "$name" = commander ]; then
 		i=0
 		while ! upids "/commander-plugins( |\$)" >/dev/null && [ $i -lt 15 ]; do sleep 1; i=$((i + 1)); done
-		sources=$(pgrep -u "$U" -af "/commander-plugins( |\$)" 2>/dev/null | awk '{print $3}' | sort -u | tr '\n' ' ')
+		# ps, not pgrep -a: FreeBSD's -a adds ancestors, it prints no arguments
+		sources=$(ps -U "$U" -o args= 2>/dev/null | grep -E "/commander-plugins( |\$)" | awk '{print $2}' | sort -u | tr '\n' ' ')
 		if echo "$sources" | grep -qw zip; then ok "run commander: its archive and remote sources run (commander-plugins by name: $sources)"
 		else bad "run commander: no commander-plugins sources running (seen: '$sources')"; fi
 	fi
