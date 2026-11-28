@@ -252,12 +252,13 @@ foreach ($a in $Apps) {
 	$appDir = Join-Path $AkRoot ("apps\" + ($a.Id -replace '/', '\'))
 	if (-not (Test-Path $appDir)) { NotRun "update ${n}: not installed"; continue }
 	$pass = Join-Path $Root 'vault-pass.txt'
-	function Sv([string[]]$a) {
+	function SecretVault([string[]]$a) {
 		$env:Path = FreshPath
 		$o1 = Join-Path $Root 'sv-out.txt'; $o2 = Join-Path $Root 'sv-err.txt'; $in = Join-Path $Root 'sv-in.txt'
 		Set-Content -Path $in -Value '' -NoNewline
 		$exe = (Get-Command secretvault.exe -ErrorAction SilentlyContinue).Source
 		if (-not $exe) { return @{ Out = 'secretvault.exe is not on Path'; Code = 127 } }
+		# (named in full: 'sv' is PowerShell's alias of Set-Variable, and an alias wins over a function)
 		# not -Wait: that waits for the secretvaultd it starts too; the handle taken at once, or ExitCode reads empty
 		$p = Start-Process -FilePath $exe -ArgumentList ($a | ForEach-Object { '"' + $_ + '"' }) -PassThru -NoNewWindow -RedirectStandardOutput $o1 -RedirectStandardError $o2 -RedirectStandardInput $in
 		$null = $p.Handle
@@ -270,7 +271,7 @@ foreach ($a in $Apps) {
 	if ($n -eq 'secretvault') {
 		# the person's vault, with an item, before the update (the owner's first real user)
 		Set-Content -Path $pass -Value 'ftu gate passphrase, not a secret' -Encoding ASCII -NoNewline
-		$v = Sv @('init', '--passphrase-file', $pass)
+		$v = SecretVault @('init', '--passphrase-file', $pass)
 		if ($v -isnot [hashtable]) { Note "update secretvault: init's helper gave $(if ($null -eq $v) { 'nothing' } else { $v.GetType().FullName + ': ' + (Cut ($v | Out-String)) })" }
 		Note "update secretvault: after init, its programs: $((Get-CimInstance Win32_Process -Filter "Name like 'secretvault%'" | ForEach-Object { $_.Name + ' ' + $_.ExecutablePath }) -join '; '); the daemon's log: $(Cut ((Get-Content "$Home_\.data\secretvault\secretvaultd.log" -Tail 8 -ErrorAction SilentlyContinue) -join ' | ') 600); sv-out/err: $(Cut ((Get-Content (Join-Path $Root 'sv-out.txt'), (Join-Path $Root 'sv-err.txt') -ErrorAction SilentlyContinue) -join ' | '))"
 		Check "update secretvault: a vault made before the update (secretvault init)$(if ($v.Code -ne 0) { ': ' + (Cut $v.Out) })" { $v.Code -eq 0 }
@@ -284,10 +285,10 @@ foreach ($a in $Apps) {
 	$got = if (Test-Path $active) { (Get-Content $active -TotalCount 1).Trim() } else { '' }
 	if ($got -eq $V2) { Ok "update ${n}: $V2 active" } else { Bad "update ${n}: active '$got', want ${V2}: $(Cut $r.Out 300)" }
 	if ($n -eq 'secretvault') {
-		Sv @('lock', '--all') | Out-Null
+		SecretVault @('lock', '--all') | Out-Null
 		Procs $a.Daemon | Stop-Process -Force -ErrorAction SilentlyContinue
 		Start-Sleep -Seconds 2
-		$v = Sv @('get', '--passphrase-file', $pass, 'ftu-item')
+		$v = SecretVault @('get', '--passphrase-file', $pass, 'ftu-item')
 		if ($v.Out.Trim() -eq 'ftu-item-42') { Ok "update secretvault: after the update $V2 opens the vault, the item intact" } else { Bad "update secretvault: after the update the item reads: $(Cut $v.Out 200)" }
 	}
 	$r = RunUI $a.Id 'gui'
