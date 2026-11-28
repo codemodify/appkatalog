@@ -185,7 +185,7 @@ scan() { # file
 		find / -xdev \( -path /proc -o -path /sys -o -path /dev -o -path /run -o -path /tmp -o -path /var/tmp -o -path /var/log \
 			-o -path /var/cache -o -path /var/lib/apt -o -path /var/lib/dpkg -o -path /var/lib/pacman -o -path /var/db/pkg \
 			-o -path /var/lib/systemd -o -path /var/db/freebsd-update -o -path "$ROOT" -o -path /root/.cache -o -path /var/mail \
-			-o -path /var/spool/mail \) -prune -o -print 2>/dev/null
+			-o -path /var/spool/mail -o -path /var/db/entropy \) -prune -o -print 2>/dev/null
 		crontab -u "$U" -l 2>/dev/null | sed 's/^/crontab: /'
 	} | sort >"$1"
 }

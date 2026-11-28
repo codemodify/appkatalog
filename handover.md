@@ -830,6 +830,54 @@ the daemon's own numeric parts today).
 - R394 (tray icon sizes; app side: the 32 px vector mark, gui/icon.go) and
   R395 (the Windows tray shows no program icon), 2026-11-22, next release.
 
+## The first-time-user gate (release plan phase 6; 2026-11-27)
+- **Tool:** `e2e/ftu/gate.py build|stage|run|summary` (its docstring is the
+  manual): each suite app's build-all.sh (media-player-video's cgo daemon
+  by its build-native.py), the suite registry from each app's own
+  appkatalog-app.json and dist/ at 0.0.1 and 0.0.2 signed with throwaway
+  keys (out/keys, never committed), App Katalog's downloads by
+  self-release.sh for each system's site (file://); then per system and
+  method (package: the OS package by root, then its first start; script:
+  appkatalog.sh / .ps1 pointed at the local site) in the VM offline, its
+  qcow2 overlay snapshotted before and restored after (`qemu-img snapshot`,
+  under the VM's lock): install each app, Run's Window (its window by pid,
+  its daemon), Terminal and Browser (e2e/ftu/fturun: the UIs' own Run code,
+  open.Choose + open.Installed), libmpv refused with the command then
+  installed from the package cache and Retry, update to 0.0.2, remove
+  --data, `appkatalog uninstall`, the package removed, leftovers against a
+  baseline. ftu-unix.sh (desk, arch, fbsd), ftu-windows.ps1 (w11, in the
+  desktop session), ftu-mac.sh (the Mac, a scratch home, no sudo). Results
+  `OUT/results/<system>-<method>.txt`, `OUT/summary.txt`, pictures and the
+  apps' logs in `OUT/shots/`.
+- Run: `FTU_OUT=<scratch> python3 e2e/ftu/gate.py all --cef <relocatable CEF>`
+  (one VM at a time; the Mac independent).
+- **Fixed by it:** f9f1593 (remove stops the app's running programs
+  first: every suite daemon kept running from its deleted folder),
+  b9cf26a (`appkatalog uninstall`: nothing undid setup; the package's
+  removal cannot reach a home), 422dae6 (macOS /private/tmp), 017fb1b
+  (secretvaultd is not dumpable: known by its command line), a0ba136
+  (Run starts the app attached where a job refuses a detached start),
+  5c790f8 (Windows shim: its job allows breakaway, so a WUI's server or a
+  GUI's daemon outlives the shim), c66f43e (`uninstall` keeps the apps'
+  data unless --data: a vault is never lost unasked); secretvault 35443e0
+  (its Windows socket folder is data). Framework: R412 (the MIME database
+  left; fixed 1e919bc, b3739c8), R413 (Windows: empty .<ext> keys left in
+  HKCU\Software\Classes; filed), R414 (FreeBSD: mimeinfo.cache left;
+  filed); R412 closed (desk: ~/.local/share/mime gone).
+- **secretvault (the owner's first real user):** the gate makes a vault
+  with an item before the update and reads it with the new version after;
+  removal as the UIs offer it ("Also delete its data" off) keeps
+  ~/.data/secretvault (vault) and ~/.config/secretvault; the CLI's
+  `remove` asks nothing and keeps data unless --data; `uninstall` the same.
+- **Open:** commander's packages carry no plugins/ links
+  (commander-plugin-fs-*), so an installed commander has no archive or
+  remote sources on any system (commanderd logs "the plugin folder ...
+  cannot find"); build-all.sh could make them (tar keeps hard links, zip
+  copies them: about 12 copies on Windows), or commanderd could start
+  commander-plugins by name: commander's call. The Windows gate runs in a
+  Task Scheduler job: the shim fix's effect on the WUI's server there is
+  what the w11 rerun checks.
+
 ## Next steps
 0. For the next release (the owner, 2026-11-21): system requirements
    declared in the manifest (media-player-video's daemon needs libmpv on
