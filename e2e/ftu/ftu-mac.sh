@@ -123,7 +123,7 @@ while IFS='|' read -r id gui tui wui daemon libs; do
 	fi
 	if [ "$name" = commander ]; then
 		sleep 3
-		sources=$(pgrep -af "$H/.appkatalog/.*/commander-plugins( |\$)" 2>/dev/null | awk '{print $3}' | sort -u | tr '\n' ' ')
+		sources=$(ps -axo command= | grep "$H/.appkatalog/.*/commander-plugins " | grep -v grep | awk '{print $2}' | sort -u | tr '\n' ' ')
 		echo "$sources" | grep -qw zip && ok "run commander: its archive and remote sources run ($sources)" || bad "run commander: no commander-plugins sources running ('$sources')"
 	fi
 	if [ -n "$tui" ]; then
