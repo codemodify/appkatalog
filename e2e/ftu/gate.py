@@ -270,7 +270,7 @@ def stage(out, platforms, cef):
         if registry.exists():
             shutil.rmtree(registry)
         suite_keys = keys / "suite"
-        pk(packager, "registry", "init", registry, "suite.ftu", "--url", base + "suite/", "--name", "The suite (first-time-user gate)")
+        pk(packager, "registry", "init", registry, "codemodify.net", "--url", base + "suite/", "--name", "codemodify (first-time-user gate)")
         pk(packager, "registry", "keyring", registry, "--root", suite_keys / "root.key", "--index",
            (suite_keys / "index.pub").read_text().strip(), "--approval", (suite_keys / "approval.pub").read_text().strip())
         builds = folder / "builds"
@@ -303,6 +303,21 @@ def stage(out, platforms, cef):
                 shutil.rmtree(folder / name)
             shutil.copytree(registry, folder / name)
         report.append(f"ok   stage suite registry {key}: {len(staged)} apps at {V1} and {V2}: {' '.join(staged)}")
+    # appkatalog's registry (appkatalog.net's) lists the suite's (codemodify.net's) in its
+    # directory (spec 2.4): the suite's proof file names it, the listing checked from the staged copy
+    for system, spec in SYSTEMS.items():
+        if spec["platform"] not in platforms:
+            continue
+        folder = out / "stage" / stage_key(system)
+        own = folder / "ak" / AK_VERSION / "registry"
+        if not own.exists() or not (folder / "suite-v1").exists():
+            continue
+        proof = folder / "suite-proof.json"
+        shutil.copy(keys / "suite" / "proof.json", proof)
+        pk(packager, "registry", "proof", folder / "registry", "--proof", proof)
+        pk(packager, "registry", "directory-add", own, site_url(system) + "suite/", "--proof", proof, "--from", folder / "suite-v1")
+        pk(packager, "registry", "build", own, "--index-key", keys / "appkatalog" / "index.key")
+        report.append(f"ok   stage directory {stage_key(system)}: appkatalog's registry lists codemodify.net's")
     (out / "stage.txt").write_text("\n".join(report) + "\n")
     print("\n".join(report))
 

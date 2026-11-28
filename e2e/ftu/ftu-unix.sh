@@ -276,8 +276,19 @@ if [ "$METHOD" = package ]; then
 	# the person adds the suite's registry in Settings (its URL and key, the publisher's page gives them); here by the CLI
 	:
 fi
-check "registry: add the suite registry (as Settings' Add does)" as "appkatalog registry add $SITE/suite/ --key $(cat "$ROOT/suite-root.pub")"
-check "registry: the suite's apps are listed" as "appkatalog list | grep -q codemodify.net/ || appkatalog search '' | grep -q codemodify.net/"
+# nothing added by hand: the edition's own registry (baked in) lists codemodify.net's in its directory (spec 2.4)
+i=0
+until as "appkatalog registry list" 2>/dev/null | grep -q "codemodify.net.*listed by" || [ $i -ge 90 ]; do
+	[ $((i % 30)) != 15 ] || as "appkatalog registry refresh" >/dev/null 2>&1
+	sleep 2; i=$((i + 2))
+done
+if as "appkatalog registry list" 2>/dev/null | grep -q "codemodify.net.*listed by"; then
+	ok "registry: a fresh App Katalog has codemodify.net's registry through appkatalog.net's directory ($(as "appkatalog registry list" | grep codemodify.net | tr -s ' ' | cut -c1-120))"
+else
+	bad "registry: codemodify.net's registry not listed through the directory in 90 s: $(as "appkatalog registry list" 2>&1 | tr '\n' ' ' | cut -c1-300)"
+	check "registry: the suite registry added by hand instead (as Settings' Add does)" as "appkatalog registry add $SITE/suite/ --key $(cat "$ROOT/suite-root.pub")"
+fi
+check "registry: the suite's apps are found (appkatalog search hello world: the merged search)" as "appkatalog list | grep -q codemodify.net/"
 
 # ---- 2. each app: install, Run (GUI and daemon), Terminal, Browser, system libraries ----
 app_step() { # id gui tui wui daemon libs
@@ -313,6 +324,13 @@ app_step() { # id gui tui wui daemon libs
 		if named "$daemon" >/dev/null; then ok "run $name: its daemon $daemon started with the GUI"
 		elif [ -z "$XDISPLAY" ]; then notrun "run $name: its daemon with the GUI: no display, no GUI here (the Terminal and Browser entries start it below)"
 		else bad "run $name: no $daemon running with the GUI"; fi
+	fi
+	if [ "$name" = commander ]; then
+		i=0
+		while ! upids "/commander-plugins( |\$)" >/dev/null && [ $i -lt 15 ]; do sleep 1; i=$((i + 1)); done
+		sources=$(pgrep -u "$U" -af "/commander-plugins( |\$)" 2>/dev/null | awk '{print $3}' | sort -u | tr '\n' ' ')
+		if echo "$sources" | grep -qw zip; then ok "run commander: its archive and remote sources run (commander-plugins by name: $sources)"
+		else bad "run commander: no commander-plugins sources running (seen: '$sources')"; fi
 	fi
 	# Run's Terminal
 	if [ -n "$tui" ]; then

@@ -71,7 +71,17 @@ upids() { pgrep -f "$ROOT/home/.appkatalog/.*/($(printf %s "$1" | tr , '|'))( |\
 
 check "install appkatalog: appkatalog setup --no-service (no launchd agent: the owner's login items untouched)" as "appkatalog setup --no-service --no-path"
 check "install appkatalog: the daemon answers" as "appkatalog daemon start >/dev/null 2>&1; sleep 2; appkatalog daemon status"
-check "registry: add the suite registry" as "appkatalog registry add file://$ROOT/site/suite/ --key $(cat "$ROOT/suite-root.pub")"
+i=0
+until as "appkatalog registry list" 2>/dev/null | grep -q "codemodify.net.*listed by" || [ $i -ge 90 ]; do
+	[ $((i % 30)) != 15 ] || as "appkatalog registry refresh" >/dev/null 2>&1
+	sleep 2; i=$((i + 2))
+done
+if as "appkatalog registry list" 2>/dev/null | grep -q "codemodify.net.*listed by"; then
+	ok "registry: a fresh App Katalog has codemodify.net's registry through appkatalog.net's directory"
+else
+	bad "registry: codemodify.net's registry not listed through the directory in 90 s"
+	check "registry: the suite registry added by hand instead" as "appkatalog registry add file://$ROOT/site/suite/ --key $(cat "$ROOT/suite-root.pub")"
+fi
 check "registry: the suite's apps are listed" as "appkatalog list | grep -q codemodify.net/"
 
 while IFS='|' read -r id gui tui wui daemon libs; do
@@ -94,6 +104,11 @@ while IFS='|' read -r id gui tui wui daemon libs; do
 	if [ -n "$daemon" ]; then
 		i=0; while ! upids "$daemon" >/dev/null && [ $i -lt 20 ]; do sleep 1; i=$((i + 1)); done
 		upids "$daemon" >/dev/null && ok "run $name: its daemon $daemon started with the GUI" || bad "run $name: no $daemon with the GUI"
+	fi
+	if [ "$name" = commander ]; then
+		sleep 3
+		sources=$(pgrep -af "$H/.appkatalog/.*/commander-plugins( |\$)" 2>/dev/null | awk '{print $3}' | sort -u | tr '\n' ' ')
+		echo "$sources" | grep -qw zip && ok "run commander: its archive and remote sources run ($sources)" || bad "run commander: no commander-plugins sources running ('$sources')"
 	fi
 	if [ -n "$tui" ]; then
 		if out=$(as "$ROOT/ftu-run $id tui" 2>&1); then ok "run $name: Run (Terminal) (a stand-in terminal)"; else bad "run $name: Run (Terminal): $(echo "$out" | tail -n 2 | tr '\n' ' ')"; fi

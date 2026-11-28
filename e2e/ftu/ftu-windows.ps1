@@ -154,10 +154,21 @@ Check "install appkatalog: a new session finds appkatalog.exe on Path" { $env:Pa
 $s = Ak @('daemon', 'status')
 Check "install appkatalog: the daemon answers (appkatalog daemon status)$(if ($s.Code -ne 0) { ': ' + (Cut $s.Out 200) })" { $s.Code -eq 0 }
 Check 'install appkatalog: a new session has .appkatalog\bin on Path' { (FreshPath) -like '*\.appkatalog\bin*' }
-$key = (Get-Content (Join-Path $Root 'suite-root.pub') -Raw).Trim()
-$r = Ak @('registry', 'add', "$Site/suite/", '--key', $key)
-Check "registry: add the suite registry (as Settings' Add does)$(if ($r.Code -ne 0) { ': ' + (Cut $r.Out) })" { $r.Code -eq 0 }
-Check 'registry: the suite apps are listed' { (Ak @('list')).Out -like '*codemodify.net/*' }
+# nothing added by hand: the edition's own registry (baked in) lists codemodify.net's in its directory (spec 2.4)
+$listed = $false
+for ($i = 0; $i -lt 45 -and -not $listed; $i++) {
+	if ($i % 15 -eq 7) { Ak @('registry', 'refresh') | Out-Null }
+	$listed = (Ak @('registry', 'list')).Out -match 'codemodify\.net.*listed by'
+	if (-not $listed) { Start-Sleep -Seconds 2 }
+}
+if ($listed) { Ok "registry: a fresh App Katalog has codemodify.net's registry through appkatalog.net's directory" }
+else {
+	Bad "registry: codemodify.net's registry not listed through the directory in 90 s: $(Cut (Ak @('registry', 'list')).Out 300)"
+	$key = (Get-Content (Join-Path $Root 'suite-root.pub') -Raw).Trim()
+	$r = Ak @('registry', 'add', "$Site/suite/", '--key', $key)
+	Check "registry: the suite registry added by hand instead$(if ($r.Code -ne 0) { ': ' + (Cut $r.Out) })" { $r.Code -eq 0 }
+}
+Check 'registry: the suite apps are found (the merged search)' { (Ak @('list')).Out -like '*codemodify.net/*' }
 
 # ---- 2. each app ----
 $Apps = Get-Content (Join-Path $Root 'apps.txt') | Where-Object { $_ } | ForEach-Object {
@@ -201,6 +212,12 @@ foreach ($a in $Apps) {
 	Start-Sleep -Seconds 2
 	Shot "$n-1-gui"
 	if ($a.Daemon) { Check "run ${n}: its daemon $($a.Daemon) started with the GUI" { WaitProc $a.Daemon 20 } }
+	if ($n -eq 'commander') {
+		Start-Sleep -Seconds 5
+		$sources = @(Get-CimInstance Win32_Process -Filter "Name = 'commander-plugins.exe'" -ErrorAction SilentlyContinue | ForEach-Object { ($_.CommandLine -split ' ')[-1] } | Sort-Object -Unique)
+		if ($sources -contains 'zip') { Ok "run commander: its archive and remote sources run (commander-plugins by name: $($sources -join ' '))" }
+		else { Bad "run commander: no commander-plugins sources running (seen: '$($sources -join ' ')')" }
+	}
 	if ($a.Tui) {
 		$r = RunUI $a.Id 'tui'
 		Check "run ${n}: Run (Terminal)$(if ($r.Code -ne 0) { ': ' + (Cut $r.Out) })" { $r.Code -eq 0 }
