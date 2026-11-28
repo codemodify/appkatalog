@@ -190,6 +190,16 @@ func (thisRef *Service) AddRegistry(ctx context.Context, request akapi.AddRegist
 	defer thisRef.lock.Unlock()
 	for _, existing := range thisRef.registries.Registries {
 		if existing.ID == state.ID || existing.URL == state.URL {
+			if existing.ID == state.ID && existing.URL == state.URL && existing.Root == state.Root {
+				// the same registry under the same root: added already (by the
+				// edition's default, an install script, the user), so done; asked
+				// to follow, it follows from now on
+				if request.Follow && !existing.Follow {
+					existing.Follow = true
+					thisRef.save("registries.json")
+				}
+				return thisRef.registryRow(existing), nil
+			}
 			return akapi.Registry{}, fmt.Errorf("the registry %s (%s) is added already", existing.ID, existing.URL)
 		}
 	}

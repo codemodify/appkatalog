@@ -207,3 +207,23 @@ func waitRegistry(t *testing.T, d *daemon, id string, ready func(akapi.Registry)
 	t.Fatalf("no registry %s ready in 30 s: %+v", id, rows)
 	return akapi.Registry{}
 }
+
+// TestAddRegistryTwice: the same registry under the same root added again
+// (the edition's default and an install script at once) is no error; under
+// another root it is refused.
+func TestAddRegistryTwice(t *testing.T) {
+	w := newWorld(t)
+	w.build()
+	d := newDaemon(t, nil)
+	_, err := d.s.AddRegistry(background, akapi.AddRegistryRequest{URL: w.url, Key: w.rootKey()})
+	must(t, err)
+	again, err := d.s.AddRegistry(background, akapi.AddRegistryRequest{URL: w.url, Key: w.rootKey(), Follow: true})
+	must(t, err)
+	if !again.Follow {
+		t.Fatalf("added again with follow: %+v", again)
+	}
+	other := newWorld(t)
+	if _, err := d.s.AddRegistry(background, akapi.AddRegistryRequest{URL: w.url, Key: other.rootKey()}); err == nil {
+		t.Fatal("the same URL under another root key was accepted")
+	}
+}
