@@ -416,12 +416,28 @@ while IFS='|' read -r id gui tui wui daemon libs; do
 	[ -n "$id" ] || continue
 	name=${id#*/}
 	[ -d "$UHOME/.appkatalog/apps/$id" ] || { notrun "update $name: not installed"; continue; }
+	if [ "$name" = secretvault ]; then
+		# the person's vault, with an item, before the update (the owner's first real user)
+		echo 'ftu gate passphrase, not a secret' >"$ROOT/vault-pass" && chmod 644 "$ROOT/vault-pass"
+		check "update secretvault: a vault made before the update (secretvault init)" as "secretvault init --passphrase-file $ROOT/vault-pass"
+		check "update secretvault: an item stored in it" as "printf ftu-item-42 | secretvault set --passphrase-file $ROOT/vault-pass ftu-item"
+	fi
 	out=$(as "appkatalog update $id" 2>&1) || true
 	i=0
 	active=$UHOME/.appkatalog/apps/$id/.appkatalog/active
 	while [ "$(cat "$active" 2>/dev/null)" != "$V2" ] && [ $i -lt 60 ]; do sleep 1; i=$((i + 1)); done
 	if [ "$(cat "$active" 2>/dev/null)" = "$V2" ]; then ok "update $name: $V2 active"; else
 		bad "update $name: active $(cat "$active" 2>/dev/null), want $V2: $(echo "$out" | tail -n 3 | tr '\n' ' ' | cut -c1-300)"
+	fi
+	if [ "$name" = secretvault ]; then
+		# the old daemon ended, so the new version's opens the vault
+		as "secretvault lock --all" >/dev/null 2>&1; pkill -u "$U" -f "$(pattern "$daemon")" 2>/dev/null; sleep 2
+		got=$(as "secretvault get --passphrase-file $ROOT/vault-pass ftu-item" 2>&1)
+		if [ "$got" = ftu-item-42 ]; then ok "update secretvault: after the update $V2 opens the vault, the item intact"
+		else bad "update secretvault: after the update the item reads '$(echo "$got" | tail -n 2 | tr '\n' ' ' | cut -c1-200)'"; fi
+		named "$daemon" | head -n 1 | while read -r p; do
+			[ -e "/proc/$p/cmdline" ] && note "update secretvault: its daemon now runs from $(tr '\0' ' ' </proc/$p/cmdline | cut -d' ' -f1 | sed "s|$UHOME|~|")"
+		done
 	fi
 	if out=$(as "$ROOT/ftu-run $id gui" 2>&1); then
 		sleep 4
@@ -441,7 +457,19 @@ while IFS='|' read -r id gui tui wui daemon libs; do
 	name=${id#*/}
 	[ -d "$UHOME/.appkatalog/apps/$id" ] || { notrun "uninstall $name: not installed"; continue; }
 	mkdir -p "$ROOT/logs/$name" && cp "$UHOME/.data/$name/"*.log "$UHOME/.data/$name/"*.out "$ROOT/logs/$name/" 2>/dev/null
-	check "uninstall $name: appkatalog remove --data (the UI's Delete, its data too)" as "appkatalog remove $id --data"
+	if [ "$name" = secretvault ]; then
+		# as the UIs' Remove offers it: "Also delete its data" off; the CLI asks nothing
+		check "uninstall secretvault: appkatalog remove (its data not asked for: the UIs' default)" as "appkatalog remove $id"
+		vault=$(ls -d "$UHOME/.data/secretvault/vaults/default" 2>/dev/null)
+		[ ! -e "$UHOME/.appkatalog/apps/$id" ] && ok "uninstall secretvault: its programs are gone" || bad "uninstall secretvault: its programs stay"
+		if [ -n "$vault" ]; then ok "uninstall secretvault: the vault stays (~/.data/secretvault/vaults/default; ~/.config/secretvault $( [ -d "$UHOME/.config/secretvault" ] && echo stays || echo gone))"
+		else bad "uninstall secretvault: the vault was deleted without --data"; fi
+		# the person's kept vault taken away by hand, so that the leftovers below are App Katalog's alone
+		rm -rf "$UHOME/.data/secretvault" "$UHOME/.config/secretvault"
+		note "uninstall secretvault: the kept vault and settings removed by the gate (the person's choice to keep them)"
+	else
+		check "uninstall $name: appkatalog remove --data (the UI's Delete, its data too)" as "appkatalog remove $id --data"
+	fi
 	left=""
 	[ ! -e "$UHOME/.appkatalog/apps/$id" ] || left="$left ~/.appkatalog/apps/$id"
 	for c in $(ls "$UHOME/.appkatalog/bin" 2>/dev/null); do

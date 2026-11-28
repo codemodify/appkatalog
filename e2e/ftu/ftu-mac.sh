@@ -114,17 +114,34 @@ while IFS='|' read -r id gui tui wui daemon libs; do
 	[ -n "$id" ] || continue
 	name=${id#*/}
 	[ -d "$H/.appkatalog/apps/$id" ] || { notrun "update $name: not installed"; continue; }
+	if [ "$name" = secretvault ]; then
+		echo 'ftu gate passphrase, not a secret' >"$ROOT/vault-pass"
+		check "update secretvault: a vault made before the update" as "secretvault init --passphrase-file $ROOT/vault-pass"
+		check "update secretvault: an item stored in it" as "printf ftu-item-42 | secretvault set --passphrase-file $ROOT/vault-pass ftu-item"
+	fi
 	as "appkatalog update $id" >/dev/null 2>&1
 	active=$H/.appkatalog/apps/$id/.appkatalog/active
 	i=0; while [ "$(cat "$active" 2>/dev/null)" != "$V2" ] && [ $i -lt 60 ]; do sleep 1; i=$((i + 1)); done
 	[ "$(cat "$active" 2>/dev/null)" = "$V2" ] && ok "update $name: $V2 active" || bad "update $name: active $(cat "$active" 2>/dev/null)"
+	if [ "$name" = secretvault ]; then
+		as "secretvault lock --all" >/dev/null 2>&1; pkill -f "$H/.appkatalog/.*/secretvaultd( |\$)" 2>/dev/null; sleep 2
+		got=$(as "secretvault get --passphrase-file $ROOT/vault-pass ftu-item" 2>&1)
+		[ "$got" = ftu-item-42 ] && ok "update secretvault: after the update $V2 opens the vault, the item intact" || bad "update secretvault: the item reads '$(echo "$got" | tail -n 2 | tr '\n' ' ' | cut -c1-200)'"
+	fi
 done <"$ROOT/apps.txt"
 
 while IFS='|' read -r id gui tui wui daemon libs; do
 	[ -n "$id" ] || continue
 	name=${id#*/}
 	[ -d "$H/.appkatalog/apps/$id" ] || { notrun "uninstall $name: not installed"; continue; }
-	check "uninstall $name: appkatalog remove --data" as "appkatalog remove $id --data"
+	if [ "$name" = secretvault ]; then
+		check "uninstall secretvault: appkatalog remove (its data not asked for: the UIs' default)" as "appkatalog remove $id"
+		[ -d "$H/.data/secretvault/vaults/default" ] && ok "uninstall secretvault: the vault stays (~/.data/secretvault/vaults/default)" || bad "uninstall secretvault: the vault was deleted without --data"
+		rm -rf "$H/.data/secretvault" "$H/.config/secretvault"
+		note "uninstall secretvault: the kept vault removed by the gate (the person kept it)"
+	else
+		check "uninstall $name: appkatalog remove --data" as "appkatalog remove $id --data"
+	fi
 	sleep 2
 	left=""
 	[ ! -e "$H/.appkatalog/apps/$id" ] || left="$left ~/.appkatalog/apps/$id"

@@ -188,11 +188,29 @@ foreach ($a in $Apps) {
 	$n = $a.Name
 	$appDir = Join-Path $AkRoot ("apps\" + ($a.Id -replace '/', '\'))
 	if (-not (Test-Path $appDir)) { NotRun "update ${n}: not installed"; continue }
+	$pass = Join-Path $Root 'vault-pass.txt'
+	function Sv([string[]]$args_) { $env:Path = FreshPath; $o = & secretvault.exe @args_ 2>&1 | Out-String; return @{ Out = $o; Code = $LASTEXITCODE } }
+	if ($n -eq 'secretvault') {
+		# the person's vault, with an item, before the update (the owner's first real user)
+		Set-Content -Path $pass -Value 'ftu gate passphrase, not a secret' -Encoding ASCII -NoNewline
+		$v = Sv @('init', '--passphrase-file', $pass)
+		Check "update secretvault: a vault made before the update (secretvault init)$(if ($v.Code -ne 0) { ': ' + (Cut $v.Out) })" { $v.Code -eq 0 }
+		$env:Path = FreshPath
+		$o = 'ftu-item-42' | & secretvault.exe set --passphrase-file $pass ftu-item 2>&1 | Out-String
+		Check "update secretvault: an item stored in it$(if ($LASTEXITCODE -ne 0) { ': ' + (Cut $o) })" { $LASTEXITCODE -eq 0 }
+	}
 	$r = Ak @('update', $a.Id)
 	$active = Join-Path $appDir '.appkatalog\active'
 	for ($i = 0; $i -lt 60; $i++) { if ((Test-Path $active) -and ((Get-Content $active -TotalCount 1).Trim() -eq $V2)) { break }; Start-Sleep -Seconds 1 }
 	$got = if (Test-Path $active) { (Get-Content $active -TotalCount 1).Trim() } else { '' }
 	if ($got -eq $V2) { Ok "update ${n}: $V2 active" } else { Bad "update ${n}: active '$got', want ${V2}: $(Cut $r.Out 300)" }
+	if ($n -eq 'secretvault') {
+		Sv @('lock', '--all') | Out-Null
+		Procs $a.Daemon | Stop-Process -Force -ErrorAction SilentlyContinue
+		Start-Sleep -Seconds 2
+		$v = Sv @('get', '--passphrase-file', $pass, 'ftu-item')
+		if ($v.Out.Trim() -eq 'ftu-item-42') { Ok "update secretvault: after the update $V2 opens the vault, the item intact" } else { Bad "update secretvault: after the update the item reads: $(Cut $v.Out 200)" }
+	}
 	$r = RunUI $a.Id 'gui'
 	$p = $null
 	for ($i = 0; $i -lt 15 -and -not $p; $i++) { Start-Sleep -Seconds 1; $p = Procs $a.Gui | Where-Object { $_.Path -like "*\$V2\*" } }
@@ -206,8 +224,20 @@ foreach ($a in $Apps) {
 	$appDir = Join-Path $AkRoot ("apps\" + ($a.Id -replace '/', '\'))
 	if (-not (Test-Path $appDir)) { NotRun "uninstall ${n}: not installed"; continue }
 	StopApp $a
-	$r = Ak @('remove', $a.Id, '--data')
-	Check "uninstall ${n}: appkatalog remove --data$(if ($r.Code -ne 0) { ': ' + (Cut $r.Out) })" { $r.Code -eq 0 }
+	if ($n -eq 'secretvault') {
+		# as the UIs' Remove offers it: "Also delete its data" off; the CLI asks nothing
+		$r = Ak @('remove', $a.Id)
+		Check "uninstall secretvault: appkatalog remove (its data not asked for: the UIs' default)$(if ($r.Code -ne 0) { ': ' + (Cut $r.Out) })" { $r.Code -eq 0 }
+		Start-Sleep -Seconds 2
+		if (-not (Test-Path $appDir)) { Ok 'uninstall secretvault: its programs are gone' } else { Bad 'uninstall secretvault: its programs stay' }
+		if (Test-Path "$Home_\.data\secretvault\vaults\default") { Ok "uninstall secretvault: the vault stays (.data\secretvault\vaults\default; .config\secretvault $(if (Test-Path "$Home_\.config\secretvault") { 'stays' } else { 'gone' }))" }
+		else { Bad 'uninstall secretvault: the vault was deleted without --data' }
+		Remove-Item -LiteralPath "$Home_\.data\secretvault", "$Home_\.config\secretvault", "$env:LOCALAPPDATA\secretvault" -Recurse -Force -ErrorAction SilentlyContinue
+		Note 'uninstall secretvault: the kept vault, settings and its socket folder removed by the gate (the person kept them)'
+	} else {
+		$r = Ak @('remove', $a.Id, '--data')
+		Check "uninstall ${n}: appkatalog remove --data$(if ($r.Code -ne 0) { ': ' + (Cut $r.Out) })" { $r.Code -eq 0 }
+	}
 	Start-Sleep -Seconds 2
 	$left = @()
 	if (Test-Path $appDir) { $left += ".appkatalog\apps\$($a.Id)" }
