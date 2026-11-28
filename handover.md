@@ -862,7 +862,7 @@ the daemon's own numeric parts today).
   data unless --data: a vault is never lost unasked); secretvault 35443e0
   (its Windows socket folder is data). Framework: R412 (the MIME database
   left; fixed 1e919bc, b3739c8), R413 (Windows: empty .<ext> keys left in
-  HKCU\Software\Classes; filed), R414 (FreeBSD: mimeinfo.cache left;
+  HKCU\Software\Classes; filed), R418 (FreeBSD: mimeinfo.cache left;
   filed); R412 closed (desk: ~/.local/share/mime gone).
 - **secretvault (the owner's first real user):** the gate makes a vault
   with an item before the update and reads it with the new version after;
