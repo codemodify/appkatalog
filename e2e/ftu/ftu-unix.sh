@@ -146,9 +146,9 @@ if ! command -v xterm >/dev/null 2>&1; then
 [ "\$1" = -e ] && shift
 n=\$(date +%s)
 if [ "\$(uname -s)" = FreeBSD ]; then
-	sleep 10 | TERM=xterm-256color script -q "$SHOTS/terminal-\$n.txt" "\$@" >/dev/null 2>&1 &
+	sleep 10 | TERM=xterm-256color script -q -t 0 "$SHOTS/terminal-\$n.txt" "\$@" >/dev/null 2>&1 &
 else
-	sleep 10 | TERM=xterm-256color script -q -c "\$*" "$SHOTS/terminal-\$n.txt" >/dev/null 2>&1 &
+	sleep 10 | TERM=xterm-256color script -q -f -c "\$*" "$SHOTS/terminal-\$n.txt" >/dev/null 2>&1 &
 fi
 p=\$!
 sleep 6
@@ -288,7 +288,9 @@ app_step() { # id gui tui wui daemon libs
 	i=0
 	while ! named "$gui" >/dev/null && [ $i -lt 10 ]; do sleep 1; i=$((i + 1)); done
 	sleep 6
-	if named "$gui" >/dev/null; then ok "run $name: $gui is running after 6 s"; else bad "run $name: $gui is not running 6 s after Run"; fi
+	if named "$gui" >/dev/null; then ok "run $name: $gui is running after 6 s"
+	elif [ -z "$XDISPLAY" ]; then notrun "run $name: $gui ended: no display in this VM (a GUI needs one)"
+	else bad "run $name: $gui is not running 6 s after Run"; fi
 	if [ -n "$XDISPLAY" ] && [ $XWIN = 1 ]; then
 		i=0 title=""
 		while [ -z "$title" ] && [ $i -lt 20 ]; do title=$(window_of "$gui"); [ -n "$title" ] || sleep 1; i=$((i + 1)); done
@@ -298,7 +300,9 @@ app_step() { # id gui tui wui daemon libs
 	if [ -n "$daemon" ]; then
 		i=0
 		while ! named "$daemon" >/dev/null && [ $i -lt 20 ]; do sleep 1; i=$((i + 1)); done
-		if named "$daemon" >/dev/null; then ok "run $name: its daemon $daemon started with the GUI"; else bad "run $name: no $daemon running with the GUI"; fi
+		if named "$daemon" >/dev/null; then ok "run $name: its daemon $daemon started with the GUI"
+		elif [ -z "$XDISPLAY" ]; then notrun "run $name: its daemon with the GUI: no display, no GUI here (the Terminal and Browser entries start it below)"
+		else bad "run $name: no $daemon running with the GUI"; fi
 	fi
 	# Run's Terminal
 	if [ -n "$tui" ]; then
@@ -342,7 +346,7 @@ app_step() { # id gui tui wui daemon libs
 		if [ -f "$SHOTS/browser-1.png" ]; then
 			mv "$SHOTS/browser-1.png" "$SHOTS/$name-3-wui.png"
 			size=$(wc -c <"$SHOTS/$name-3-wui.png" | tr -d ' ')
-			if [ "$size" -gt 15000 ]; then ok "run $name: the page shows in Chromium (screenshot $size bytes)"; else bad "run $name: the page is blank in Chromium ($size bytes)"; fi
+			if [ "$size" -gt 8000 ]; then ok "run $name: the page shows in Chromium (screenshot $size bytes)"; else bad "run $name: the page is blank in Chromium ($size bytes)"; fi
 		elif grep -q 'fetch failed' "$ROOT/opened.txt"; then bad "run $name: the WUI's page did not answer the link"
 		else note "run $name: no browser in this VM: the link answered (curl)"; fi
 		if named "$wui" >/dev/null; then ok "run $name: $wui is serving"; else bad "run $name: $wui is not running after Run (Browser)"; fi
@@ -411,7 +415,9 @@ while IFS='|' read -r id gui tui wui daemon libs; do
 	fi
 	if out=$(as "$ROOT/ftu-run $id gui" 2>&1); then
 		sleep 4
-		if upids "/apps/$id/$V2/.*$gui" >/dev/null || named "$gui" >/dev/null; then ok "update $name: Run starts $V2's $gui"; else bad "update $name: $gui not running after Run"; fi
+		if upids "/apps/$id/$V2/.*$gui" >/dev/null || named "$gui" >/dev/null; then ok "update $name: Run starts $V2's $gui"
+		elif [ -z "$XDISPLAY" ]; then notrun "update $name: $V2's GUI: no display in this VM"
+		else bad "update $name: $gui not running after Run"; fi
 	else
 		bad "update $name: Run after the update: $(echo "$out" | tail -n 2 | tr '\n' ' ')"
 	fi

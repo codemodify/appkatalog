@@ -54,7 +54,7 @@ cat >"$STANDIN/ftu-terminal" <<EOF
 #!/bin/sh
 [ "\$1" = -e ] && shift
 n=\$(date +%s)
-sleep 10 | TERM=xterm-256color script -q "$SHOTS/terminal-\$n.txt" "\$@" >/dev/null 2>&1 &
+sleep 10 | TERM=xterm-256color script -q -F "$SHOTS/terminal-\$n.txt" "\$@" >/dev/null 2>&1 &
 p=\$!
 sleep 6
 kill \$p 2>/dev/null
