@@ -327,7 +327,15 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
     32 px tile at 24 px, which the tray scales again (one IconPixmap).
     Now gui/icon.go draws the mark from an SVG at exactly 32 px,
     pixel-aligned, 70% visible: desktop-web keeps it untouched
-    (TestTrayIconSharp). Before/after as a 22 px tray draws them:
+    (TestTrayIconSharp). **2026-11-28 (the owner): drawn at build time,
+    not at run time** (graphics-svg cost the GUI about 1 MB):
+    internal/trayicon embeds the mark as PNGs at 16, 20, 22, 24, 32, 40,
+    48 and 64 px, written by `go generate ./internal/trayicon` (its gen
+    draws internal/trayicon/render's SVG with graphics-svg, a dev tool);
+    the GUI takes the size nearest 32 (trayicon.PNG). Change the mark in
+    render.Mark and run go generate: TestEmbeddedMatchesTheVectors fails
+    until the PNGs match the vectors pixel for pixel. graphics-svg is no
+    longer linked into appkatalog-gui (12.61 to 11.63 MB stripped). Before/after as a 22 px tray draws them:
     scratchpad tray/before-22.png and tray/after-22.png. Framework rows
     for the next release: **R394** (several pixmap sizes, the Windows
     tray's size per DPI, no tile for a program's own icon) and **R395**
@@ -805,7 +813,8 @@ terminal-progress-line/-spec, networking-http-client (Get, Download),
 vfs, vfs-source-disk (UserPlaces, Single, WriteFile, Usage, pathenv),
 vfs-source-archive-tar/-zip (open with MaxEntries/MaxUnpacked, Skipped;
 writers for the packager), vfs-operations (Copy, ConfineLinks,
-SafeModes), codecs-compress-xz, codecs-image-webp, graphics-svg,
+SafeModes), codecs-compress-xz, codecs-image-webp, graphics-svg (the
+packager and registry; the tray mark's generator only, never the GUI),
 system-info-all (OS version), system-service-all (the user service),
 logging-config, flow (not yet: jobs are plain goroutines with contexts).
 M2: codecs-text-markdown (safe HTML), networking-http-server (Page,
