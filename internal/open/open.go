@@ -38,7 +38,15 @@ func Command(layout launch.Layout, command string) error {
 	if err != nil {
 		return err
 	}
-	return Start(spec.Definition{Program: shim, Dir: home, Detached: true})
+	err = Start(spec.Definition{Program: shim, Dir: home, Detached: true})
+	var field *spec.FieldError
+	if errors.As(err, &field) && field.Field == "Detached" {
+		// a job that lets no process leave it (Windows: a scheduled task's,
+		// some launchers'): the app starts inside it rather than not at all
+		// (the first-time-user gate, w11, 2026-11-27)
+		err = Start(spec.Definition{Program: shim, Dir: home})
+	}
+	return err
 }
 
 // Terminal is how a TUI is started in a terminal window (system-open's

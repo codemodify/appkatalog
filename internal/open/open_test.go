@@ -82,3 +82,30 @@ func TestUI(t *testing.T) {
 		t.Fatal("a kind not known")
 	}
 }
+
+// TestCommandInAJob: where the system refuses a detached start (Windows: a
+// job that lets no process leave it), the app is started attached rather
+// than not at all.
+func TestCommandInAJob(t *testing.T) {
+	layout := launch.Layout{Root: t.TempDir()}
+	suffix := ""
+	if runtime.GOOS == "windows" {
+		suffix = ".exe"
+	}
+	os.MkdirAll(layout.Bin(), 0o755)
+	os.WriteFile(filepath.Join(layout.Bin(), "x"+suffix), nil, 0o755)
+	var asked []bool
+	Start = func(definition spec.Definition) error {
+		asked = append(asked, definition.Detached)
+		if definition.Detached {
+			return spec.Unsupported("Detached", "windows", "cannot detach: this program runs in a job that does not let processes leave it")
+		}
+		return nil
+	}
+	if err := Command(layout, "x"); err != nil {
+		t.Fatal(err)
+	}
+	if len(asked) != 2 || !asked[0] || asked[1] {
+		t.Fatalf("starts asked (detached?): %v, want [true false]", asked)
+	}
+}
