@@ -58,7 +58,7 @@ function Windowed([string]$name, [int]$seconds) {
 	return $null
 }
 # a fresh login's Path: the machine's and the user's, as Explorer gives a new program
-function FreshPath { [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User') }
+function FreshPath { [Environment]::ExpandEnvironmentVariables([Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')) }
 function Ak([string[]]$args_) {
 	$env:Path = FreshPath
 	$cli = if (Get-Command appkatalog.exe -ErrorAction SilentlyContinue) { 'appkatalog.exe' } else { $Cli }
