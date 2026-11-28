@@ -317,6 +317,10 @@ if ($codes) {
 Start-Sleep -Seconds 3
 $After = Scan
 $new = $After | Where-Object { $Base -notcontains $_ } | Where-Object { $_ -notmatch '\\AppData\\Local\\Temp|\\Desktop\\desktop.ini|ftu-|\\AppData\\Roaming\\Microsoft\\Windows\\(Recent|PowerShell)' }
+# the user cache folder's shared desktop-ui colour cache (os.UserCacheDir: %LOCALAPPDATA% on Windows, ~/.cache elsewhere): said, not counted
+$cache = @($new | Where-Object { $_ -match '\\AppData\\Local\\goframework-desktop-ui' })
+if ($cache.Count) { Note "uninstall appkatalog: goframework desktop-ui's shared cache stays in %LOCALAPPDATA%\goframework-desktop-ui ($($cache.Count) paths), as ~/.cache's does elsewhere" }
+$new = @($new | Where-Object { $_ -notmatch '\\AppData\\Local\\goframework-desktop-ui' })
 Set-Content -Path (Join-Path $Root 'left.txt') -Value $new
 if ($new) { Bad "uninstall appkatalog: left behind ($(@($new).Count)): $(Cut (($new | Select-Object -First 25 | ForEach-Object { $_.Replace($Home_, '~') }) -join '; ') 1500)" }
 else { Ok 'uninstall appkatalog: nothing left (profile files, Start menu, Run key, Path, tasks, classes)' }
