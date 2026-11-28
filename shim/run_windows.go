@@ -22,6 +22,7 @@ var (
 const (
 	jobObjectExtendedLimitInformation = 9
 	jobObjectLimitKillOnJobClose      = 0x2000
+	jobObjectLimitBreakawayOK         = 0x0800
 )
 
 // jobObjectExtendedLimit is JOBOBJECT_EXTENDED_LIMIT_INFORMATION.
@@ -43,7 +44,11 @@ type jobObjectExtendedLimit struct {
 }
 
 // killOnClose is a job object whose processes end when its last handle
-// closes: the shim's, when it ends.
+// closes: the shim's, when it ends. A process may still leave it when it
+// asks to (CREATE_BREAKAWAY_FROM_JOB): a WUI's "open" starting its server,
+// a GUI starting its daemon, which must outlive the command that started
+// them (the first-time-user gate, w11, 2026-11-27: every WUI's server died
+// with its "open", so Run's Browser showed nothing).
 func killOnClose() (syscall.Handle, error) {
 	if procCreateJobObject.Find() != nil {
 		return 0, errJobObjectNotAvailable
@@ -52,7 +57,7 @@ func killOnClose() (syscall.Handle, error) {
 	if job == 0 {
 		return 0, err
 	}
-	limit := jobObjectExtendedLimit{LimitFlags: jobObjectLimitKillOnJobClose}
+	limit := jobObjectExtendedLimit{LimitFlags: jobObjectLimitKillOnJobClose | jobObjectLimitBreakawayOK}
 	ok, _, err := procSetInformationJob.Call(job, jobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&limit)), unsafe.Sizeof(limit))
 	if ok == 0 {
 		syscall.CloseHandle(syscall.Handle(job))
