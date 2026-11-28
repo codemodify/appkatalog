@@ -47,9 +47,12 @@ func (thisRef System) Missing(libraries []format.Library) []format.Library {
 	return missing
 }
 
-// Has is whether a file named file, or file followed by "." and more, is
-// in one of the folders, the system's then more (a library's own,
-// LibraryFolders), case aside on Windows and macOS.
+// Has is whether a file named file is in one of the folders, the system's
+// then more (a library's own, LibraryFolders), case aside on Windows and
+// macOS; on Linux and the BSDs file followed by "." and more too (a
+// soname's full version, libmpv.so.2.5.0), never on Windows and macOS,
+// whose loaders take the name alone (libmpv-2.dll.bak is no library: the
+// first-time-user gate, w11 2026-11-28).
 func (thisRef System) Has(file string, more ...string) bool {
 	fold := thisRef.GOOS == "windows" || thisRef.GOOS == "darwin"
 	if fold {
@@ -68,7 +71,7 @@ func (thisRef System) Has(file string, more ...string) bool {
 			if fold {
 				name = strings.ToLower(name)
 			}
-			if name == file || strings.HasPrefix(name, file+".") {
+			if name == file || !fold && strings.HasPrefix(name, file+".") {
 				return true
 			}
 		}

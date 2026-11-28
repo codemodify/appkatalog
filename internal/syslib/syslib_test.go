@@ -125,3 +125,26 @@ func TestLdConf(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 }
+
+// TestHasVersionedNamesOnUnixOnly: libfoo.so.1 is found as libfoo.so.1.2
+// on Linux; on Windows and macOS only the name itself counts, so a copy
+// put aside (libfoo.dll.bak) is no library.
+func TestHasVersionedNamesOnUnixOnly(t *testing.T) {
+	folder := t.TempDir()
+	os.WriteFile(filepath.Join(folder, "libfoo.so.1.2"), nil, 0o644)
+	os.WriteFile(filepath.Join(folder, "LibFoo-2.dll.bak"), nil, 0o644)
+	os.WriteFile(filepath.Join(folder, "libbar.2.dylib.old"), nil, 0o644)
+	if !(System{GOOS: "linux", Folders: []string{folder}}).Has("libfoo.so.1") {
+		t.Error("linux: libfoo.so.1.2 not taken for libfoo.so.1")
+	}
+	if (System{GOOS: "windows", Folders: []string{folder}}).Has("libfoo-2.dll") {
+		t.Error("windows: libfoo-2.dll.bak taken for libfoo-2.dll")
+	}
+	if (System{GOOS: "darwin", Folders: []string{folder}}).Has("libbar.2.dylib") {
+		t.Error("darwin: libbar.2.dylib.old taken for libbar.2.dylib")
+	}
+	os.WriteFile(filepath.Join(folder, "LIBFOO-2.DLL"), nil, 0o644)
+	if !(System{GOOS: "windows", Folders: []string{folder}}).Has("libfoo-2.dll") {
+		t.Error("windows: LIBFOO-2.DLL not found, case aside")
+	}
+}
