@@ -258,9 +258,14 @@ foreach ($a in $Apps) {
 		Set-Content -Path $in -Value '' -NoNewline
 		$exe = (Get-Command secretvault.exe -ErrorAction SilentlyContinue).Source
 		if (-not $exe) { return @{ Out = 'secretvault.exe is not on Path'; Code = 127 } }
-		$p = Start-Process -FilePath $exe -ArgumentList ($a | ForEach-Object { '"' + $_ + '"' }) -Wait -PassThru -NoNewWindow -RedirectStandardOutput $o1 -RedirectStandardError $o2 -RedirectStandardInput $in
+		# not -Wait: that waits for the secretvaultd it starts too; the handle taken at once, or ExitCode reads empty
+		$p = Start-Process -FilePath $exe -ArgumentList ($a | ForEach-Object { '"' + $_ + '"' }) -PassThru -NoNewWindow -RedirectStandardOutput $o1 -RedirectStandardError $o2 -RedirectStandardInput $in
+		$null = $p.Handle
+		$ended = $p.WaitForExit(120000)
+		if (-not $ended) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
 		$text = ((Get-Content $o1 -Raw -ErrorAction SilentlyContinue) + ' ' + (Get-Content $o2 -Raw -ErrorAction SilentlyContinue)).Trim()
-		return @{ Out = "$text (exit $($p.ExitCode))"; Code = $p.ExitCode }
+		$code = if ($ended) { $p.ExitCode } else { 124 }
+		return @{ Out = "$text (exit $code$(if (-not $ended) { ', still running after 120 s' }))"; Code = $code }
 	}
 	if ($n -eq 'secretvault') {
 		# the person's vault, with an item, before the update (the owner's first real user)
