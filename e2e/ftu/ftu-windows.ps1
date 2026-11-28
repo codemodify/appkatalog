@@ -99,6 +99,39 @@ $Base = Scan
 
 # ---- 1. App Katalog the way a person installs it ----
 if ($Method -eq 'package') {
+	# the download warning first: the .msi as a browser saved it (Mark of the Web, ZoneId=3),
+	# opened from Explorer; SmartScreen's words read through UI Automation, More info pressed,
+	# Run anyway not; the dialog closed
+	$dl = Join-Path $Root 'download\appkatalog-windows-amd64.msi'
+	New-Item -ItemType Directory -Force (Split-Path $dl) | Out-Null
+	Copy-Item -LiteralPath (Join-Path $Root 'site\appkatalog-windows-amd64.msi') -Destination $dl
+	Set-Content -LiteralPath $dl -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3`r`nHostUrl=https://appkatalog.net/appkatalog-windows-amd64.msi"
+	Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+	function UiTexts([string]$label) {
+		$root = [System.Windows.Automation.AutomationElement]::RootElement
+		foreach ($w in $root.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)) {
+			$p = (Get-Process -Id $w.Current.ProcessId -ErrorAction SilentlyContinue).ProcessName
+			if ($p -in @('smartscreen', 'msiexec') -or $w.Current.Name -match 'protected|SmartScreen|Windows Installer|Open File') {
+				$texts = @($w.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ })
+				Note "download warning (${label}): window '$($w.Current.Name)' ($p): $(Cut ($texts -join ' | ') 700)"
+			}
+		}
+	}
+	Start-Process -FilePath 'explorer.exe' -ArgumentList "`"$dl`""
+	Start-Sleep -Seconds 12
+	UiTexts 'opened'
+	Shot 'download-warning-1'
+	$more = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, 'More info')))
+	if ($more) {
+		try { $more.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() } catch { Note "More info: $($_.Exception.Message)" }
+		Start-Sleep -Seconds 3
+		UiTexts 'after More info'
+		Shot 'download-warning-2'
+	} else { Note 'download warning: no "More info" on screen' }
+	Get-Process smartscreen -ErrorAction SilentlyContinue | Stop-Process -Force
+	Get-Process msiexec -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Stop-Process -Force
+	Remove-Item -LiteralPath (Split-Path $dl) -Recurse -Force -ErrorAction SilentlyContinue
+	Start-Sleep -Seconds 2
 	$msi = Join-Path $Root 'site\appkatalog-windows-amd64.msi'
 	$p = Start-Process msiexec.exe -ArgumentList @('/i', "`"$msi`"", '/qn', '/l*v', (Join-Path $Root 'msi.log')) -Wait -PassThru
 	Check "install appkatalog: the MSI (msiexec /i, per user, no elevation): exit $($p.ExitCode)" { $p.ExitCode -eq 0 }
@@ -182,7 +215,7 @@ foreach ($a in $Apps) {
 		Check "run ${n}: $($a.Wui) is serving" { WaitProc $a.Wui 15 }
 		$edge = $false
 		for ($i = 0; $i -lt 15 -and -not $edge; $i++) { Start-Sleep -Seconds 1; $edge = @(Procs 'msedge').Count -gt $before }
-		if ($edge) { Ok "run ${n}: the browser (Edge) opened" } else { Bad "run ${n}: no browser opened in 15 s" }
+		if ($edge) { Ok "run ${n}: the browser (Edge) opened" } else { Bad "run ${n}: no browser opened in 15 s (Run's words: $(Cut $r.Out 200); default for http: $((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\http\UserChoice' -ErrorAction SilentlyContinue).ProgId))" }
 		Start-Sleep -Seconds 4
 		Shot "$n-3-wui"
 		Procs 'msedge' | Stop-Process -Force -ErrorAction SilentlyContinue
