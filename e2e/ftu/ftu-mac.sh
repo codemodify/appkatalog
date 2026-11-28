@@ -39,14 +39,30 @@ base() {
 base >"$ROOT/base.txt"
 
 PKG=$ROOT/site/appkatalog-macos-amd64.pkg
-notrun "install appkatalog: installer -pkg $(basename "$PKG") installs for the whole machine and needs sudo (never run here: the owner's step)"
-notrun "install appkatalog: appkatalog.sh | sh installs the same .pkg through sudo (never run here)"
-check "install appkatalog: the .pkg reads (pkgutil --expand-full)" pkgutil --expand-full "$PKG" "$ROOT/pkg"
-PAYLOAD=$(find "$ROOT/pkg" -type d -name Payload | head -n 1)
-BIN=$(find "$PAYLOAD" -type f -name appkatalog -perm -u+x | head -n 1)
-[ -n "$BIN" ] || { bad "install appkatalog: no appkatalog in the .pkg's payload"; put done; exit 1; }
-BIN=$(dirname "$BIN")
-ok "install appkatalog: its programs in the payload: $(ls "$BIN" | tr '\n' ' ')"
+PKGID=net.appkatalog.pkg.appkatalog
+MODE=${2:-payload}
+PW=
+if [ "$MODE" = pkg ]; then
+	# the owner's approval (2026-11-28): the .pkg installed for the whole machine and taken out again;
+	# sudo's password read once from this script's stdin, kept in this shell's memory, given to sudo -S
+	# on its stdin by a builtin (never on a command line, in a file or a log); sudo only for the
+	# installer, the removal and the receipt
+	IFS= read -r PW || PW=
+	asroot() { printf '%s\n' "$PW" | sudo -S -p '' "$@"; }
+	check "install appkatalog: installer -pkg $(basename "$PKG") -target / (the whole machine, with sudo)" asroot /usr/sbin/installer -pkg "$PKG" -target /
+	check "install appkatalog: its receipt ($PKGID)" sh -c "pkgutil --pkgs | grep -qx '$PKGID'"
+	BIN=/usr/local/bin
+	[ -x "$BIN/appkatalog" ] && ok "install appkatalog: its programs in /usr/local/bin: $(pkgutil --only-files --files $PKGID | grep '^usr/local/bin/' | sed 's|.*/||' | tr '\n' ' ')" || bad "install appkatalog: no /usr/local/bin/appkatalog"
+else
+	notrun "install appkatalog: installer -pkg $(basename "$PKG") installs for the whole machine and needs sudo (run with the pkg mode, the owner's approval)"
+	notrun "install appkatalog: appkatalog.sh | sh installs the same .pkg through sudo (never run here)"
+	check "install appkatalog: the .pkg reads (pkgutil --expand-full)" pkgutil --expand-full "$PKG" "$ROOT/pkg"
+	PAYLOAD=$(find "$ROOT/pkg" -type d -name Payload | head -n 1)
+	BIN=$(find "$PAYLOAD" -type f -name appkatalog -perm -u+x | head -n 1)
+	[ -n "$BIN" ] || { bad "install appkatalog: no appkatalog in the .pkg's payload"; put done; exit 1; }
+	BIN=$(dirname "$BIN")
+	ok "install appkatalog: its programs in the payload: $(ls "$BIN" | tr '\n' ' ')"
+fi
 
 STANDIN=$ROOT/standin
 mkdir -p "$STANDIN"
@@ -169,6 +185,17 @@ check "uninstall appkatalog: nothing of it left in the home" sh -c "! ls -A '$H'
 sleep 2
 for p in $(mine); do kill "$p" 2>/dev/null; done
 sleep 1
+if [ "$MODE" = pkg ]; then
+	files=$(pkgutil --only-files --files $PKGID 2>/dev/null | sed 's|^|/|' | tr '\n' ' ')
+	check "uninstall appkatalog: its files removed (pkgutil's list of $PKGID, with sudo)" asroot sh -c "rm -f $files"
+	check "uninstall appkatalog: its receipt forgotten (pkgutil --forget, with sudo)" asroot /usr/sbin/pkgutil --forget $PKGID
+	PW=
+	left=""
+	for f in $files; do [ ! -e "$f" ] || left="$left $f"; done
+	pkgutil --pkgs | grep -qx "$PKGID" && left="$left receipt"
+	[ -z "$left" ] && ok "uninstall appkatalog: nothing of the .pkg left (files, receipt)" || bad "uninstall appkatalog: left:$left"
+	grep -qs appkatalog "$H/.profile" "$H/.zprofile" "$H/.bash_profile" "$H/.zshrc" && bad "uninstall appkatalog: a PATH line left in the scratch home's profile" || ok "uninstall appkatalog: no PATH line left"
+fi
 base >"$ROOT/after.txt"
 new=$(comm -13 "$ROOT/base.txt" "$ROOT/after.txt" | tr '\n' ' ')
 [ -z "$new" ] && ok "leftovers: nothing of App Katalog or the apps outside the scratch folder (LaunchAgents, /Applications, /usr/local/bin, Application Support, launchd)" || bad "leftovers outside the scratch folder: $new"

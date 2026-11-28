@@ -567,13 +567,16 @@ def mac_gate(out, method, apps):
     """The Mac's part (ftu-mac.sh) under the Mac's lock: one method only
     (neither installs without sudo: ftu-mac.sh says so), in a scratch folder
     removed after."""
-    log = out / "results" / "mac.txt"
+    # package: the .pkg read, its programs run from it (no sudo); pkg: the .pkg installed for the
+    # whole machine and removed again (the owner's approval, 2026-11-28), sudo's password read from
+    # this program's stdin and handed to the Mac's sudo -S on its stdin, never on a command line
+    log = out / "results" / ("mac.txt" if method == "package" else "mac-pkg.txt")
     log.parent.mkdir(parents=True, exist_ok=True)
-    if method != "package":
+    if method not in ("package", "pkg"):
         return
     if "--inside-mac" not in sys.argv:
         lock = [sys.executable, str(VMPY), "lock", "--no-start", "--wait", "7200", "mac", "--",
-                sys.executable, str(Path(__file__).resolve()), "run", "--out", str(out), "--systems", "mac", "--methods", "package", "--inside-mac"]
+                sys.executable, str(Path(__file__).resolve()), "run", "--out", str(out), "--systems", "mac", "--methods", method, "--inside-mac"]
         if apps:
             lock += ["--apps", ",".join(apps)]
         done = subprocess.run(lock, timeout=14400)
@@ -593,7 +596,10 @@ def mac_gate(out, method, apps):
             return
     say("mac: the gate runs in a scratch folder")
     try:
-        run(ssh + [f"cd {root} && tar -xf bundle.tar && rm bundle.tar && sh ftu-mac.sh {root} >ftu.log 2>&1"], timeout=7200)
+        password = sys.stdin.readline() if method == "pkg" else ""
+        subprocess.run(ssh + [f"cd {root} && tar -xf bundle.tar && rm bundle.tar && sh ftu-mac.sh {root} {method} >ftu.log 2>&1"],
+                       input=password, text=True, capture_output=True, timeout=7200)
+        password = ""
         text = run(ssh + [f"cat {root}/results.txt"], timeout=120).stdout
         fetched = run(ssh + [f"cd {root} && tar -czf - shots 2>/dev/null | base64"], timeout=1800)
         shots = out / "shots" / "mac"
