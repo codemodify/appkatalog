@@ -197,6 +197,11 @@ func (thisRef *Service) AddRegistry(ctx context.Context, request akapi.AddRegist
 				if request.Follow && !existing.Follow {
 					existing.Follow = true
 					thisRef.save("registries.json")
+					if thisRef.loaded[existing.ID] == nil {
+						loaded.state = existing
+						thisRef.loaded[existing.ID] = loaded
+					}
+					thisRef.refreshListed(thisRef.followLocked(existing, thisRef.loaded[existing.ID]))
 				}
 				return thisRef.registryRow(existing), nil
 			}
@@ -407,6 +412,30 @@ func (thisRef *Service) refresh(ctx context.Context, id string) error {
 	listed := thisRef.followLocked(current, loaded)
 	defer thisRef.refreshListed(listed)
 	return thisRef.save("registries.json")
+}
+
+// loadNew reads the visible registries never read yet and with no problem
+// (one a directory just listed, its first read still on its way), so an
+// install or a search right after finds their apps; at most 30 s.
+func (thisRef *Service) loadNew(ctx context.Context) {
+	thisRef.lock.Lock()
+	var ids []string
+	for _, state := range thisRef.registries.Registries {
+		if thisRef.registryVisible(state) && thisRef.loaded[state.ID] == nil && state.Problem == "" {
+			ids = append(ids, state.ID)
+		}
+	}
+	thisRef.lock.Unlock()
+	if len(ids) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	var group sync.WaitGroup
+	for _, id := range ids {
+		group.Go(func() { thisRef.fresh(ctx, id) })
+	}
+	group.Wait()
 }
 
 // fresh refreshes a registry whose copy is older than ten minutes (spec

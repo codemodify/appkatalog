@@ -227,3 +227,32 @@ func TestAddRegistryTwice(t *testing.T) {
 		t.Fatal("the same URL under another root key was accepted")
 	}
 }
+
+// TestDirectoryFollowedOnAddAgain: an install script adds the edition's
+// registry without following it, then the daemon's default adds it again,
+// followed: its directory is followed at once, and a search and an install
+// right after (the listed registry's first read still on its way) find the
+// listed registry's app.
+func TestDirectoryFollowedOnAddAgain(t *testing.T) {
+	directory, suite, proof := suiteDirectory(t)
+	_, err := pack.ListRegistry(background, directory.reg, suite.url, pack.ListOptions{Proof: proof})
+	must(t, err)
+	directory.build()
+	d := newDaemon(t, nil)
+	_, err = d.s.AddRegistry(background, akapi.AddRegistryRequest{URL: directory.url, Key: directory.rootKey()})
+	must(t, err)
+	if registryOf(d, "codemodify.net") != nil {
+		t.Fatal("a directory not followed added its registry")
+	}
+	_, err = d.s.AddRegistry(background, akapi.AddRegistryRequest{URL: directory.url, Key: directory.rootKey(), Follow: true})
+	must(t, err)
+	if listed := registryOf(d, "codemodify.net"); listed == nil || listed.Via != "appkatalog.net" {
+		t.Fatalf("followed on adding again, the directory's registry: %+v", listed)
+	}
+	rows, err := d.s.Catalogue(background, akapi.Filter{Words: "hello"})
+	must(t, err)
+	if len(rows) != 1 || rows[0].ID != "codemodify.net/hello" {
+		t.Fatalf("the search right after: %+v", rows)
+	}
+	done(t, d.install(akapi.InstallRequest{ID: "codemodify.net/hello"}))
+}

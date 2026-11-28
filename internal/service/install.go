@@ -59,6 +59,7 @@ type chosen struct {
 
 // resolve picks the version to install (spec 5.1, step 1).
 func (thisRef *Service) resolve(ctx context.Context, request akapi.InstallRequest, update bool) (chosen, error) {
+	thisRef.loadNew(ctx)
 	thisRef.lock.Lock()
 	var sourceID string
 	if source, ok := thisRef.source(request.ID); ok {

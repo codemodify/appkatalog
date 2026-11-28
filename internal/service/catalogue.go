@@ -344,7 +344,8 @@ func (thisRef *Service) knownIDs() []string {
 }
 
 // Catalogue is the merged list (spec 6.3).
-func (thisRef *Service) Catalogue(_ context.Context, filter akapi.Filter) ([]akapi.Row, error) {
+func (thisRef *Service) Catalogue(ctx context.Context, filter akapi.Filter) ([]akapi.Row, error) {
+	thisRef.loadNew(ctx)
 	thisRef.lock.Lock()
 	defer thisRef.lock.Unlock()
 	words := strings.Fields(strings.ToLower(filter.Words))
