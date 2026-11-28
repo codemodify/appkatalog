@@ -24,6 +24,10 @@ type ListOptions struct {
 	Proof []byte
 	// Proofs are proof files by domain, as Proof (a store's operator's).
 	Proofs map[string][]byte
+	// From reads the registry's index from another place than url (a
+	// staged copy, before the registry is at url: a test site, a release
+	// staged for the owner's upload); "" reads it at url.
+	From string
 	// HTTP reads the index and the proof file; nil is
 	// networking-http-client's with timeouts.
 	HTTP *http.Client
@@ -37,11 +41,17 @@ type ListOptions struct {
 // that root and that URL. It returns the directory's entry.
 func CheckListing(ctx context.Context, url string, options ListOptions) (format.DirectoryEntry, error) {
 	now := nowOr(options.Now)
-	fetcher, err := registry.Open(url, options.HTTP)
+	listed, err := registry.Open(url, options.HTTP)
 	if err != nil {
 		return format.DirectoryEntry{}, err
 	}
-	base := fetcher.Base().String()
+	base := listed.Base().String()
+	fetcher := listed
+	if options.From != "" {
+		if fetcher, err = registry.Open(options.From, options.HTTP); err != nil {
+			return format.DirectoryEntry{}, err
+		}
+	}
 	fetch, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	data, err := fetcher.Fetch(fetch, IndexFile, format.MaxIndex)

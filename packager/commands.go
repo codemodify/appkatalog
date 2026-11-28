@@ -131,6 +131,7 @@ type registryDirectoryAddFlags struct {
 	Dir   string `argName:"dir" flagRequired:"true" flagDescription:"the directory's registry folder"`
 	URL   string `argName:"url" flagRequired:"true" flagDescription:"the listed registry's base URL"`
 	Proof string `flagName:"proof" flagDescription:"its domain's proof file, where the domain cannot be read"`
+	From  string `flagName:"from" flagDescription:"read its index from here (a staged copy) rather than from URL"`
 }
 
 type registryDirectoryRemoveFlags struct {
@@ -1024,7 +1025,7 @@ func registrySubmit(ctx context.Context, out io.Writer, flags registrySubmitFlag
 }
 
 func registryDirectoryAdd(ctx context.Context, out io.Writer, flags registryDirectoryAddFlags) error {
-	options := pack.ListOptions{}
+	options := pack.ListOptions{From: flags.From}
 	if flags.Proof != "" {
 		data, err := os.ReadFile(flags.Proof)
 		if err != nil {

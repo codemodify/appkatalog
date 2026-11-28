@@ -50,7 +50,11 @@ func TestDirectoryListing(t *testing.T) {
 	if _, err := pack.ListRegistry(background, directory.reg, suite.url, pack.ListOptions{Proof: otherProof}); err == nil || !strings.Contains(err.Error(), "root key") {
 		t.Fatalf("a proof file naming another root: %v", err)
 	}
-	entry, err := pack.ListRegistry(background, directory.reg, suite.url, pack.ListOptions{Proof: proof})
+	// read from a staged copy (From), it is listed at the URL the proof names, never another
+	if _, err := pack.ListRegistry(background, directory.reg, "file:///elsewhere/", pack.ListOptions{From: suite.url, Proof: proof}); err == nil || !strings.Contains(err.Error(), "names it at") {
+		t.Fatalf("listed at a URL its proof file does not name: %v", err)
+	}
+	entry, err := pack.ListRegistry(background, directory.reg, suite.url, pack.ListOptions{Proof: proof, From: suite.url})
 	must(t, err)
 	if entry.ID != "codemodify.net" || entry.Root != suite.rootKey() || entry.URL != suite.url {
 		t.Fatalf("the entry: %+v", entry)
