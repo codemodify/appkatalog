@@ -869,14 +869,26 @@ the daemon's own numeric parts today).
   removal as the UIs offer it ("Also delete its data" off) keeps
   ~/.data/secretvault (vault) and ~/.config/secretvault; the CLI's
   `remove` asks nothing and keeps data unless --data; `uninstall` the same.
-- **Open:** commander's packages carry no plugins/ links
-  (commander-plugin-fs-*), so an installed commander has no archive or
-  remote sources on any system (commanderd logs "the plugin folder ...
-  cannot find"); build-all.sh could make them (tar keeps hard links, zip
-  copies them: about 12 copies on Windows), or commanderd could start
-  commander-plugins by name: commander's call. The Windows gate runs in a
-  Task Scheduler job: the shim fix's effect on the WUI's server there is
-  what the w11 rerun checks.
+- **commander's sources:** fixed in commander (242ea3d, 9588dcf: commanderd
+  starts the one commander-plugins by name, no links); the gate checks the
+  sources run after Run (zip among them).
+- **The appkatalog.net directory (the owner, 2026-11-28; spec 2.4):** built
+  (cf926d8, 33fc4dd): index signed.directory[], listing checked by keys and
+  domain (the domain's proof file names the registry and its root),
+  packager registry submit / directory-add [--from] / directory-remove /
+  proof, the store's POST /api/v1/directory, the daemon following a
+  registry's directory (registry add --follow), the plain edition's own
+  registry baked into appkatalogd by self-release.sh and followed from the
+  first start. The gate stages appkatalog's registry listing codemodify.net's
+  and checks a fresh App Katalog gets it with nothing added by hand.
+- **The Mac's .pkg (the owner's approval, 2026-11-28):** `gate.py run
+  --systems mac --methods pkg` installs it with sudo (the password on
+  sudo -S's stdin only, read from gate.py's stdin), runs the checks, removes
+  its files and receipt.
+- **Windows' runs:** the gate runs App Katalog's Run through Explorer (a
+  scheduled task's job forbids detaching); the shim's job lets the
+  program's children leave (84c1718); system libraries: on Windows and
+  macOS only the exact name is a library (fcc2abc).
 
 ## Next steps
 0. For the next release (the owner, 2026-11-21): system requirements

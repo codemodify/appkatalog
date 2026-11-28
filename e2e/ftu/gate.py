@@ -305,9 +305,11 @@ def stage(out, platforms, cef):
         report.append(f"ok   stage suite registry {key}: {len(staged)} apps at {V1} and {V2}: {' '.join(staged)}")
     # appkatalog's registry (appkatalog.net's) lists the suite's (codemodify.net's) in its
     # directory (spec 2.4): the suite's proof file names it, the listing checked from the staged copy
+    listed_keys = set()
     for system, spec in SYSTEMS.items():
-        if spec["platform"] not in platforms:
+        if spec["platform"] not in platforms or stage_key(system) in listed_keys:
             continue
+        listed_keys.add(stage_key(system))
         folder = out / "stage" / stage_key(system)
         own = folder / "ak" / AK_VERSION / "registry"
         if not own.exists() or not (folder / "suite-v1").exists():
@@ -315,7 +317,7 @@ def stage(out, platforms, cef):
         proof = folder / "suite-proof.json"
         shutil.copy(keys / "suite" / "proof.json", proof)
         pk(packager, "registry", "proof", folder / "registry", "--proof", proof)
-        pk(packager, "registry", "directory-add", own, site_url(system) + "suite/", "--proof", proof, "--from", folder / "suite-v1")
+        pk(packager, "registry", "directory-add", own, site_url(system) + "suite/", "--proof", proof, "--from", "file://" + str(folder / "suite-v1") + "/")
         pk(packager, "registry", "build", own, "--index-key", keys / "appkatalog" / "index.key")
         report.append(f"ok   stage directory {stage_key(system)}: appkatalog's registry lists codemodify.net's")
     (out / "stage.txt").write_text("\n".join(report) + "\n")
