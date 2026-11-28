@@ -4,6 +4,23 @@ App Katalog finds, installs and updates apps for you. It reads signed
 registries (lists of apps their publishers sign), checks every download,
 and keeps your apps up to date.
 
+## installing it: the warnings on Windows and macOS
+
+This release of App Katalog is not code-signed on Windows and macOS (said
+openly; its downloads are checked by their `.sha256` and `.ed25519` files,
+and the install scripts check them for you).
+
+- **Windows:** opening the `.msi` you downloaded in a browser, SmartScreen
+  may show "Windows protected your PC". Click **More info**, then **Run
+  anyway**.
+- **macOS:** the `.pkg` comes from an unidentified developer. On macOS 14
+  and earlier, right-click (or Control-click) it, pick **Open**, then
+  **Open** again. On macOS 15 and later, open it once and close the
+  warning, then open **System Settings**, **Privacy & Security**, and
+  click **Open Anyway** next to its name (your password is asked).
+- The install scripts (`curl ... | sh`, `irm ... | iex`) show neither
+  warning.
+
 ## starting it
 
 - **In a window:** pick **App Katalog** in your desktop's menu, or run

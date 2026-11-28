@@ -66,6 +66,12 @@
 
 - users run `App Katalog`, search for your app and install it (it searches `appkatalog.net` and every registry listed there, merged)
 
+### unsigned on Windows and macOS (this release)
+- the Windows `.msi` and the macOS `.pkg` are not code-signed in this release, on purpose and said openly; the downloads are still checked: each has its `.sha256` and its `.ed25519` signature, and the install scripts check them
+- Windows: SmartScreen may say "Windows protected your PC" when you open the `.msi` downloaded from a browser; click "More info", then "Run anyway"
+- macOS: the `.pkg` is from an unidentified developer; on macOS 14 and earlier right-click (or Control-click) it, choose "Open", then "Open" again; on macOS 15 and later open it once, close the warning, then go to System Settings, Privacy & Security, and click "Open Anyway" next to the `.pkg`'s name (it asks for your password)
+- the install scripts (`appkatalog.sh`, `appkatalog.ps1`) download with curl and PowerShell, so these warnings do not show for them
+
 ### after install
 - `App Katalog` updates itself
 - the install packages and scripts install `App Katalog` for the whole machine; apps install per user, or for everyone when run as admin
