@@ -577,13 +577,15 @@ def mac_gate(out, method, apps):
     if method not in ("package", "pkg"):
         return
     if "--inside-mac" not in sys.argv:
-        lock = [sys.executable, str(VMPY), "lock", "--no-start", "--wait", "7200", "mac", "--",
-                sys.executable, str(Path(__file__).resolve()), "run", "--out", str(out), "--systems", "mac", "--methods", method, "--inside-mac"]
-        if apps:
-            lock += ["--apps", ",".join(apps)]
-        done = subprocess.run(lock, timeout=14400)
-        if done.returncode != 0 and not log.exists():
-            log.write_text(f"FAIL gate mac: vm.py lock exited {done.returncode}\n")
+        # the Mac's lock held here (vm.py's hold, as pretry.py takes desk's), so that sudo's
+        # password, read from this program's stdin, never leaves this process but for ssh's stdin
+        import importlib.util
+        loader = importlib.util.spec_from_file_location("gfvm", VMPY)
+        gfvm = importlib.util.module_from_spec(loader)
+        loader.loader.exec_module(gfvm)
+        with gfvm.hold(["mac"], 7200, say=lambda text: say(text)):
+            sys.argv.append("--inside-mac")
+            mac_gate(out, method, apps)
         return
     host = mac_address()
     ssh = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", host]

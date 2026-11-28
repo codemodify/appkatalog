@@ -33,7 +33,7 @@ base() {
 	  ls -1 /Applications 2>/dev/null | sed 's/^/apps: /'
 	  ls -1 /usr/local/bin 2>/dev/null | sed 's/^/usr-local-bin: /'
 	  ls -1 "$HOME/Library/Application Support" 2>/dev/null | sed 's/^/support: /'
-	  launchctl list 2>/dev/null | awk '{print "launchctl: " $3}' | grep -v 'launchctl: com\.apple\.'
+	  launchctl list 2>/dev/null | awk '{print "launchctl: " $3}' | grep -v 'launchctl: \(application\.\)\{0,1\}com\.apple\.'
 	} | sort -u
 }
 base >"$ROOT/base.txt"
