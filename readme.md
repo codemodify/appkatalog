@@ -69,7 +69,7 @@
 ### unsigned on Windows and macOS (this release)
 - the Windows `.msi` and the macOS `.pkg` are not code-signed in this release, on purpose and said openly; the downloads are still checked: each has its `.sha256` and its `.ed25519` signature, and the install scripts check them
 - Windows: SmartScreen may say "Windows protected your PC" when you open the `.msi` downloaded from a browser; click "More info", then "Run anyway"
-- macOS: the `.pkg` is from an unidentified developer; on macOS 14 and earlier right-click (or Control-click) it, choose "Open", then "Open" again; on macOS 15 and later open it once, close the warning, then go to System Settings, Privacy & Security, and click "Open Anyway" next to the `.pkg`'s name (it asks for your password)
+- macOS: the `.pkg` is not notarized: on macOS 15 and later opening it says "“appkatalog-macos-amd64.pkg” Not Opened" (Apple could not verify it is free of malware); click "Done", then open System Settings, Privacy & Security, where it says the `.pkg` "was blocked to protect your Mac", click "Open Anyway" and confirm with your password; on macOS 14 and earlier right-click (or Control-click) the `.pkg`, choose "Open", then "Open" again
 - the install scripts (`appkatalog.sh`, `appkatalog.ps1`) download with curl and PowerShell, so these warnings do not show for them
 
 ### after install

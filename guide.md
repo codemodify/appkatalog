@@ -13,11 +13,12 @@ and the install scripts check them for you).
 - **Windows:** opening the `.msi` you downloaded in a browser, SmartScreen
   may show "Windows protected your PC". Click **More info**, then **Run
   anyway**.
-- **macOS:** the `.pkg` comes from an unidentified developer. On macOS 14
-  and earlier, right-click (or Control-click) it, pick **Open**, then
-  **Open** again. On macOS 15 and later, open it once and close the
-  warning, then open **System Settings**, **Privacy & Security**, and
-  click **Open Anyway** next to its name (your password is asked).
+- **macOS:** the `.pkg` is not notarized. On macOS 15 and later, opening
+  it says "“appkatalog-macos-amd64.pkg” Not Opened": click **Done**, then
+  open **System Settings**, **Privacy & Security**; it says the `.pkg`
+  "was blocked to protect your Mac": click **Open Anyway** and give your
+  password. On macOS 14 and earlier, right-click (or Control-click) the
+  `.pkg`, pick **Open**, then **Open** again.
 - The install scripts (`curl ... | sh`, `irm ... | iex`) show neither
   warning.
 

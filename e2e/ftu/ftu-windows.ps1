@@ -65,10 +65,20 @@ function Ak([string[]]$args_) {
 	$out = & $cli @args_ 2>&1 | Out-String
 	return @{ Out = $out; Code = $LASTEXITCODE }
 }
+# Run as the desktop runs it: through Explorer (a .cmd it opens), so the app
+# starts outside this scheduled task's job, as from a person's own App Katalog
 function RunUI([string]$id, [string]$kind) {
-	$env:Path = FreshPath
-	$out = & $Run $id $kind 2>&1 | Out-String
-	return @{ Out = $out; Code = $LASTEXITCODE }
+	$name = 'run-' + ($id -replace '[^a-z0-9]', '-') + "-$kind"
+	$cmd = Join-Path $Root "$name.cmd"
+	$log = Join-Path $Root "$name.out"
+	$done = Join-Path $Root "$name.code"
+	Remove-Item $log, $done -ErrorAction SilentlyContinue
+	Set-Content -Path $cmd -Encoding ASCII -Value "@echo off`r`n`"$Run`" $id $kind > `"$log`" 2>&1`r`necho %ERRORLEVEL% > `"$done`"`r`n"
+	Start-Process -FilePath 'explorer.exe' -ArgumentList "`"$cmd`""
+	for ($i = 0; $i -lt 60 -and -not (Test-Path $done); $i++) { Start-Sleep -Seconds 1 }
+	$code = if (Test-Path $done) { [int]((Get-Content $done -Raw).Trim()) } else { 124 }
+	$out = if (Test-Path $log) { Get-Content $log -Raw } else { 'no output (the .cmd did not run in 60 s)' }
+	return @{ Out = "$out"; Code = $code }
 }
 # the baseline: files in the profile and the Start menu, the Run key, the user's Path, tasks
 function Scan {
@@ -134,6 +144,9 @@ foreach ($a in $Apps) {
 			return ''
 		}
 		$hidden = @((LibsAsk 'hide') -split "`r?`n" | Where-Object { $_ -match 'libmpv' })
+		$seen = @("$env:LOCALAPPDATA\Programs\mpv.net", "$env:ProgramFiles\mpv.net", "$env:ProgramData\chocolatey\lib\mpvnet.portable\tools", "$env:SystemRoot\System32") + ((FreshPath) -split ';' | Where-Object { $_ }) |
+			Where-Object { Test-Path -LiteralPath (Join-Path $_ 'libmpv-2.dll') }
+		Note "syslibs ${n}: hidden $($hidden.Count) copies; libmpv-2.dll still seen in: $(if ($seen) { ($seen -join '; ').Replace($Home_, '~') } else { 'none' })"
 		$r = Ak @('install', $a.Id)
 		if ($r.Code -ne 0 -and $r.Out -like '*winget install --exact --id mpv.net*') { Ok "syslibs ${n}: without libmpv the install is refused and says: winget install --exact --id mpv.net" }
 		else { Bad "syslibs ${n}: without libmpv: exit $($r.Code), want a refusal with winget install --exact --id mpv.net: $(Cut $r.Out)" }
@@ -189,7 +202,14 @@ foreach ($a in $Apps) {
 	$appDir = Join-Path $AkRoot ("apps\" + ($a.Id -replace '/', '\'))
 	if (-not (Test-Path $appDir)) { NotRun "update ${n}: not installed"; continue }
 	$pass = Join-Path $Root 'vault-pass.txt'
-	function Sv([string[]]$args_) { $env:Path = FreshPath; $o = & secretvault.exe @args_ 2>&1 | Out-String; return @{ Out = $o; Code = $LASTEXITCODE } }
+	function Sv([string[]]$args_) {
+		$env:Path = FreshPath
+		$f = Join-Path $Root 'sv-out.txt'
+		$line = 'secretvault.exe ' + (($args_ | ForEach-Object { '"' + $_ + '"' }) -join ' ') + " > `"$f`" 2>&1 < nul"
+		cmd.exe /c $line
+		$code = $LASTEXITCODE
+		return @{ Out = (Get-Content $f -Raw -ErrorAction SilentlyContinue) + " (exit $code)"; Code = $code }
+	}
 	if ($n -eq 'secretvault') {
 		# the person's vault, with an item, before the update (the owner's first real user)
 		Set-Content -Path $pass -Value 'ftu gate passphrase, not a secret' -Encoding ASCII -NoNewline
