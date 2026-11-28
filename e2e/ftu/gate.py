@@ -97,6 +97,7 @@ def say(text):
 
 
 def run(command, timeout=None, **kw):
+    kw.setdefault("stdin", subprocess.DEVNULL)  # never this program's: ssh would read it (the Mac's sudo password)
     return subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=timeout, **kw)
 
 
@@ -587,6 +588,7 @@ def mac_gate(out, method, apps):
             sys.argv.append("--inside-mac")
             mac_gate(out, method, apps)
         return
+    password = sys.stdin.readline() if method == "pkg" else ""
     host = mac_address()
     ssh = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", host]
     archive, _ = bundle(out, "mac", apps)
@@ -600,7 +602,6 @@ def mac_gate(out, method, apps):
             return
     say("mac: the gate runs in a scratch folder")
     try:
-        password = sys.stdin.readline() if method == "pkg" else ""
         subprocess.run(ssh + [f"cd {root} && tar -xf bundle.tar && rm bundle.tar && sh ftu-mac.sh {root} {method} >ftu.log 2>&1"],
                        input=password, text=True, capture_output=True, timeout=7200)
         password = ""
