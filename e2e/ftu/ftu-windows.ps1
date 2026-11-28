@@ -289,7 +289,7 @@ foreach ($a in $Apps) {
 		Procs $a.Daemon | Stop-Process -Force -ErrorAction SilentlyContinue
 		Start-Sleep -Seconds 2
 		$v = SecretVault @('get', '--passphrase-file', $pass, 'ftu-item')
-		if ($v.Out.Trim() -eq 'ftu-item-42') { Ok "update secretvault: after the update $V2 opens the vault, the item intact" } else { Bad "update secretvault: after the update the item reads: $(Cut $v.Out 200)" }
+		if ($v.Code -eq 0 -and $v.Out -match '^ftu-item-42 \(exit 0\)$') { Ok "update secretvault: after the update $V2 opens the vault, the item intact" } else { Bad "update secretvault: after the update the item reads: $(Cut $v.Out 200)" }
 	}
 	$r = RunUI $a.Id 'gui'
 	$p = $null
