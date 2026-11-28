@@ -271,6 +271,8 @@ foreach ($a in $Apps) {
 		# the person's vault, with an item, before the update (the owner's first real user)
 		Set-Content -Path $pass -Value 'ftu gate passphrase, not a secret' -Encoding ASCII -NoNewline
 		$v = Sv @('init', '--passphrase-file', $pass)
+		if ($v -isnot [hashtable]) { Note "update secretvault: init's helper gave $(if ($null -eq $v) { 'nothing' } else { $v.GetType().FullName + ': ' + (Cut ($v | Out-String)) })" }
+		Note "update secretvault: after init, its programs: $((Get-CimInstance Win32_Process -Filter "Name like 'secretvault%'" | ForEach-Object { $_.Name + ' ' + $_.ExecutablePath }) -join '; '); the daemon's log: $(Cut ((Get-Content "$Home_\.data\secretvault\secretvaultd.log" -Tail 8 -ErrorAction SilentlyContinue) -join ' | ') 600); sv-out/err: $(Cut ((Get-Content (Join-Path $Root 'sv-out.txt'), (Join-Path $Root 'sv-err.txt') -ErrorAction SilentlyContinue) -join ' | '))"
 		Check "update secretvault: a vault made before the update (secretvault init)$(if ($v.Code -ne 0) { ': ' + (Cut $v.Out) })" { $v.Code -eq 0 }
 		$env:Path = FreshPath
 		$o = 'ftu-item-42' | & secretvault.exe set --passphrase-file $pass ftu-item 2>&1 | Out-String
