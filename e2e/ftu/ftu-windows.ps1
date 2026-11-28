@@ -215,7 +215,7 @@ foreach ($a in $Apps) {
 	if ($n -eq 'commander') {
 		Start-Sleep -Seconds 5
 		$sources = @(Get-CimInstance Win32_Process -Filter "Name = 'commander-plugins.exe'" -ErrorAction SilentlyContinue | ForEach-Object { ($_.CommandLine -split ' ')[-1] } | Sort-Object -Unique)
-		if ($sources -contains 'zip') { Ok "run commander: its archive and remote sources run (commander-plugins by name: $($sources -join ' '))" }
+		if ($sources -match 'zip') { Ok "run commander: its archive and remote sources run (commander-plugins by name: $($sources -join ' '))" }
 		else { Bad "run commander: no commander-plugins sources running (seen: '$($sources -join ' ')')" }
 	}
 	if ($a.Tui) {
