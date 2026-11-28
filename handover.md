@@ -881,10 +881,38 @@ the daemon's own numeric parts today).
   registry baked into appkatalogd by self-release.sh and followed from the
   first start. The gate stages appkatalog's registry listing codemodify.net's
   and checks a fresh App Katalog gets it with nothing added by hand.
+  be405e6: the same registry under the same root added twice (the install
+  script, then the edition's default) is no error; 7837694: added again
+  with follow, its directory is followed at once, and a search or an
+  install reads a just-listed registry before answering (desk by script:
+  every install had failed "no enabled registry lists it").
 - **The Mac's .pkg (the owner's approval, 2026-11-28):** `gate.py run
   --systems mac --methods pkg` installs it with sudo (the password on
   sudo -S's stdin only, read from gate.py's stdin), runs the checks, removes
   its files and receipt.
+- **Results (2026-11-28, builds at 7837694, offline, test keys; FAIL counts
+  before the gate-only fixes after them):** desk package 218 ok / 0 FAIL;
+  desk script 216 / 1 (office-calculator's TUI terminal did not show once;
+  passed in the package run and every earlier one); arch package 178 / 0,
+  script 177 / 0 (no display there: GUI steps run in the TUI/WUI form;
+  libmpv's after-install step notrun, pacman's cache lacks it offline);
+  fbsd package 191 / 0 (with 42efd0b), script 189 / 1 (commander's sources,
+  the gate's FreeBSD pgrep -a; fixed 42efd0b); w11 package 189 / 1 (the
+  item read after the update compared with the helper's "(exit 0)": the
+  item read back exactly; fixed 1b20142), w11 script 184 / 3 (secretvault
+  steps, before 16c4e7c: the gate's helper `Sv` was PowerShell's alias of
+  Set-Variable, init never ran); Mac .pkg with sudo 138 / 0 (Browser
+  notrun: macOS' open would show the owner's browser). secretvault on
+  every system: vault made, item kept across the update, `remove`
+  (the UIs' default) keeps ~/.data/secretvault and ~/.config/secretvault,
+  only `remove --data` / `uninstall --data` delete them.
+- **SmartScreen, seen (w11 online, the .msi with ZoneId=3):** "Windows
+  protected your PC", "Microsoft Defender SmartScreen prevented an
+  unrecognized app from starting...", only "Don't run"; after "More info":
+  App appkatalog-windows-amd64.msi, Publisher Unknown publisher, "Run
+  anyway" (readme/guide e0a9db0). Offline it shows nothing. Gatekeeper's
+  dialog could not be read over SSH (spctl: "rejected, no usable
+  signature"); the docs give Apple's macOS 15 wording, not seen on screen.
 - **Windows' runs:** the gate runs App Katalog's Run through Explorer (a
   scheduled task's job forbids detaching); the shim's job lets the
   program's children leave (84c1718); system libraries: on Windows and
