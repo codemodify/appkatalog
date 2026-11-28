@@ -31,6 +31,10 @@ import (
 
 // Options configure a Service; the zero value of each is the real one.
 type Options struct {
+	// Default is the edition's own registry, added once with its
+	// directory followed (spec 2.4: appkatalog.net for the plain
+	// edition, baked in by self-release.sh); zero for none.
+	Default DefaultRegistry
 	// Layout is where appkatalog's folder is: ~/.appkatalog by default.
 	Layout launch.Layout
 	// Home is the user's home folder, where apps' data folders are; the
@@ -266,6 +270,7 @@ func (thisRef *Service) RefreshLoop(ctx context.Context) {
 	for {
 		thisRef.fetchBrandConfig(ctx)
 		thisRef.fleetSources(ctx)
+		thisRef.addDefault(ctx)
 		thisRef.refreshAll(ctx)
 		thisRef.updating.Lock()
 		wait := thisRef.autoUpdate(ctx)

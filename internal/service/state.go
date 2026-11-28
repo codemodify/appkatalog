@@ -60,6 +60,12 @@ type installedVersion struct {
 // registriesState is state/registries.json.
 type registriesState struct {
 	Registries []*registryState `json:"registries"`
+	// Declined are listed registries the user removed: a directory does
+	// not add them again (spec 2.4).
+	Declined []string `json:"declined,omitempty"`
+	// DefaultAdded says the edition's default registry (Options.Default)
+	// was added once: removed by the user, it is not added again.
+	DefaultAdded bool `json:"default_added,omitempty"`
 }
 
 type registryState struct {
@@ -71,6 +77,10 @@ type registryState struct {
 	Serial    int64  `json:"serial,omitempty"`
 	Refreshed string `json:"refreshed,omitempty"`
 	Problem   string `json:"problem,omitempty"`
+	// Follow says its directory is followed (spec 2.4): the registries it
+	// lists are added; Via is the registry whose directory added this one.
+	Follow bool   `json:"follow,omitempty"`
+	Via    string `json:"via,omitempty"`
 }
 
 // trustState is state/trust.json.

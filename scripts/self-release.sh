@@ -133,7 +133,7 @@ SRC=$REPO
 gob() { # os arch package out [tags [cgo]]: cgo only for the fat GUI, built for this machine
 	(cd "$SRC" && "$CAP" env -i HOME="$HOME" PATH="$PATH" GOPROXY=off GOMEMLIMIT=2GiB GOFLAGS=-p=4 \
 		GOOS="$1" GOARCH="$2" CGO_ENABLED="${6:-0}" go build -trimpath ${5:+-tags "$5"} \
-		-ldflags "-s -w -X main.Version=$VERSION" -o "$4" "$3") >>"$LOG" 2>&1 || fail "building $3 for $1/$2 (see $LOG)"
+		-ldflags "-s -w -X main.Version=$VERSION ${GOB_X:-}" -o "$4" "$3") >>"$LOG" 2>&1 || fail "building $3 for $1/$2 (see $LOG)"
 }
 
 # ---- the packager itself, for this machine ---------------------------------
@@ -211,8 +211,12 @@ for p in $PLATFORMS; do
 	mkdir -p "$bin"
 	say "building for $os/$arch"
 	for each in daemon:appkatalogd cli:appkatalog shim:appkatalog-shim tui:appkatalog-tui wui:appkatalog-wui; do
+		GOB_X=
+		# the plain edition's daemon knows its own registry and follows its directory (spec 2.4)
+		[ "${each%%:*}" != daemon ] || [ -n "$BRAND" ] || GOB_X="-X main.DefaultRegistryURL=$REGISTRY_URL -X main.DefaultRegistryRoot=$ROOT"
 		gob "$os" "$arch" "./${each%%:*}" "$bin/${each#*:}$e"
 	done
+	GOB_X=
 	cp "$bin/appkatalog$e" "$bin/appk$e"
 	case $os/$arch in
 	linux/amd64)

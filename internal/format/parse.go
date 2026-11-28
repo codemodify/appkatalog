@@ -150,6 +150,29 @@ func CheckIndexBody(body IndexBody) error {
 			return err
 		}
 	}
+	listed := map[string]bool{}
+	for i, entry := range body.Directory {
+		field := fmt.Sprintf("index.directory[%d]", i)
+		if !validDomain(entry.ID) {
+			return invalid(field+".id", "%q is not a domain: a listed registry's ID is its domain (spec 2.4)", entry.ID)
+		}
+		if entry.ID == body.Registry.ID || listed[entry.ID] {
+			return invalid(field+".id", "%s listed twice, or the directory itself", entry.ID)
+		}
+		listed[entry.ID] = true
+		if !strings.HasPrefix(entry.URL, "https://") && !strings.HasPrefix(entry.URL, "file://") {
+			return invalid(field+".url", "%q: https:// (file:// for a local directory)", entry.URL)
+		}
+		if _, err := sign.ParseIDPublic(entry.Root); err != nil {
+			return fmt.Errorf("%s.root: %w", field, err)
+		}
+		if err := CheckText(field+".name", entry.Name, 64, false); err != nil {
+			return err
+		}
+		if _, err := ParseTime(field+".checked", entry.Checked); err != nil {
+			return err
+		}
+	}
 	for i, yank := range body.Yanked {
 		field := fmt.Sprintf("index.yanked[%d]", i)
 		if err := CheckAppID(yank.App); err != nil {
@@ -824,6 +847,18 @@ func ParseProof(data []byte, publisher string) (Proof, error) {
 	for i, key := range proof.Keys {
 		if err := checkProofKey(fmt.Sprintf("proof.keys[%d]", i), key); err != nil {
 			return proof, err
+		}
+	}
+	for i, owned := range proof.Registries {
+		field := fmt.Sprintf("proof.registries[%d]", i)
+		if !validDomain(owned.ID) || (owned.ID != publisher && !strings.HasSuffix(owned.ID, "."+publisher)) {
+			return proof, invalid(field+".id", "%q: a proof file names only registries of its own domain, %s", owned.ID, publisher)
+		}
+		if owned.URL == "" {
+			return proof, invalid(field+".url", "empty")
+		}
+		if _, err := sign.ParseIDPublic(owned.Root); err != nil {
+			return proof, fmt.Errorf("%s.root: %w", field, err)
 		}
 	}
 	for i, key := range proof.Revoked {

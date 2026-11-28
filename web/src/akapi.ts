@@ -10,6 +10,7 @@ export interface AcceptRequest {
 export interface AddRegistryRequest {
 	url: string;
 	key?: string;
+	follow?: boolean;
 }
 
 export interface Answers {
@@ -243,6 +244,8 @@ export interface Registry {
 	expires?: string;
 	problem?: string;
 	apps: number;
+	follow?: boolean;
+	via?: string;
 }
 
 export interface RemoteClient {

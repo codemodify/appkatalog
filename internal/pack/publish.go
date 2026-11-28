@@ -31,7 +31,15 @@ import (
 const (
 	StoreUploads = "/api/v1/uploads"
 	StoreYank    = "/api/v1/yank"
+	// StoreDirectory lists a registry in the store's directory (spec
+	// 2.4): {url}; no signature, the check is by keys and domain.
+	StoreDirectory = "/api/v1/directory"
 )
+
+// StoreDirectoryRequest asks a store to list a registry.
+type StoreDirectoryRequest struct {
+	URL string `json:"url"`
+}
 
 // Covered are the components a store request's signature covers.
 var Covered = []string{"@method", "@authority", "@path", "content-digest"}
@@ -103,14 +111,16 @@ func (thisRef Store) do(ctx context.Context, method, path string, body []byte, a
 	if body != nil {
 		request.Header.Set("Content-Type", "application/json")
 	}
-	if err := signatures.SetContentDigest(request); err != nil {
-		return err
-	}
-	nonce := make([]byte, 16)
-	rand.Read(nonce)
-	key := signatures.Key{ID: thisRef.Key.ID, Algorithm: signatures.Ed25519, Private: thisRef.Key.Key}
-	if err := signatures.SignRequest(request, key, signatures.Params{Components: Covered, Nonce: hex.EncodeToString(nonce)}); err != nil {
-		return err
+	if thisRef.Key.Key != nil { // a directory listing is asked unsigned
+		if err := signatures.SetContentDigest(request); err != nil {
+			return err
+		}
+		nonce := make([]byte, 16)
+		rand.Read(nonce)
+		key := signatures.Key{ID: thisRef.Key.ID, Algorithm: signatures.Ed25519, Private: thisRef.Key.Key}
+		if err := signatures.SignRequest(request, key, signatures.Params{Components: Covered, Nonce: hex.EncodeToString(nonce)}); err != nil {
+			return err
+		}
 	}
 	client := thisRef.HTTP
 	if client == nil {
@@ -199,4 +209,15 @@ func (thisRef Store) Yank(ctx context.Context, request StoreYankRequest) error {
 		return err
 	}
 	return thisRef.do(ctx, http.MethodPost, StoreYank, data, nil)
+}
+
+// Submit asks the store to list the registry at url in its directory
+// (spec 2.4); the store checks it by keys and domain. No key is needed.
+func (thisRef Store) Submit(ctx context.Context, url string) (format.DirectoryEntry, error) {
+	data, err := json.Marshal(StoreDirectoryRequest{URL: url})
+	if err != nil {
+		return format.DirectoryEntry{}, err
+	}
+	var entry format.DirectoryEntry
+	return entry, thisRef.do(ctx, http.MethodPost, StoreDirectory, data, &entry)
 }

@@ -122,6 +122,27 @@ type storeStatusFlags struct {
 	Upload string `argName:"upload" flagRequired:"true" flagDescription:"the upload's ID"`
 }
 
+type registrySubmitFlags struct {
+	URL   string `argName:"url" flagRequired:"true" flagDescription:"the registry's base URL"`
+	Store string `flagName:"store" flagDefault:"https://appkatalog.net/" flagDescription:"the store whose directory lists it"`
+}
+
+type registryDirectoryAddFlags struct {
+	Dir   string `argName:"dir" flagRequired:"true" flagDescription:"the directory's registry folder"`
+	URL   string `argName:"url" flagRequired:"true" flagDescription:"the listed registry's base URL"`
+	Proof string `flagName:"proof" flagDescription:"its domain's proof file, where the domain cannot be read"`
+}
+
+type registryDirectoryRemoveFlags struct {
+	Dir string `argName:"dir" flagRequired:"true" flagDescription:"the directory's registry folder"`
+	ID  string `argName:"id" flagRequired:"true" flagDescription:"the listed registry's ID"`
+}
+
+type registryProofFlags struct {
+	Dir   string `argName:"dir" flagRequired:"true" flagDescription:"the registry folder"`
+	Proof string `flagName:"proof" flagRequired:"true" flagDescription:"its domain's proof file, changed in place"`
+}
+
 type storeYankFlags struct {
 	Store   string `flagName:"store" flagRequired:"true" flagDescription:"the store's address"`
 	Key     string `flagName:"key" flagDescription:"the publisher's secret key file"`
@@ -272,6 +293,32 @@ func newCLI(out io.Writer) (*cliflags.Command, error) {
 		command("build", "Write and sign the index, the listing and the hash-named manifests; run again before the index expires (DIR)",
 			registryBuildFlags{}, func(flags any) error { return registryBuild(out, flags.(registryBuildFlags)) },
 			name+" registry build site/ --index-key-env AK_INDEX_KEY"),
+		command("submit", "Ask a store to list your registry in its directory: checked by its keys and its domain's proof file (URL [--store URL])",
+			registrySubmitFlags{}, func(flags any) error { return registrySubmit(ctx, out, flags.(registrySubmitFlags)) },
+			name+" registry submit https://example.com/appkatalog/"),
+		command("directory-add", "List a registry in this registry's directory, checked by its keys and domain (DIR URL [--proof FILE])",
+			registryDirectoryAddFlags{}, func(flags any) error { return registryDirectoryAdd(ctx, out, flags.(registryDirectoryAddFlags)) },
+			name+" registry directory-add site/ https://example.com/appkatalog/"),
+		command("directory-remove", "Take a registry out of this registry's directory (DIR ID)",
+			registryDirectoryRemoveFlags{}, func(flags any) error {
+				f := flags.(registryDirectoryRemoveFlags)
+				if err := pack.UnlistRegistry(f.Dir, f.ID); err != nil {
+					return err
+				}
+				fmt.Fprintf(out, "%s is out of the directory; registry build signs it out\n", f.ID)
+				return nil
+			},
+			name+" registry directory-remove site/ example.com"),
+		command("proof", "Name this registry (its URL and root key) in its domain's proof file, for directories (DIR --proof FILE)",
+			registryProofFlags{}, func(flags any) error {
+				f := flags.(registryProofFlags)
+				if err := pack.ProofAddRegistry(f.Dir, f.Proof); err != nil {
+					return err
+				}
+				fmt.Fprintf(out, "%s names the registry now; publish it at its domain's /.well-known/appkatalog.json\n", f.Proof)
+				return nil
+			},
+			name+" registry proof site/ --proof appkatalog.json"),
 		command("check", "Check a registry as a client would (DIR_OR_URL --root KEY)",
 			registryCheckFlags{}, func(flags any) error { return registryCheck(out, flags.(registryCheckFlags)) },
 			name+" registry check https://apps.example.com/ --root fcc7561dba53cb9e:ed25519:... --files"),
@@ -964,5 +1011,31 @@ func brandBuild(ctx context.Context, out io.Writer, flags brandBuildFlags) error
 		return err
 	}
 	fmt.Fprintf(out, "built the edition into %s\n", flags.Out)
+	return nil
+}
+
+func registrySubmit(ctx context.Context, out io.Writer, flags registrySubmitFlags) error {
+	entry, err := (pack.Store{Base: flags.Store}).Submit(ctx, flags.URL)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "listed: %s (%s), root %s; the directory's next index carries it\n", entry.ID, entry.URL, entry.Root)
+	return nil
+}
+
+func registryDirectoryAdd(ctx context.Context, out io.Writer, flags registryDirectoryAddFlags) error {
+	options := pack.ListOptions{}
+	if flags.Proof != "" {
+		data, err := os.ReadFile(flags.Proof)
+		if err != nil {
+			return err
+		}
+		options.Proof = data
+	}
+	entry, err := pack.ListRegistry(ctx, flags.Dir, flags.URL, options)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "listed %s (%s), root %s; registry build signs it in\n", entry.ID, entry.URL, entry.Root)
 	return nil
 }

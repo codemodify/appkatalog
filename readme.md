@@ -40,7 +40,7 @@
 
 ### how it works - hosted for you
 - publish `https://example.com/appkatalog/` with registry info you get from `App Katalog Packager`
-- tell `appkatalog.net` about your registry: `appkatalog-packager registry submit https://example.com/appkatalog/` (listed automatically once your keys and domain check out)
+- tell `appkatalog.net` about your registry: name it in your domain's proof file (`appkatalog-packager registry proof site/ --proof appkatalog.json`, published at `https://example.com/.well-known/appkatalog.json`), then `appkatalog-packager registry submit https://example.com/appkatalog/` (listed automatically once your keys and domain check out)
 - users install `App Katalog` using install package
 	- download `https://appkatalog.net/appkatalog-windows-arm64.msi`
 	- download `https://appkatalog.net/appkatalog-windows-amd64.msi`

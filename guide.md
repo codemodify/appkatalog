@@ -39,6 +39,10 @@ UIs start it when it is not running.
 
 ## first things to do
 
+App Katalog comes with appkatalog.net's registry, and finds the apps of
+every registry appkatalog.net lists (their publishers host them; the
+Settings' registries show each as "listed by appkatalog.net").
+
 1. **Find an app.** Type in the search box (`Ctrl+F` takes you there).
    Apps with an update come first, then those installed, then the rest.
 2. **Look at it.** Select a row and press `Enter` for its details: the

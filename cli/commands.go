@@ -78,8 +78,9 @@ type (
 		Args []string `argName:"args" flagDescription:"The app's arguments, after --"`
 	}
 	registryAddFlags struct {
-		URL string `argName:"url" flagRequired:"true" flagDescription:"The registry's URL (https:// or file://)"`
-		Key string `flagName:"key" flagDescription:"Its root key, <id>:ed25519:<key> (without: pinned at first use, with a warning)"`
+		URL    string `argName:"url" flagRequired:"true" flagDescription:"The registry's URL (https:// or file://)"`
+		Key    string `flagName:"key" flagDescription:"Its root key, <id>:ed25519:<key> (without: pinned at first use, with a warning)"`
+		Follow bool   `flagName:"follow" flagDescription:"Also add the registries its directory lists, as it lists them"`
 	}
 	registryIDFlags struct {
 		ID string `argName:"id" flagRequired:"true" flagDescription:"The registry"`
@@ -613,9 +614,16 @@ func showRegistries(registries []akapi.Registry) error {
 			if !each.Enabled {
 				state = "off"
 			}
-			rows = append(rows, []string{strconv.Itoa(i), each.ID, state, strconv.Itoa(each.Apps), each.URL, each.Problem})
+			from := ""
+			switch {
+			case each.Via != "":
+				from = "listed by " + each.Via
+			case each.Follow:
+				from = "a directory, followed"
+			}
+			rows = append(rows, []string{strconv.Itoa(i), each.ID, state, strconv.Itoa(each.Apps), each.URL, from, each.Problem})
 		}
-		table(w, []string{"#", "ID", "", "APPS", "URL", "PROBLEM"}, rows)
+		table(w, []string{"#", "ID", "", "APPS", "URL", "FROM", "PROBLEM"}, rows)
 	})
 }
 
@@ -628,7 +636,7 @@ func registryAdd(inv *cliflags.Invocation) error {
 	if err != nil {
 		return err
 	}
-	added, err := api.AddRegistry(current.ctx, akapi.AddRegistryRequest{URL: flags.URL, Key: flags.Key})
+	added, err := api.AddRegistry(current.ctx, akapi.AddRegistryRequest{URL: flags.URL, Key: flags.Key, Follow: flags.Follow})
 	if err != nil {
 		return err
 	}

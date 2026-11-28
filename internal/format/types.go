@@ -83,6 +83,20 @@ type IndexBody struct {
 	Publishers []IndexPublisher `json:"publishers"`
 	Yanked     []Yank           `json:"yanked"`
 	Revoked    Revoked          `json:"revoked"`
+	// Directory are the registries this one lists (spec 2.4): a client
+	// following it adds them.
+	Directory []DirectoryEntry `json:"directory,omitempty"`
+}
+
+// DirectoryEntry is a registry a directory lists (spec 2.4): its ID (a
+// domain), name, base URL and root key (<id>:ed25519:<public>), and when
+// the directory last checked it against the domain's proof file.
+type DirectoryEntry struct {
+	ID      string `json:"id"`
+	Name    Text   `json:"name,omitempty"`
+	URL     string `json:"url"`
+	Root    string `json:"root"`
+	Checked string `json:"checked"`
 }
 
 // RegistryInfo is who a registry is.
@@ -448,6 +462,17 @@ type Proof struct {
 	Keys      []ProofKey   `json:"keys"`
 	Rotations []SignedDoc  `json:"rotations"`
 	Revoked   []RevokedOwn `json:"revoked"`
+	// Registries are the registries the domain owns (spec 2.4): a
+	// directory lists one only when it is named here with its root key.
+	Registries []ProofRegistry `json:"registries,omitempty"`
+}
+
+// ProofRegistry is a registry a proof file's domain owns: its ID, base
+// URL and root key (<id>:ed25519:<public>).
+type ProofRegistry struct {
+	ID   string `json:"id"`
+	URL  string `json:"url"`
+	Root string `json:"root"`
 }
 
 // ProofKey is a publisher key: valid for new releases without Retired,

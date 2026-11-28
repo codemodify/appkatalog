@@ -57,6 +57,13 @@ import (
 // "-X main.Version=...".
 var Version = "0.1.0"
 
+// DefaultRegistryURL and DefaultRegistryRoot are the plain edition's own
+// registry (appkatalog.net's, spec 2.4), baked in by scripts/self-release.sh
+// (-ldflags -X): added at the first start with its directory followed.
+// Empty in a developer's build, and unused by a branded edition (its
+// registries are its config's).
+var DefaultRegistryURL, DefaultRegistryRoot string
+
 // Name is the application's name, which its runtime folder and lock are
 // named after.
 const Name = "appkatalog"
@@ -129,6 +136,9 @@ func main() {
 	// a newer copy of the edition installed (spec 1.1): it runs instead
 	selfupdate.Handoff(layout, selfApp, "appkatalogd", Version)
 	options := service.Options{Version: Version, Brand: brand.Baked(), BrandLogo: brand.Logo() != nil, SelfApp: selfApp}
+	if options.Brand == nil && DefaultRegistryURL != "" {
+		options.Default = service.DefaultRegistry{URL: DefaultRegistryURL, Root: DefaultRegistryRoot}
+	}
 	var listen string
 	if !system {
 		listen = SocketAddress(places.Runtime)

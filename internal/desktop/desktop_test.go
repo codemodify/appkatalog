@@ -60,6 +60,7 @@ func TestEntries(t *testing.T) {
 	// a list an earlier appkatalog kept: its own files' paths
 	old := filepath.Join(home, ".local/share/applications/appkatalog-example-com-old-old.desktop")
 	other := filepath.Join(home, ".local/share/applications/someone-else.desktop")
+	must(os.MkdirAll(filepath.Dir(old), 0o755)) // the last Remove may take the empty folder away (goframework R418)
 	must(os.WriteFile(old, []byte("[Desktop Entry]\n"), 0o644))
 	must(os.WriteFile(other, []byte("[Desktop Entry]\n"), 0o644))
 	integration.Remove([]string{old, other, "mimeapps.list:" + list + "\x00x=y"})

@@ -1329,6 +1329,47 @@ approved.
 
 ---
 
+### 2.4 The directory: registries a registry lists (decision: the owner, 2026-11-28)
+
+appkatalog.net is one registry among others, and also a **directory**: its
+index lists other registries, and a plain App Katalog searches
+appkatalog.net and every registry listed there, merged (6.3). A
+publisher hosts its own registry (codemodify.net's) and asks to be listed;
+nothing of its apps moves to appkatalog.net.
+
+- **In the index:** `signed.directory[]`, each `{id, name, url, root,
+  checked}`: the listed registry's ID, its name, its base URL, its root key
+  (`<id>:ed25519:<public>`), and when the directory last checked it. Signed
+  with the rest of the index by an index key, so a client trusts a listed
+  registry's root because the directory vouches for it.
+- **The domain check** (a listing is "checked by keys and domain"): a
+  registry's ID is a domain; the proof file at that domain
+  (`https://<id>/.well-known/appkatalog.json`, the publisher's, 3.2) names
+  the registry in `registries[]`: `{id, url, root}`. The directory lists a
+  registry only when that entry matches what the registry serves: the
+  index at `url` verifies with `root` (3.5), its `registry.id` is `id`.
+  Anyone can host the files; only the domain's owner can say which root
+  key is that registry's.
+- **Listing:** `appkatalog-packager registry submit <url> [--store
+  https://appkatalog.net/]` asks a store to list it (`POST
+  /api/v1/directory`); the store runs the check and, when it passes, adds
+  the entry and signs a new index. A directory kept without a store:
+  `appkatalog-packager registry directory-add DIR URL [--proof FILE]` (the
+  same check; `--proof` gives the proof file where the domain cannot be
+  read, an air-gapped or a test registry) and `registry directory-remove
+  DIR ID`; `registry build` signs them in. A publisher writes its proof
+  file's entry with `appkatalog-packager registry proof DIR --proof FILE`.
+- **Following:** a registry added with `follow` (`appkatalog registry add
+  URL --key K --follow`; the plain edition's own registry, appkatalog.net,
+  is added so at the daemon's first start, from the URL and root baked in
+  by self-release.sh) has its directory followed: after each accepted
+  index, every listed registry not added yet is added, enabled, its root
+  the directory's, marked "listed by <id>"; one the directory dropped is
+  removed again (only those it added). A registry the user added by hand
+  is never touched. Removed by the user, a listed registry is not added
+  again (it is remembered as declined). A brand with `user_registries:
+  false` and a fleet's registry rules apply as to any added registry.
+
 ## 3. Identity and trust
 
 Three layers (decision): **checksums always; publisher signatures; optional

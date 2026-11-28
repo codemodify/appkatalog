@@ -71,6 +71,14 @@ func (thisRef *Store) Handler(config ServerConfig) (handler http.Handler, err er
 		}
 		answer(w, http.StatusOK, map[string]string{})
 	})
+	api.HandleFunc("POST "+pack.StoreDirectory, func(w http.ResponseWriter, r *http.Request) {
+		entry, err := thisRef.ListRegistry(r.Context(), r)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		answer(w, http.StatusOK, entry)
+	})
 	mux.HandleFunc("GET /registry/{path...}", thisRef.static)
 	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "image/svg+xml")

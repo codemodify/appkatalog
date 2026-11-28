@@ -3,6 +3,7 @@ package format
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math/rand"
 	"net/url"
 	"os"
@@ -514,6 +515,27 @@ func TestUIsAndLibraries(t *testing.T) {
 	} {
 		if _, err := ParseManifest(data, "codemodify.net/commander"); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s: %v", what, err)
+		}
+	}
+}
+
+// TestProofRegistries: a proof file names only its own domain's
+// registries (spec 2.4), each with a root key.
+func TestProofRegistries(t *testing.T) {
+	base := `{"kind":"appkatalog/publisher","schema":1,"publisher":"example.com","keys":[],"rotations":[],"revoked":[],"registries":[%s]}`
+	root := "f875f772645903f7:ed25519:Lzg_yLrsAh3cX9XHnVP0YaSN6PMdhRAqgDUTw8xzfuU"
+	for _, each := range []struct {
+		entry string
+		ok    bool
+	}{
+		{`{"id":"example.com","url":"https://example.com/apps/","root":"` + root + `"}`, true},
+		{`{"id":"apps.example.com","url":"https://cdn.example.net/","root":"` + root + `"}`, true},
+		{`{"id":"example.net","url":"https://example.net/","root":"` + root + `"}`, false},
+		{`{"id":"example.com","url":"https://example.com/","root":"nope"}`, false},
+	} {
+		_, err := ParseProof([]byte(fmt.Sprintf(base, each.entry)), "example.com")
+		if (err == nil) != each.ok {
+			t.Errorf("%s: %v", each.entry, err)
 		}
 	}
 }

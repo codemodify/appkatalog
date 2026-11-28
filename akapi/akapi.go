@@ -507,6 +507,10 @@ type Registry struct {
 	// Problem is why the last refresh failed ("" when it did not).
 	Problem string `json:"problem,omitempty"`
 	Apps    int    `json:"apps"`
+	// Follow says its directory's registries are added (spec 2.4); Via
+	// names the registry whose directory listed this one.
+	Follow bool   `json:"follow,omitempty"`
+	Via    string `json:"via,omitempty"`
 }
 
 // AddRegistryRequest adds a registry.
@@ -515,6 +519,8 @@ type AddRegistryRequest struct {
 	// Key is its root key, "<id>:ed25519:<key>"; "" pins the one it shows
 	// (trust on first use, with a warning).
 	Key string `json:"key,omitempty"`
+	// Follow adds the registries its directory lists (spec 2.4).
+	Follow bool `json:"follow,omitempty"`
 }
 
 // EnableRequest turns a registry on or off.

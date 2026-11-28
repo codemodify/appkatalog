@@ -166,7 +166,7 @@ func (thisRef *Service) AddRegistry(ctx context.Context, request akapi.AddRegist
 	if why := thisRef.brandAllowsAdding(url); why != "" {
 		return akapi.Registry{}, refused("%s", why)
 	}
-	state := registryState{URL: url, Enabled: true}
+	state := registryState{URL: url, Enabled: true, Follow: request.Follow}
 	if request.Key != "" {
 		root, err := sign.ParseIDPublic(request.Key)
 		if err != nil {
@@ -203,13 +203,16 @@ func (thisRef *Service) AddRegistry(ctx context.Context, request akapi.AddRegist
 	if state.FirstUse {
 		thisRef.options.Log("warning", fmt.Sprintf("registry %s: its root key %s was pinned at first use (no key was given)", state.ID, loaded.verified.Root.ID))
 	}
+	thisRef.registries.Declined = slices.DeleteFunc(thisRef.registries.Declined, func(id string) bool { return id == added.ID })
+	listed := thisRef.followLocked(added, loaded)
+	thisRef.refreshListed(listed)
 	return thisRef.registryRow(added), nil
 }
 
 // registryRow is a registry as the API shows it; under the lock.
 func (thisRef *Service) registryRow(state *registryState) akapi.Registry {
 	row := akapi.Registry{ID: state.ID, URL: state.URL, Enabled: state.Enabled, Root: state.Root, FirstUse: state.FirstUse,
-		Serial: state.Serial, Refreshed: state.Refreshed, Problem: state.Problem}
+		Serial: state.Serial, Refreshed: state.Refreshed, Problem: state.Problem, Follow: state.Follow, Via: state.Via}
 	if rules := thisRef.machineRules(); rules != nil && !rules.RegistryAllowed(state.ID) {
 		row.Problem = "not for this machine: your organisation's fleet does not let its group use it"
 	}
@@ -259,6 +262,9 @@ func (thisRef *Service) RemoveRegistry(_ context.Context, id string) ([]akapi.Re
 	}
 	if why := thisRef.brandLocked(id); why != "" {
 		return nil, refused("%s", why)
+	}
+	if thisRef.registries.Registries[i].Via != "" && !slices.Contains(thisRef.registries.Declined, id) {
+		thisRef.registries.Declined = append(thisRef.registries.Declined, id)
 	}
 	thisRef.registries.Registries = slices.Delete(thisRef.registries.Registries, i, i+1)
 	delete(thisRef.loaded, id)
@@ -388,6 +394,8 @@ func (thisRef *Service) refresh(ctx context.Context, id string) error {
 	current.Refreshed = thisRef.stamp()
 	loaded.state = current
 	thisRef.loaded[id] = loaded
+	listed := thisRef.followLocked(current, loaded)
+	defer thisRef.refreshListed(listed)
 	return thisRef.save("registries.json")
 }
 

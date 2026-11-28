@@ -268,3 +268,29 @@ func (thisRef *Store) PublisherYank(ctx context.Context, request *http.Request) 
 		return pack.Yank(thisRef.config.Folder, asked.App, asked.Version, asked.Reason, thisRef.config.Now())
 	})
 }
+
+// ListRegistry lists a registry in the store's directory (spec 2.4):
+// asked by anyone (pack.StoreDirectory), checked by keys and domain
+// (pack.CheckListing: the operator's proof files first, Config.Proofs),
+// then signed into a new index.
+func (thisRef *Store) ListRegistry(ctx context.Context, request *http.Request) (format.DirectoryEntry, error) {
+	data, err := io.ReadAll(io.LimitReader(request.Body, 8<<10))
+	if err != nil {
+		return format.DirectoryEntry{}, err
+	}
+	var asked pack.StoreDirectoryRequest
+	if err := json.Unmarshal(data, &asked); err != nil || asked.URL == "" {
+		return format.DirectoryEntry{}, refuse(http.StatusBadRequest, "a listing: {url}")
+	}
+	var entry format.DirectoryEntry
+	err = thisRef.change("directory", "listed", asked.URL, "", func() error {
+		var listErr error
+		entry, listErr = pack.ListRegistry(ctx, thisRef.config.Folder, asked.URL,
+			pack.ListOptions{Proofs: thisRef.config.Proofs, HTTP: thisRef.config.HTTP, Now: thisRef.config.Now()})
+		if listErr != nil {
+			return refuse(http.StatusUnprocessableEntity, "%v", listErr)
+		}
+		return nil
+	})
+	return entry, err
+}

@@ -69,6 +69,8 @@ type registrySource struct {
 	// Named are the hash-named files an index named, and when the last
 	// index naming each was issued: removed one expiry period after.
 	Named map[string]string `json:"named"`
+	// Directory are the registries this one lists (spec 2.4).
+	Directory []format.DirectoryEntry `json:"directory,omitempty"`
 }
 
 func (thisRef registrySource) expiry() time.Duration {
@@ -892,7 +894,8 @@ func BuildIndex(dir string, indexKey sign.Secret, options IndexOptions) error {
 	body := format.IndexBody{Kind: format.KindIndex, Schema: format.Schema,
 		Registry: format.RegistryInfo{ID: source.ID, Name: source.Name, URL: source.URL, Home: source.Home},
 		Serial:   serial, Issued: stamp(now), Expires: stamp(now.Add(expiry)), Expiry: formatDuration(expiry),
-		Apps: []format.IndexApp{}, Publishers: []format.IndexPublisher{}, Yanked: source.Yanked, Revoked: source.Revoked}
+		Apps: []format.IndexApp{}, Publishers: []format.IndexPublisher{}, Yanked: source.Yanked, Revoked: source.Revoked,
+		Directory: source.Directory}
 	if body.Yanked == nil {
 		body.Yanked = []format.Yank{}
 	}
