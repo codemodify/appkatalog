@@ -235,13 +235,15 @@ foreach ($a in $Apps) {
 	$appDir = Join-Path $AkRoot ("apps\" + ($a.Id -replace '/', '\'))
 	if (-not (Test-Path $appDir)) { NotRun "update ${n}: not installed"; continue }
 	$pass = Join-Path $Root 'vault-pass.txt'
-	function Sv([string[]]$args_) {
+	function Sv([string[]]$a) {
 		$env:Path = FreshPath
-		$f = Join-Path $Root 'sv-out.txt'
-		$line = 'secretvault.exe ' + (($args_ | ForEach-Object { '"' + $_ + '"' }) -join ' ') + " > `"$f`" 2>&1 < nul"
-		cmd.exe /c $line
-		$code = $LASTEXITCODE
-		return @{ Out = (Get-Content $f -Raw -ErrorAction SilentlyContinue) + " (exit $code)"; Code = $code }
+		$o1 = Join-Path $Root 'sv-out.txt'; $o2 = Join-Path $Root 'sv-err.txt'; $in = Join-Path $Root 'sv-in.txt'
+		Set-Content -Path $in -Value '' -NoNewline
+		$exe = (Get-Command secretvault.exe -ErrorAction SilentlyContinue).Source
+		if (-not $exe) { return @{ Out = 'secretvault.exe is not on Path'; Code = 127 } }
+		$p = Start-Process -FilePath $exe -ArgumentList ($a | ForEach-Object { '"' + $_ + '"' }) -Wait -PassThru -NoNewWindow -RedirectStandardOutput $o1 -RedirectStandardError $o2 -RedirectStandardInput $in
+		$text = ((Get-Content $o1 -Raw -ErrorAction SilentlyContinue) + ' ' + (Get-Content $o2 -Raw -ErrorAction SilentlyContinue)).Trim()
+		return @{ Out = "$text (exit $($p.ExitCode))"; Code = $p.ExitCode }
 	}
 	if ($n -eq 'secretvault') {
 		# the person's vault, with an item, before the update (the owner's first real user)

@@ -10,9 +10,9 @@ import (
 	"unsafe"
 )
 
-// TestJobLetsADetachedChildLeave: the shim's job kills what stays in it
-// when it closes, and lets a child that asks to leave it
-// (CREATE_BREAKAWAY_FROM_JOB) leave: a WUI's server, a GUI's daemon.
+// TestJobLetsADetachedChildLeave: the shim's job kills the program in it
+// when it closes; what the program starts leaves it (silent breakaway): a
+// WUI's server, a GUI's daemon, the browser a WUI opens.
 func TestJobLetsADetachedChildLeave(t *testing.T) {
 	job, err := killOnClose()
 	if err != nil {
@@ -23,8 +23,8 @@ func TestJobLetsADetachedChildLeave(t *testing.T) {
 	if ok, _, err := query.Call(uintptr(job), jobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&limit)), unsafe.Sizeof(limit), 0); ok == 0 {
 		t.Fatal(err)
 	}
-	if limit.LimitFlags&jobObjectLimitKillOnJobClose == 0 || limit.LimitFlags&jobObjectLimitBreakawayOK == 0 {
-		t.Fatalf("job limits %#x: want kill on close and breakaway allowed", limit.LimitFlags)
+	if limit.LimitFlags&jobObjectLimitKillOnJobClose == 0 || limit.LimitFlags&jobObjectLimitSilentBreakawayOK == 0 {
+		t.Fatalf("job limits %#x: want kill on close and the program's own children out of it", limit.LimitFlags)
 	}
 	// a child put in the job, then the job closed: the child ends
 	child := exec.Command("cmd.exe", "/c", "ping -n 30 127.0.0.1 >nul")
