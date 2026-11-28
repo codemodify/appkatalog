@@ -156,6 +156,22 @@ kill \$p 2>/dev/null
 EOF
 	chmod 755 "$STANDIN/ftu-terminal"
 	TERMINAL_STANDIN=$STANDIN/ftu-terminal
+else
+	# the real terminal, as Run finds it (x-terminal-emulator, else xterm), recorded: what it
+	# showed (xterm -l, where built with logging) and when it ended, kept should a TUI not stay
+	for term in x-terminal-emulator xterm; do
+		real=$(command -v $term) || continue
+		log=""
+		! xterm -help 2>&1 | grep -q -- '-lf ' || log='-l -lf "'"$SHOTS"'/xterm-$n.txt"'
+		cat >"$STANDIN/$term" <<TERM
+#!/bin/sh
+n=\$(date +%s%N)
+echo "\$(date +%T.%N) \$n start: \$*" >>"$SHOTS/xterm.log"
+$real $log "\$@"
+echo "\$(date +%T.%N) \$n ended (exit \$?): \$*" >>"$SHOTS/xterm.log"
+TERM
+		chmod 755 "$STANDIN/$term"
+	done
 fi
 chmod -R a+rX "$ROOT"
 chmod 1777 "$SHOTS"
@@ -351,7 +367,11 @@ app_step() { # id gui tui wui daemon libs
 			fi
 		else
 			sleep 4
-			if named "$tui" >/dev/null; then ok "run $name: $tui is running in xterm"; else bad "run $name: $tui is not running 4 s after Run (Terminal)"; fi
+			if named "$tui" >/dev/null; then ok "run $name: $tui is running in xterm"; else
+				bad "run $name: $tui is not running 4 s after Run (Terminal)"
+				last=$(grep "start: .*$tui" "$SHOTS/xterm.log" 2>/dev/null | tail -n 1 | awk '{print $2}')
+				note "run $name: the terminal's record: $(grep " $last " "$SHOTS/xterm.log" 2>/dev/null | tr '\n' ' ' | cut -c1-400); it showed: $(tr -cd '[:print:]\n' <"$SHOTS/xterm-$last.txt" 2>/dev/null | tail -c 600 | tr '\n' ' ')"
+			fi
 			shot "$name-2-tui"
 		fi
 	fi
