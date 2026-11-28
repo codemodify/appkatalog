@@ -12,7 +12,8 @@ import (
 // App Katalog taken away for a person leaves nothing of it or of the apps
 // in their home: `appkatalog uninstall` removes every app (its menu entry,
 // shim, data), PATH's line in the shell profile, the folders, and stops the
-// daemon; the OS package's removal is left to the system (its command said).
+// daemon; the app's data stays unless --data (a vault is never lost
+// unasked); the OS package's removal is left to the system (its command said).
 func TestUninstall(t *testing.T) {
 	u := newUser(t)
 	w := newWorld(t)
@@ -25,8 +26,10 @@ func TestUninstall(t *testing.T) {
 	if _, err := os.Stat(menu); err != nil {
 		t.Fatalf("no menu entry before: %v", err)
 	}
-	data := filepath.Join(u.home, ".data", "hello")
+	// the app's data (a vault, say) as its manifest names it: kept unless --data
+	data := filepath.Join(u.home, ".config", "hello")
 	must(t, os.MkdirAll(data, 0o700))
+	must(t, os.WriteFile(filepath.Join(data, "vault"), []byte("mine"), 0o600))
 	profile, _ := os.ReadFile(filepath.Join(u.home, ".profile"))
 	if !strings.Contains(string(profile), ".appkatalog") {
 		t.Fatalf("setup put no PATH line in ~/.profile:\n%s", profile)
@@ -44,6 +47,9 @@ func TestUninstall(t *testing.T) {
 			t.Errorf("left after uninstall: %s", left)
 		}
 	}
+	if got, err := os.ReadFile(filepath.Join(data, "vault")); err != nil || string(got) != "mine" {
+		t.Errorf("uninstall without --data took the app's data: %v", err)
+	}
 	if profile, _ := os.ReadFile(filepath.Join(u.home, ".profile")); strings.Contains(string(profile), ".appkatalog") {
 		t.Errorf("PATH's line left in ~/.profile:\n%s", profile)
 	}
@@ -56,4 +62,23 @@ func TestUninstall(t *testing.T) {
 	case <-time.After(15 * time.Second):
 		t.Errorf("appkatalogd still runs after uninstall")
 	}
+}
+
+// TestUninstallData: with --data the apps' data goes too, as the person
+// asked.
+func TestUninstallData(t *testing.T) {
+	u := newUser(t)
+	w := newWorld(t)
+	w.publish(w.release(app{name: "hello", version: "1.0", seq: 1}))
+	u.start()
+	u.ok(0, "", "appkatalog", "registry", "add", w.url, "--key", w.rootKey())
+	u.ok(0, "", "appkatalog", "install", "hello")
+	data := filepath.Join(u.home, ".config", "hello")
+	must(t, os.MkdirAll(data, 0o700))
+	u.ok(0, "", "appkatalog", "uninstall", "--data")
+	if _, err := os.Lstat(data); err == nil {
+		t.Errorf("uninstall --data left the app's data %s", data)
+	}
+	u.daemon.Wait()
+	u.daemon = nil
 }

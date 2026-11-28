@@ -2424,7 +2424,7 @@ shows full IDs. `@<version>` or `#<channel>` after it.
 | `appkatalog cache status\|clear` | the cache |
 | `appkatalog doctor` | PATH, service, socket, registries, disk, clock skew against the index |
 | `appkatalog setup [--no-path] [--no-service]` | first-run setup (1.1) |
-| `appkatalog uninstall [--keep-data]` | the reverse for this user (2026-11-27, the first-time-user gate): every app installed for the user removed (their data unless --keep-data), the user service, the tray's start at login, PATH's entries, App Katalog's running programs and its folders (~/.appkatalog, ~/.data/appkatalog, ~/.config/appkatalog, ~/.data/appkatalog-gui); prints the OS package's removal command |
+| `appkatalog uninstall [--data]` | the reverse for this user (2026-11-27, the first-time-user gate): every app installed for the user removed (their data kept unless --data: a vault is never lost unasked), the user service, the tray's start at login, PATH's entries, App Katalog's running programs and its folders (~/.appkatalog, ~/.data/appkatalog, ~/.config/appkatalog, ~/.data/appkatalog-gui); prints the OS package's removal command |
 | `appkatalog remote enable --listen A [--cert F --key F\|--acme NAME]\|disable\|token new --name N --role R\|token list\|token revoke <name>` | remote access |
 | `appkatalog --system fleet join <url> --code C --key K\|leave\|status` | fleet client mode: the system daemon only (4.7) |
 | `appkatalog daemon status\|start\|stop\|install\|uninstall` | the service (system-service-all) |

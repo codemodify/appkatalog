@@ -25,7 +25,8 @@ import (
 // uninstall takes App Katalog away for this user, the reverse of setup and
 // of what it did since (the first-time-user gate, 2026-11-27: an OS
 // package's removal cannot reach each user's home): every app installed
-// for this user removed (their data too, unless --keep-data), the user's
+// for this user removed (their data kept unless --data: a vault is never
+// lost unasked), the user's
 // service, the tray's start at login, PATH's entries, the running
 // programs of App Katalog's and of the apps', then its folders
 // (~/.appkatalog, ~/.data/appkatalog, ~/.config/appkatalog, the GUI's
@@ -49,7 +50,7 @@ func uninstall(inv *cliflags.Invocation) error {
 			if row.Active == "" || slices.Contains(row.Marks, "system") || isSelf(row.ID) {
 				continue
 			}
-			job, err := api.Remove(current.ctx, akapi.RemoveRequest{ID: row.ID, Data: !flags.KeepData})
+			job, err := api.Remove(current.ctx, akapi.RemoveRequest{ID: row.ID, Data: flags.Data})
 			if err == nil {
 				err = follow([]akapi.Job{job})
 			}
