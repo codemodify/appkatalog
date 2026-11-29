@@ -53,6 +53,13 @@ type keyNewFlags struct {
 	Publisher string `flagName:"publisher" flagDescription:"a publisher ID: also print the proof file to publish"`
 	Name      string `flagName:"name" flagDescription:"the publisher's display name, in English, for the proof file"`
 	URL       string `flagName:"url" flagDescription:"the publisher's home page, for the proof file"`
+	Also      string `flagName:"also" flagDescription:"a further place serving the same proof file, a domain or a forge account (github.com/<user>), repeated"`
+}
+
+type keyProofFlags struct {
+	Proof string `argName:"proof" flagRequired:"true" flagDescription:"the proof file, changed in place"`
+	Also  string `flagName:"also" flagDescription:"a further place to list, a domain or a forge account (github.com/<user>), repeated"`
+	Drop  string `flagName:"drop" flagDescription:"a listed place to take out, repeated"`
 }
 
 type keyPEMFlags struct {
@@ -142,6 +149,7 @@ type registryDirectoryRemoveFlags struct {
 type registryProofFlags struct {
 	Dir   string `argName:"dir" flagRequired:"true" flagDescription:"the registry folder"`
 	Proof string `flagName:"proof" flagRequired:"true" flagDescription:"its domain's proof file, changed in place"`
+	Also  string `flagName:"also" flagDescription:"also list a further place serving the same proof file, a domain or a forge account, repeated"`
 }
 
 type storeYankFlags struct {
@@ -238,6 +246,9 @@ var lists = map[string][]string{
 	"verify":           {"key"},
 	"registry keyring": {"index", "approval"},
 	"registry check":   {"proof"},
+	"registry proof":   {"also"},
+	"key new":          {"also"},
+	"key proof":        {"also", "drop"},
 	"release":          {"channel", "platforms"},
 }
 
@@ -255,7 +266,10 @@ func newCLI(out io.Writer) (*cliflags.Command, error) {
 	if err := key.AddCommand(
 		command("new", "Make an Ed25519 key pair: the secret key file (0600), the public key printed, and with --publisher the proof file to publish",
 			keyNewFlags{}, func(flags any) error { return keyNew(out, flags.(keyNewFlags)) },
-			name+" key new --out publisher.key --publisher example.com --name Example"),
+			name+" key new --out publisher.key --publisher example.com --name Example --also github.com/example"),
+		command("proof", "List or take out the further places serving a proof file (each proves the publisher once more: gold, platinum), and print every location to publish it at (FILE [--also PLACE] [--drop PLACE])",
+			keyProofFlags{}, func(flags any) error { return keyProof(out, flags.(keyProofFlags)) },
+			name+" key proof appkatalog.json --also example.org --also codeberg.org/example"),
 		command("pem", "Print a public key as PEM (SubjectPublicKeyInfo), as openssl reads it: the key an install script pins (--key FILE | --public KEY)",
 			keyPEMFlags{}, func(flags any) error { return keyPEM(out, flags.(keyPEMFlags)) },
 			name+" key pem --key appkatalog.key"),
@@ -316,8 +330,8 @@ func newCLI(out io.Writer) (*cliflags.Command, error) {
 				if err := pack.ProofAddRegistry(f.Dir, f.Proof); err != nil {
 					return err
 				}
-				fmt.Fprintf(out, "%s names the registry now; publish it at its domain's /.well-known/appkatalog.json\n", f.Proof)
-				return nil
+				fmt.Fprintf(out, "%s names the registry now\n", f.Proof)
+				return editProofPlaces(out, f.Proof, splitList(f.Also, false), nil)
 			},
 			name+" registry proof site/ --proof appkatalog.json"),
 		command("check", "Check a registry as a client would (DIR_OR_URL --root KEY)",
@@ -624,15 +638,67 @@ func keyNew(out io.Writer, flags keyNewFlags) error {
 			return err
 		}
 	}
+	var parsed format.Proof
+	if proof != nil {
+		if proof, parsed, err = pack.ProofAlso(proof, splitList(flags.Also, false), nil); err != nil {
+			return err
+		}
+	} else if flags.Also != "" {
+		return usage("--also needs --publisher")
+	}
 	if err := sign.WriteSecretFile(path, secret); err != nil {
 		return err
 	}
 	fmt.Fprintf(out, "%s\n", secret.Public())
 	if proof != nil {
-		location, _ := format.ProofURL(flags.Publisher)
-		fmt.Fprintf(out, "# the proof file, to publish at %s\n%s", location, proof)
+		fmt.Fprintf(out, "# the proof file, to publish %s\n%s", publishAt(parsed), proof)
 	}
 	return nil
+}
+
+// keyProof lists or takes out a proof file's further places and prints
+// where to publish it.
+func keyProof(out io.Writer, flags keyProofFlags) error {
+	return editProofPlaces(out, flags.Proof, splitList(flags.Also, false), splitList(flags.Drop, false))
+}
+
+// editProofPlaces changes a proof file's further places in place (none:
+// unchanged) and prints every location to publish it at.
+func editProofPlaces(out io.Writer, path string, add, drop []string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	changed, proof, err := pack.ProofAlso(data, add, drop)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if len(add)+len(drop) > 0 {
+		if err := os.WriteFile(path, changed, 0o644); err != nil {
+			return err
+		}
+	}
+	fmt.Fprintf(out, "# publish %s %s\n", path, publishAt(proof))
+	return nil
+}
+
+// publishAt says where a proof file goes: the same file at its proof
+// location and at each further place, and what the places add.
+func publishAt(proof format.Proof) string {
+	var text strings.Builder
+	text.WriteString("unchanged at each of these locations:\n")
+	for i, location := range pack.ProofLocations(proof) {
+		what := "the proof location"
+		if i > 0 {
+			what = "a further place"
+		}
+		if _, account, forge := strings.Cut(location[0], "/"); forge {
+			what += ", the file appkatalog.json in its repository " + account + "/wellknown, default branch"
+		}
+		fmt.Fprintf(&text, "#   %s  (%s: %s)\n", location[1], location[0], what)
+	}
+	text.WriteString("# each place serving these keys for another owner raises the level: 1 owner green, 2 gold, 3 or more platinum (subdomains of one domain count once, so does each forge account)")
+	return text.String()
 }
 
 func keyRotate(out io.Writer, flags keyRotateFlags) error {

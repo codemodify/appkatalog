@@ -3,6 +3,7 @@ package pack
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/codemodify/appkatalog/internal/format"
@@ -165,6 +166,58 @@ func ProofFile(publisher string, name format.Text, url string, keys []sign.Publi
 		return nil, err
 	}
 	return data, nil
+}
+
+// ProofAlso changes the further places a proof file lists (spec 3.2a):
+// each of add appended (one listed already stays where it is), each of
+// drop taken out; the file is checked again and returned with its
+// publisher.
+func ProofAlso(data []byte, add, drop []string) ([]byte, format.Proof, error) {
+	var head struct {
+		Publisher string `json:"publisher"`
+	}
+	if err := format.Decode("proof", data, &head); err != nil {
+		return nil, format.Proof{}, err
+	}
+	proof, err := format.ParseProof(data, head.Publisher)
+	if err != nil {
+		return nil, proof, err
+	}
+	for _, place := range drop {
+		if !slices.Contains(proof.Also, place) {
+			return nil, proof, refuse("also", "%s is not listed", place)
+		}
+		proof.Also = slices.DeleteFunc(proof.Also, func(listed string) bool { return listed == place })
+	}
+	for _, place := range add {
+		if !slices.Contains(proof.Also, place) {
+			proof.Also = append(proof.Also, place)
+		}
+	}
+	if len(proof.Also) == 0 {
+		proof.Also = nil
+	}
+	out, err := format.Encode(proof)
+	if err != nil {
+		return nil, proof, err
+	}
+	if proof, err = format.ParseProof(out, head.Publisher); err != nil {
+		return nil, proof, err
+	}
+	return out, proof, nil
+}
+
+// ProofLocations are where a proof file is published: its publisher's
+// proof location first, then each further place's (spec 3.1, 3.2a), each
+// with the place it is for.
+func ProofLocations(proof format.Proof) [][2]string {
+	var locations [][2]string
+	for _, place := range append([]string{proof.Publisher}, proof.Also...) {
+		if location, err := format.ProofURL(place); err == nil {
+			locations = append(locations, [2]string{place, location})
+		}
+	}
+	return locations
 }
 
 // Rotation is a rotation statement (spec 3.3): the publisher moves from

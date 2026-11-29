@@ -95,8 +95,9 @@ func TestTheWholeFlow(t *testing.T) {
 	call(t, 0, "check", app)
 
 	publisher, proof := newKey(t, filepath.Join(work, "publisher.key"), "--publisher", "example.com", "--name", "Example")
-	_, proof, ok := strings.Cut(proof, "\n") // after the comment line
-	if !ok || !strings.Contains(proof, `"appkatalog/publisher"`) {
+	at := strings.Index(proof, "\n{") // after the comment lines
+	proof = proof[at+1:]
+	if at < 0 || !strings.Contains(proof, `"appkatalog/publisher"`) {
 		t.Fatalf("the proof: %q", proof)
 	}
 	put(t, filepath.Join(work, "appkatalog.json"), proof, 0o644)
@@ -156,5 +157,45 @@ func TestTheWholeFlow(t *testing.T) {
 			t.Fatal(err)
 		}
 		call(t, 1, "sign", built, "--key", filepath.Join(work, "other.key")) // a key file others may read
+	}
+}
+
+// TestProofPlaces: key new --also lists further places in the proof file
+// and says where each is published; key proof adds and drops places in
+// place; a place that is not a domain or a forge account, or is the
+// publisher itself, is refused (spec 3.2a).
+func TestProofPlaces(t *testing.T) {
+	work := t.TempDir()
+	_, out := newKey(t, filepath.Join(work, "p.key"), "--publisher", "example.com", "--also", "github.com/example", "--also", "docs.example.com")
+	for _, want := range []string{
+		"https://example.com/.well-known/appkatalog.json  (example.com: the proof location)",
+		"https://raw.githubusercontent.com/example/wellknown/HEAD/appkatalog.json  (github.com/example: a further place, the file appkatalog.json in its repository example/wellknown, default branch)",
+		"https://docs.example.com/.well-known/appkatalog.json  (docs.example.com: a further place)",
+		`"also": [`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("key new: no %q in\n%s", want, out)
+		}
+	}
+	proof := filepath.Join(work, "appkatalog.json")
+	put(t, proof, out[strings.Index(out, "\n{")+1:], 0o644)
+	out = call(t, 0, "key", "proof", proof, "--also", "codeberg.org/example", "--also", "gitlab.com/acme/tools", "--drop", "docs.example.com")
+	if !strings.Contains(out, "https://gitlab.com/acme/tools/wellknown/-/raw/HEAD/appkatalog.json") || strings.Contains(out, "docs.example.com") {
+		t.Errorf("key proof: %s", out)
+	}
+	data, _ := os.ReadFile(proof)
+	if !strings.Contains(string(data), "\"github.com/example\",\n\t\t\"codeberg.org/example\",\n\t\t\"gitlab.com/acme/tools\"") {
+		t.Errorf("the places in order: %s", data)
+	}
+	call(t, 1, "key", "proof", proof, "--also", "example.com")
+	call(t, 1, "key", "proof", proof, "--also", "https://example.org/")
+	call(t, 1, "key", "proof", proof, "--drop", "example.org")
+	call(t, 2, "key", "new", "--also", "example.org")
+	if after, _ := os.ReadFile(proof); !bytes.Equal(after, data) {
+		t.Error("a refused change was written")
+	}
+	call(t, 0, "key", "proof", proof, "--drop", "github.com/example", "--drop", "codeberg.org/example", "--drop", "gitlab.com/acme/tools")
+	if data, _ := os.ReadFile(proof); strings.Contains(string(data), "also") {
+		t.Errorf("no places left, the member stays: %s", data)
 	}
 }
