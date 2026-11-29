@@ -109,7 +109,7 @@ DISPLAYNUM=61
 XDISPLAY=""
 STANDIN=$ROOT/standin
 as() { # command: as the person, in a login session's environment (its profile read)
-	extra="PATH=$STANDIN:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin LANG=C.UTF-8 FTU_SHOTS=$SHOTS ${XDISPLAY:+DISPLAY=$XDISPLAY} ${TERMINAL_STANDIN:+TERMINAL=$TERMINAL_STANDIN}"
+	extra="PATH=$STANDIN:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin LANG=C.UTF-8 FTU_SHOTS=$SHOTS BROWSER=$STANDIN/xdg-open ${XDISPLAY:+DISPLAY=$XDISPLAY} ${TERMINAL_STANDIN:+TERMINAL=$TERMINAL_STANDIN}"
 	if [ "$U" = root ]; then
 		env -i HOME=/root USER=root LOGNAME=root SHELL=/bin/sh TMPDIR=/tmp $extra sh -c ". /etc/profile >/dev/null 2>&1; [ ! -f ~/.profile ] || . ~/.profile >/dev/null 2>&1; export PATH=$STANDIN:\$PATH; $1"
 	elif [ "$OS" = FreeBSD ]; then
@@ -271,6 +271,13 @@ if [ "$U" = root ]; then
 	rm -rf /root/.appkatalog /root/.data/appkatalog /root/.data/appkatalog-gui* /root/.config/appkatalog
 fi
 newuser
+# the person's web browser is the stand-in: webui's open page goes to the https handler (system-open's
+# WebPage, R420: the x-scheme-handler/https desktop entry, else $BROWSER), never through xdg-open
+mkdir -p "$UHOME/.local/share/applications" "$UHOME/.config"
+printf '[Desktop Entry]\nType=Application\nName=ftu browser\nExec=%s %%u\nMimeType=x-scheme-handler/http;x-scheme-handler/https;\n' \
+	"$STANDIN/xdg-open" >"$UHOME/.local/share/applications/ftu-browser.desktop"
+printf '[Default Applications]\nx-scheme-handler/http=ftu-browser.desktop\nx-scheme-handler/https=ftu-browser.desktop\n' >"$UHOME/.config/mimeapps.list"
+[ "$U" = root ] || chown -R "$U" "$UHOME/.local" "$UHOME/.config"
 packages >"$ROOT/packages-before.txt"
 scan "$ROOT/base.txt"
 
@@ -477,7 +484,7 @@ libs_step() { # id: media-player-video's libmpv: refused without it with the com
 	if [ $have = 1 ]; then
 		# a system without libmpv: the library's package taken away (it comes back from the package cache)
 		case $PM in
-		dpkg) dpkg --remove --force-depends libmpv2 >/dev/null 2>&1 ;;
+		dpkg) dpkg_waiting --remove --force-depends libmpv2 >/dev/null 2>&1 ;;
 		pacman) pacman -Rdd --noconfirm mpv >/dev/null 2>&1 ;;
 		pkg) pkg delete -fy mpv >/dev/null 2>&1 ;;
 		esac
@@ -493,7 +500,7 @@ libs_step() { # id: media-player-video's libmpv: refused without it with the com
 	fi
 	# the person runs the command it gave (from the package cache: the VM is offline)
 	case $PM in
-	dpkg) as "sudo apt-get install -y -q --no-download libmpv2" >/tmp/ftu-libmpv.log 2>&1 || as "sudo apt install -y libmpv2" >>/tmp/ftu-libmpv.log 2>&1 ;;
+	dpkg) as "sudo apt-get -o DPkg::Lock::Timeout=300 install -y -q --no-download libmpv2" >/tmp/ftu-libmpv.log 2>&1 || as "sudo apt install -y libmpv2" >>/tmp/ftu-libmpv.log 2>&1 ;;
 	pacman) as "sudo pacman -S --noconfirm mpv" >/tmp/ftu-libmpv.log 2>&1 ;;
 	pkg) pkg install -y -U mpv >/tmp/ftu-libmpv.log 2>&1 ;;
 	esac
