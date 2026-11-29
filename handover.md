@@ -1231,6 +1231,9 @@ codemodify.net {
 (Caddy's file_server keeps a Content-Type already set; check each type
 with `curl -sSI` after the first upload either way.)
 
+- **The w11 3-hour hang (2026-11-29), found and fixed:** the CLI's `follow` (cli/jobs.go) polled a dead daemon connection forever, ignoring errors, when the link to appkatalogd ended mid-job (daemon restart or crash, or 10 s of missed pings, likely a VM stall under host load). 26bbf4d: follow reconnects (3 tries), follows a job still running to its end, else exits 1 with the reason; each poll capped at 30 s; setup/uninstall's daemon calls capped at 2 min; `link.Done/Err`. Reproduced deterministically by e2e/follow_unix_test.go (FIFO-held download, daemon SIGSTOP 12 s or killed); both pass with the fix. 0ad3142: gate.py's Windows watchdog saves jobs, processes and logs to shots/<system>-<method>/stall/ after 30 min with no step ended. w11 package x2 with the fix: 215 ok, 1 FAIL (R420, secretvault's Browser).
+- **secretvault Run (Browser) (2026-11-29):** framework R420 (webui opens its sign-in page by the .html association, not the browser; w11 shows "Open with" once office-documents registers .html; BSD /tmp runtime folder unchecked). Gate checks the local page strictly (c96ad9f). Being fixed in the framework.
+
 ## Next steps
 0. For the next release (the owner, 2026-11-21): system requirements
    declared in the manifest (media-player-video's daemon needs libmpv on
