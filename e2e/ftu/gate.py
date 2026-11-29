@@ -634,6 +634,7 @@ Start-ScheduledTask -TaskName '{task}'
             f"$all = @({listed}) + $users; foreach ($d in $all) {{ $f = Join-Path $d 'libmpv-2.dll'; if (Test-Path -LiteralPath $f) {{ Rename-Item -LiteralPath $f -NewName 'libmpv-2.dll.ftu-hidden'; $f }} }}")
     show = ("Get-ChildItem C:\\Users,C:\\ProgramData\\chocolatey,\"C:\\Program Files\\mpv.net\" -Recurse -Filter 'libmpv-2.dll.ftu-hidden' -ErrorAction SilentlyContinue -Depth 6 | "
             "ForEach-Object { Rename-Item -LiteralPath $_.FullName -NewName 'libmpv-2.dll'; $_.FullName }")
+    changed, last = time.time(), ""
     while time.time() < deadline:
         time.sleep(20)
         for what, script in (("hide", hide), ("show", show)):
@@ -643,12 +644,47 @@ Start-ScheduledTask -TaskName '{task}'
         text = vm_sh(system, f"type {root}\\results.txt", timeout=120).stdout
         if text.strip().endswith("done"):
             break
+        if text != last:
+            changed, last = time.time(), text
+        elif time.time() - changed > STALL:
+            # no step ended for STALL: what waits is told (the jobs, the processes, App
+            # Katalog's logs kept), not 3 hours waited for blind (2026-11-29: an install
+            # whose CLI polled a closed connection for ever, the daemon's log lost with
+            # the snapshot)
+            text += f"FAIL gate: ftu-windows.ps1 ended no step in {STALL // 60} minutes; stopped: {stalled_windows(system, root)}\n"
+            break
     else:
         text += "FAIL gate: ftu-windows.ps1 did not end in 3 hours\n"
     powershell(system, f"Unregister-ScheduledTask -TaskName '{task}' -Confirm:$false")
-    fetched = powershell(system, f"Set-Location {root}; tar -czf shots.tgz shots left.txt 2>$null; [Convert]::ToBase64String([IO.File]::ReadAllBytes('{root}\\shots.tgz'))",
+    fetched = powershell(system, f"Set-Location {root}; $k = @('shots', 'left.txt') + @('stall' | Where-Object {{ Test-Path $_ }}); tar -czf shots.tgz @k 2>$null; [Convert]::ToBase64String([IO.File]::ReadAllBytes('{root}\\shots.tgz'))",
                          timeout=1800)
     return text.replace("\r\n", "\n"), fetched
+
+
+# STALL: how long the Windows gate waits on one step (the longest, an app's
+# install from the local HTTPS server, takes about 2 minutes)
+STALL = 30 * 60
+
+
+def stalled_windows(system, root):
+    """When ftu-windows.ps1 ends no step: App Katalog's jobs, the programs
+    running (appkatalog's, the apps', msiexec, the gate's) and App Katalog's
+    logs copied into Root\\stall (fetched with the shots); the task's
+    PowerShell is stopped. Returns a line for the results."""
+    script = f"""$ProgressPreference = 'SilentlyContinue'
+$s = '{root}\\stall'; New-Item -ItemType Directory -Force $s | Out-Null
+$u = (Get-CimInstance Win32_UserProfile | Where-Object {{ $_.LocalPath -like '*\\Administrator' }} | Select-Object -First 1).LocalPath
+$cli = Join-Path $u 'AppData\\Local\\Programs\\appkatalog\\bin\\appkatalog.exe'
+if (Test-Path $cli) {{ & $cli jobs 2>&1 | Out-File -Encoding ascii (Join-Path $s 'jobs.txt') }}
+Get-CimInstance Win32_Process | Where-Object {{ $_.Name -match 'appkatalog|ftu-run|msiexec|powershell' -or $_.ExecutablePath -like '*\\.appkatalog\\*' }} |
+  ForEach-Object {{ "$($_.ProcessId) $($_.ParentProcessId) $($_.Name) $($_.CommandLine)" }} | Out-File -Encoding ascii (Join-Path $s 'processes.txt')
+foreach ($d in @("$u\\.data\\appkatalog", "$u\\AppData\\Local\\appkatalog")) {{
+  Get-ChildItem -LiteralPath $d -Recurse -Filter '*.log' -ErrorAction SilentlyContinue | ForEach-Object {{ Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $s $_.Name) }} }}
+Stop-ScheduledTask -TaskName 'ftu-gate' -ErrorAction SilentlyContinue
+"jobs: $((Get-Content (Join-Path $s 'jobs.txt') -ErrorAction SilentlyContinue | Select-Object -Skip 1) -join ' | ')"
+"""
+    done = powershell(system, script, timeout=300)
+    return " ".join(done.stdout.split())[-600:] + " (shots/stall: jobs, processes, App Katalog's logs)"
 
 
 def mac_address():
