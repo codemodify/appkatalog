@@ -122,6 +122,26 @@ as() { # command: as the person, in a login session's environment (its profile r
 			sh -c ". /etc/profile >/dev/null 2>&1; [ ! -f ~/.profile ] || . ~/.profile >/dev/null 2>&1; export PATH=$STANDIN:\$PATH; $1"
 	fi
 }
+modeowner() { # path: its permission bits and owner
+	if [ "$OS" = FreeBSD ]; then stat -f '%Lp %Su' "$1"; else stat -c '%a %U' "$1"; fi
+}
+openpage() { # path: the page webui's open hands the browser with sign-in on (the signed link on no
+	# command line): a file of the person's alone, in a folder of theirs alone, sending the browser on
+	# to the WUI's signed link on the loopback interface; signed is set to that link
+	page=$1 folder=$(dirname "$1")
+	if [ -L "$page" ] || [ ! -f "$page" ]; then bad "run $name: Run (Browser) opened $page, not a file"; return; fi
+	if [ "$(modeowner "$page")" = "600 $U" ] && [ "$(modeowner "$folder")" = "700 $U" ]; then
+		ok "run $name: the browser got a page only the person may read ($page: 600, its folder 700, theirs)"
+	else bad "run $name: the page the browser got is not the person's alone ($page: $(modeowner "$page"), its folder $(modeowner "$folder"))"; fi
+	signed=$(cat "/tmp/ftu-opened-link-$(id -u "$U")" 2>/dev/null)
+	rm -f "/tmp/ftu-opened-link-$(id -u "$U")"
+	case $signed in
+	http://127.0.0.1:*\?* | http://localhost:*\?* | http://\[::1\]:*\?*)
+		if grep -q 'name=referrer content=no-referrer' "$page"; then ok "run $name: the page sends the browser on to the WUI's signed link (loopback), without a referrer"
+		else bad "run $name: the page sends the browser on with a referrer"; fi ;;
+	*) bad "run $name: the page sends the browser to no signed loopback link: $(echo "$signed" | sed -E 's|^([A-Za-z]+://[^/?#]*).*|\1|' | cut -c1-80)"; signed="" ;;
+	esac
+}
 upids() { # pattern: the person's processes whose command line matches
 	pgrep -u "$U" -f "$1" 2>/dev/null
 }
@@ -142,9 +162,16 @@ gone() { # pattern seconds: true once no process of the person matches
 mkdir -p "$STANDIN"
 cat >"$STANDIN/xdg-open" <<EOF
 #!/bin/sh
-# the browser, for the gate: the link the WUI opens recorded, and its page shot by Chromium where there is one
+# the browser, for the gate: what the WUI opens recorded (an address, or a local page, webui's
+# open page with sign-in on), and its page shot by Chromium where there is one
 echo "\$1" >>"$ROOT/opened.txt"
 n=\$(wc -l <"$ROOT/opened.txt" | tr -d ' ')
+link=\$1
+case \$1 in
+/* | file://*) # the open page: the link it sends the browser on to (its meta refresh), kept for the gate's replay
+	link=\$(sed -n 's/.*http-equiv=refresh content="0;url=\([^"]*\)".*/\1/p' "\${1#file://}" | sed 's/&amp;/\&/g' | head -n 1)
+	(umask 077; echo "\$link" >/tmp/ftu-opened-link-\$(id -u)) ;;
+esac
 for b in chromium chromium-browser; do
 	if command -v \$b >/dev/null 2>&1; then
 		\$b --headless=new --no-sandbox --disable-gpu --no-first-run --user-data-dir=/tmp/ftu-chromium-\$(id -u) \
@@ -152,7 +179,8 @@ for b in chromium chromium-browser; do
 		exit 0
 	fi
 done
-curl -fsS -o /dev/null -c /tmp/ftu-cookies-\$(id -u) -b /tmp/ftu-cookies-\$(id -u) -L "\$1" >>"$ROOT/opened.txt" 2>&1 || echo "fetch failed: \$1" >>"$ROOT/opened.txt"
+# no browser: the link fetched as the browser would (curl does not follow a page's meta refresh: the link itself)
+curl -fsS -o /dev/null -c /tmp/ftu-cookies-\$(id -u) -b /tmp/ftu-cookies-\$(id -u) -L "\$link" >>"$ROOT/opened.txt" 2>&1 || echo "fetch failed: \$1" >>"$ROOT/opened.txt"
 EOF
 chmod 755 "$STANDIN/xdg-open"
 TERMINAL_STANDIN=""
@@ -404,8 +432,10 @@ app_step() { # id gui tui wui daemon libs
 		i=0
 		while [ ! -s "$ROOT/opened.txt" ] && [ $i -lt 15 ]; do sleep 1; i=$((i + 1)); done
 		link=$(head -n 1 "$ROOT/opened.txt" 2>/dev/null)
+		signed=""
 		case $link in
-		http://127.0.0.1:* | http://localhost:* | http://\[::1\]:*) ok "run $name: the browser got the WUI's signed link (loopback)" ;;
+		http://127.0.0.1:* | http://localhost:* | http://\[::1\]:*) ok "run $name: the browser got the WUI's address (loopback)" ;;
+		/* | file://*) openpage "${link#file://}" ;;
 		"") bad "run $name: Run (Browser) opened no link in 15 s" ;;
 		*) bad "run $name: Run (Browser) opened an unexpected link (not loopback): $(echo "$link" | sed -E 's|^([A-Za-z]+://[^/?#]*).*|\1|' | cut -c1-80) (its scheme and host)" ;;
 		esac
@@ -418,6 +448,20 @@ app_step() { # id gui tui wui daemon libs
 			if [ "$size" -gt 8000 ]; then ok "run $name: the page shows in Chromium (screenshot $size bytes)"; else bad "run $name: the page is blank in Chromium ($size bytes)"; fi
 		elif grep -q 'fetch failed' "$ROOT/opened.txt"; then bad "run $name: the WUI's page did not answer the link"
 		else note "run $name: no browser in this VM: the link answered (curl)"; fi
+		if [ -n "$signed" ]; then
+			# the browser took the signed link: good once, a second use is refused
+			code=$(curl -s -o /dev/null -w '%{http_code}' "$signed" 2>/dev/null)
+			case $code in
+			401 | 403) ok "run $name: the browser signed in with the link, and only once: the link used again is refused (HTTP $code)" ;;
+			*) bad "run $name: the signed link used again answers HTTP $code: the browser never signed in with it" ;;
+			esac
+			# every command line, the link's query looked for in the shell (a grep given it would be one)
+			args=$(ps -ax -o args= 2>/dev/null)
+			case $args in
+			*"${signed#*\?}"*) bad "run $name: the signed link is on a command line" ;;
+			*) ok "run $name: the signed link is on no command line" ;;
+			esac
+		fi
 		if named "$wui" >/dev/null; then ok "run $name: $wui is serving"; else bad "run $name: $wui is not running after Run (Browser)"; fi
 	fi
 	# the person closes the app's windows (the UIs; the daemon stays as it would)

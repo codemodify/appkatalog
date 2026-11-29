@@ -70,6 +70,24 @@ function Ak([string[]]$args_) {
 	$out = & $cli @args_ 2>&1 | Out-String
 	return @{ Out = $out; Code = $LASTEXITCODE }
 }
+# With sign-in on, webui's open hands the browser a page (Name-open.html in the app's runtime
+# folder) that sends it on to the signed link, so that the link is on no command line: the page the
+# user's alone, the link on Edge's command line nowhere, and the link taken once by the browser.
+function OpenPage([string]$n) {
+	$lines = @(Get-CimInstance Win32_Process -Filter "Name = 'msedge.exe'" -ErrorAction SilentlyContinue | ForEach-Object { $_.CommandLine })
+	if ($lines -match '127\.0\.0\.1:\d+/?\?') { Bad "run ${n}: the signed link is on Edge's command line" } else { Ok "run ${n}: no signed link on Edge's command line" }
+	$m = [regex]::Match(($lines -join "`n"), '([A-Za-z]:\\[^"\r\n]*-open\.html)')
+	if (-not $m.Success) { Ok "run ${n}: Edge got the WUI's address (no open page: sign-in off)"; return }
+	$page = $m.Groups[1].Value
+	$others = @((Get-Acl -LiteralPath $page).Access | Where-Object { $_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -notmatch "(\\$([regex]::Escape($env:USERNAME))|NT AUTHORITY\\SYSTEM|BUILTIN\\Administrators)$" } | ForEach-Object { $_.IdentityReference.Value })
+	if ($others.Count -eq 0) { Ok "run ${n}: the open page is the person's alone (its access list: the user, SYSTEM, Administrators)" } else { Bad "run ${n}: others may read the open page: $($others -join ', ')" }
+	$link = [regex]::Match((Get-Content -LiteralPath $page -Raw), 'url=(http://127\.0\.0\.1:\d+/[^"]*\?[^"]*)"').Groups[1].Value -replace '&amp;', '&'
+	if (-not $link) { Bad "run ${n}: the open page sends the browser to no signed loopback link"; return }
+	Ok "run ${n}: the open page sends Edge on to the WUI's signed link (loopback)"
+	try { $code = [int](Invoke-WebRequest -UseBasicParsing -MaximumRedirection 0 -Uri $link -ErrorAction Stop).StatusCode } catch { $code = [int]$_.Exception.Response.StatusCode }
+	if ($code -eq 401 -or $code -eq 403) { Ok "run ${n}: Edge signed in with the link, and only once: the link used again is refused (HTTP $code)" }
+	else { Bad "run ${n}: the signed link used again answers HTTP ${code}: Edge never signed in with it" }
+}
 # Run as the desktop runs it: through Explorer (a .cmd it opens), so the app
 # starts outside this scheduled task's job, as from a person's own App Katalog
 function RunUI([string]$id, [string]$kind) {
@@ -247,9 +265,11 @@ foreach ($a in $Apps) {
 		Check "run ${n}: $($a.Wui) is serving" { WaitProc $a.Wui 15 }
 		$edge = $false
 		for ($i = 0; $i -lt 15 -and -not $edge; $i++) { Start-Sleep -Seconds 1; $edge = @(Procs 'msedge').Count -gt $before }
-		if ($edge) { Ok "run ${n}: the browser (Edge) opened" } else { Bad "run ${n}: no browser opened in 15 s (Run's words: $(Cut $r.Out 200); default for http: $((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\http\UserChoice' -ErrorAction SilentlyContinue).ProgId))" }
+		$asked = if (Procs 'OpenWith') { '; Windows asks which app opens it (the Open with chooser)' } else { '' }
+		if ($edge) { Ok "run ${n}: the browser (Edge) opened" } else { Bad "run ${n}: no browser opened in 15 s (Run's words: $(Cut $r.Out 200); default for http: $((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\http\UserChoice' -ErrorAction SilentlyContinue).ProgId)$asked)" }
 		Start-Sleep -Seconds 4
 		Shot "$n-3-wui"
+		if ($edge) { OpenPage $n }
 		Procs 'msedge' | Stop-Process -Force -ErrorAction SilentlyContinue
 	}
 	StopApp $a
