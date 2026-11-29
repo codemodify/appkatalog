@@ -66,6 +66,20 @@
 
 - users run `App Katalog`, search for your app and install it (it searches `appkatalog.net` and every registry listed there, merged)
 
+### publishers: proven where they already are, no gatekeeper
+- a publisher is its domain (`example.com`) or its forge account (`github.com/example`, `gitlab.com/example`, `codeberg.org/example`); nobody grants it, nobody signs it up
+- it proves its signing key by publishing one small file, its proof file (`appkatalog-packager key new --publisher example.com` prints it):
+	- a domain: `https://example.com/.well-known/appkatalog.json`
+	- a forge account: `appkatalog.json` in its repository `wellknown` (`github.com/example/wellknown`), default branch
+- App Katalog reads that file itself and checks the key in it; no registry and no store decides who a publisher is
+- levels, by how many places serve the same file with the same key, each owner counted once:
+	- **green**: the publisher's own address alone; installs exactly as any proven publisher
+	- **gold**: one more place of another owner, for example the domain and a GitHub account
+	- **platinum**: three or more
+- add places with `appkatalog-packager key new ... --also github.com/example --also example.org`, or later `appkatalog-packager key proof appkatalog.json --also codeberg.org/example`; publish the same file at every location it prints
+- subdomains of one domain count once, so does each forge account; a listed place that fails (missing, unreachable, another key) is named in the app's details and lowers the level
+- a level never blocks an install: it tells people how widely the publisher stands behind its key
+
 ### unsigned on Windows and macOS (this release)
 - the Windows `.msi` and the macOS `.pkg` are not code-signed in this release, on purpose and said openly; the downloads are still checked: each has its `.sha256` and its `.ed25519` signature, and the install scripts check them
 - Windows: SmartScreen may say "Windows protected your PC" when you open the `.msi` downloaded from a browser; its first screen offers only "Don't run": click "More info" (it then names the `.msi`, publisher "Unknown publisher"), then "Run anyway"

@@ -97,7 +97,7 @@
             "added": "2026-10-30T00:00:00Z"
           }
         ],
-        "proof": "https://raw.githubusercontent.com/acme/appkatalog/HEAD/appkatalog.json",
+        "proof": "https://raw.githubusercontent.com/acme/wellknown/HEAD/appkatalog.json",
         "checked": "2026-11-18T09:55:03Z"
       }
     ],
@@ -140,13 +140,13 @@
       "kind": "appkatalog/registry-keys",
       "registry": "appkatalog.net",
       "root": {
-        "id": "fcc7561dba53cb9e",
-        "public": "ed25519:X8ZXTyB43sjOuFvq146Hc7Os_-EgMTkxtmKkG9zBync"
+        "id": "bfef5bcdaa843c8b",
+        "public": "ed25519:hwIVJNk3NFMfm2sJ9wUY4yOzUIlc9YBN7HeffbmpnxM"
       },
       "index": [
         {
-          "id": "a72c20d297acd430",
-          "public": "ed25519:KP7rhry3d_ohBKoDaPtE-IWC4RFWfoAqW0zAL5iYYtU"
+          "id": "16f4c20be821049d",
+          "public": "ed25519:cOI11mG6YCghprutXHGNiahJXHjVub8kxbMemJIR7N4"
         }
       ],
       "approval": [
@@ -160,15 +160,15 @@
     },
     "signatures": [
       {
-        "key": "fcc7561dba53cb9e",
-        "sig": "RPRWyTm8CzObr40/omf9hduLozAt/aLGk87JaCX5UJoSteARzpj5oKv2fD/GoFzwSdqcKHx7Q+zeYX4JsnoqAw=="
+        "key": "bfef5bcdaa843c8b",
+        "sig": "WAuMjwnUl1j0jLOZPa19ps7QFJTn50dVc6p+yE1lvzZPYGbwCBNyG6C1igGUZXHXyZOHze5ShLXnglyMPvz0Bw=="
       }
     ]
   },
   "signatures": [
     {
-      "key": "a72c20d297acd430",
-      "sig": "03OAS5vEFZ18xY4q6cgvdZz4xCfluGOdXDE0wZtEO2hikV5pjsNe61eZUW3o1wwTyPlTyFSqG4TMi6yRpYHlDA=="
+      "key": "16f4c20be821049d",
+      "sig": "zI/cdSjP87oY3rvkJYy280+GTl41IjhOAdYr15FWVDykFvEDzsU/IZxNFDyVoD3wk3B2VILeqbuVQvYUL5cgCw=="
     }
   ]
 }

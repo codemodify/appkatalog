@@ -71,6 +71,30 @@ Settings' registries show each as "listed by appkatalog.net").
 
 To remove an app, select it and press `Delete`; it asks first.
 
+## who made an app: the publisher's level
+
+Every app is signed by its publisher, and App Katalog checks the
+publisher's key at the publisher's own address (its domain, or its
+GitHub, GitLab or Codeberg account) before the first install. The
+details' Overview shows it on the **Status** line: a green check and
+"proven", or a warning and what went wrong.
+
+A proven publisher also carries a level:
+
+- **Green**: proven at its own address. Most publishers are green, and a
+  green app installs just as any other.
+- **Gold**: the same key is also published in a second place with
+  another owner (its domain and its GitHub account, for example).
+- **Platinum**: three places or more.
+
+The **Also at** lines list each further place and what App Katalog
+found there: "proven", "the same owner as ...: counted once" (two
+addresses of one domain or of one account count once), or "does not
+count" and why (missing, unreachable, another key). App Katalog checks
+the places in the background about once a day; the details never wait
+for them. A level never stops an install. No one hands out levels: any
+developer earns them by publishing the same proof file in more places.
+
 ## where your data lives
 
 Apps are installed in `~/.appkatalog`, their commands in

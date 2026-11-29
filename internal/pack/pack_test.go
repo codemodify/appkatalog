@@ -214,7 +214,7 @@ func TestTheExampleAuthoringFileReads(t *testing.T) {
 		t.Fatal(source.DistFolder("darwin/arm64"), source.ArchiveName("1.0", "linux/amd64"))
 	}
 	// a proof file given by mistake is refused by name
-	proof, err := os.ReadFile("../../docs/registry-examples/proofs/github.com/acme/appkatalog/appkatalog.json")
+	proof, err := os.ReadFile("../../docs/registry-examples/proofs/github.com/acme/wellknown/appkatalog.json")
 	if err != nil {
 		t.Fatal(err)
 	}

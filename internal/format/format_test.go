@@ -82,11 +82,11 @@ func TestTheExamplesParse(t *testing.T) {
 	if _, err := ParseProof(read(t, "proofs/codemodify.net/.well-known/appkatalog.json"), "codemodify.net"); err != nil {
 		t.Fatal(err)
 	}
-	proof, err := ParseProof(read(t, "proofs/github.com/acme/appkatalog/appkatalog.json"), "github.com/acme")
+	proof, err := ParseProof(read(t, "proofs/github.com/acme/wellknown/appkatalog.json"), "github.com/acme")
 	if err != nil || len(proof.Revoked) != 1 {
 		t.Fatalf("acme's proof: %v", err)
 	}
-	if _, err := ParseProof(read(t, "proofs/github.com/acme/appkatalog/appkatalog.json"), "github.com/other"); !errors.Is(err, ErrInvalid) {
+	if _, err := ParseProof(read(t, "proofs/github.com/acme/wellknown/appkatalog.json"), "github.com/other"); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("a proof for another publisher: %v", err)
 	}
 	if _, err := ParseProof(read(t, "authoring/appkatalog-app.json"), "codemodify.net"); !errors.Is(err, ErrInvalid) {

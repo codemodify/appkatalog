@@ -451,7 +451,7 @@ The example (registry-examples/index.json):
             "added": "2026-10-30T00:00:00Z"
           }
         ],
-        "proof": "https://raw.githubusercontent.com/acme/appkatalog/HEAD/appkatalog.json",
+        "proof": "https://raw.githubusercontent.com/acme/wellknown/HEAD/appkatalog.json",
         "checked": "2026-11-18T09:55:03Z"
       }
     ],
@@ -494,13 +494,13 @@ The example (registry-examples/index.json):
       "kind": "appkatalog/registry-keys",
       "registry": "appkatalog.net",
       "root": {
-        "id": "fcc7561dba53cb9e",
-        "public": "ed25519:X8ZXTyB43sjOuFvq146Hc7Os_-EgMTkxtmKkG9zBync"
+        "id": "bfef5bcdaa843c8b",
+        "public": "ed25519:hwIVJNk3NFMfm2sJ9wUY4yOzUIlc9YBN7HeffbmpnxM"
       },
       "index": [
         {
-          "id": "a72c20d297acd430",
-          "public": "ed25519:KP7rhry3d_ohBKoDaPtE-IWC4RFWfoAqW0zAL5iYYtU"
+          "id": "16f4c20be821049d",
+          "public": "ed25519:cOI11mG6YCghprutXHGNiahJXHjVub8kxbMemJIR7N4"
         }
       ],
       "approval": [
@@ -514,15 +514,15 @@ The example (registry-examples/index.json):
     },
     "signatures": [
       {
-        "key": "fcc7561dba53cb9e",
-        "sig": "RPRWyTm8CzObr40/omf9hduLozAt/aLGk87JaCX5UJoSteARzpj5oKv2fD/GoFzwSdqcKHx7Q+zeYX4JsnoqAw=="
+        "key": "bfef5bcdaa843c8b",
+        "sig": "WAuMjwnUl1j0jLOZPa19ps7QFJTn50dVc6p+yE1lvzZPYGbwCBNyG6C1igGUZXHXyZOHze5ShLXnglyMPvz0Bw=="
       }
     ]
   },
   "signatures": [
     {
-      "key": "a72c20d297acd430",
-      "sig": "03OAS5vEFZ18xY4q6cgvdZz4xCfluGOdXDE0wZtEO2hikV5pjsNe61eZUW3o1wwTyPlTyFSqG4TMi6yRpYHlDA=="
+      "key": "16f4c20be821049d",
+      "sig": "zI/cdSjP87oY3rvkJYy280+GTl41IjhOAdYr15FWVDykFvEDzsU/IZxNFDyVoD3wk3B2VILeqbuVQvYUL5cgCw=="
     }
   ]
 }
@@ -1385,9 +1385,13 @@ repository. DNS TXT records are not used.
 | publisher ID | key published at | app ID example |
 |---|---|---|
 | a domain, `codemodify.net` | `https://codemodify.net/.well-known/appkatalog.json` | `codemodify.net/commander` |
-| a forge account, `github.com/codemodify` | the file `appkatalog.json` in the repository `github.com/codemodify/appkatalog`, read at the default branch: `https://raw.githubusercontent.com/codemodify/appkatalog/HEAD/appkatalog.json` | `github.com/codemodify/commander` |
-| `gitlab.com/<group>[/<subgroup>...]` | `https://gitlab.com/<group path>/appkatalog/-/raw/HEAD/appkatalog.json` | `gitlab.com/acme/tools/grep2` |
-| `codeberg.org/<user>` | `https://codeberg.org/<user>/appkatalog/raw/branch/HEAD/appkatalog.json` (filled in: Forgejo's default-branch form, to be checked) | `codeberg.org/ana/notes` |
+| a forge account, `github.com/codemodify` | the file `appkatalog.json` in the repository `github.com/codemodify/wellknown`, read at the default branch: `https://raw.githubusercontent.com/codemodify/wellknown/HEAD/appkatalog.json` | `github.com/codemodify/commander` |
+| `gitlab.com/<group>[/<subgroup>...]` | `https://gitlab.com/<group path>/wellknown/-/raw/HEAD/appkatalog.json` | `gitlab.com/acme/tools/grep2` |
+| `codeberg.org/<user>` | `https://codeberg.org/<user>/wellknown/raw/branch/HEAD/appkatalog.json` (filled in: Forgejo's default-branch form, to be checked) | `codeberg.org/ana/notes` |
+
+(The owner, 2026-11-29: a forge account's repository is `wellknown`, the
+`.well-known` of a domain, on every forge; it was `appkatalog` before,
+never released.)
 
 - Rules (filled in): a domain ID is a lowercase DNS name of at least two
   labels (IDNs in punycode), no port, no path; a forge ID is a known forge
@@ -1461,6 +1465,8 @@ The same format at every proof location
 | `keys[]` | `{id, public, added, retired?}`: the keys valid for new releases (without `retired`) and the retired ones, still valid for releases first seen before `retired` |
 | `rotations[]` | rotation statements (3.3), each signed by the old key |
 | `revoked[]` | `{id, public, compromised_since, reason}` |
+| `registries[]` | (optional) the registries the domain owns, `{id, url, root}` (2.4) |
+| `also[]` | (optional) further places serving the same file, each a domain or a forge account (3.2a) |
 
 **Key format (filled in):** `public` is `ed25519:` + the 32 raw bytes in
 unpadded base64url. The key ID is the first 16 hex digits of the SHA-256
@@ -1475,7 +1481,12 @@ with `-`, so the CLI can take it as an argument).
   install), recorded in `state/trust.json`.
 - On later installs and updates the pin decides; the daemon re-reads the
   proof at most daily to learn rotations and revocations, and the
-  registry's `publishers[]` and `revoked.keys[]` tell it sooner.
+  registry's `publishers[]` and `revoked.keys[]` tell it sooner. (As
+  built, 2026-11-29: the details read it again in the background a day
+  after its last try, recording whether it still proves the pinned keys
+  and reading its further places, 3.2a; rotations and revocations are
+  learned when a release is signed by a key the pin lacks, and from the
+  index.)
 - **The registry vouches** (decision, the owner after M1): when the proof
   location cannot be read (an air-gapped registry, a machine without
   internet), the keys and rotations the index lists for the publisher
@@ -1493,6 +1504,84 @@ with `-`, so the CLI can take it as an argument).
   <publisher> <id>:ed25519:<key>` pins a key by hand (the key's ID is
   checked against the key), for a registry that vouches for no keys of a
   publisher or before a first install.
+
+### 3.2a Further places and levels (decision: the owner, 2026-11-29)
+
+A publisher may prove itself in several places, all serving the **same
+publisher key**. No one grants this: a developer needs no gatekeeper, only
+places it controls.
+
+- **The list:** the proof file at the proof location (3.1) lists the
+  further places in `also[]`, at most 16. Each is a domain (its proof file
+  at `https://<domain>/.well-known/appkatalog.json`) or a forge account
+  (`github.com/<user>`, `gitlab.com/<group path>`, `codeberg.org/<user>`:
+  `appkatalog.json` in its repository `wellknown`, as 3.1). Refused: an
+  entry that is no domain or forge account (a URL, a path on a domain, a
+  bare forge), the publisher itself, an entry twice.
+
+  ```json
+  {
+    "kind": "appkatalog/publisher",
+    "schema": 1,
+    "publisher": "codemodify.net",
+    "name": {"en": "codemodify"},
+    "url": "https://codemodify.net",
+    "keys": [{"id": "f875f772645903f7", "public": "ed25519:Lzg_yLrsAh3cX9XHnVP0YaSN6PMdhRAqgDUTw8xzfuU", "added": "2026-11-10T00:00:00Z"}],
+    "rotations": [],
+    "revoked": [],
+    "also": ["codemodify.com", "github.com/codemodify", "codeberg.org/codemodify"]
+  }
+  ```
+
+  The publisher publishes **the same file** at every place (its `also[]`
+  and `registries[]` are read only at the proof location).
+- **What counts:** a place counts only when it serves a valid proof file
+  naming the same publisher ID (`publisher` is the proof location's ID,
+  not the place's) and listing each current key (not retired) of the
+  proof location's file with the same public key. Its other keys are not
+  read.
+- **Count by controller:** the proof location counts as 1. A proven place
+  adds 1 when its owner was not counted yet: subdomains of one
+  registrable domain count once (`docs.codemodify.net` with
+  `codemodify.net`), each forge account once (a GitLab group path by its
+  top group; a forge's pages domain, `<user>.github.io`,
+  `<user>.gitlab.io`, `<user>.codeberg.page`, is that account). Until
+  goframework has a public suffix list (R419), a domain's owner is its
+  last two labels: it can count too few (`a.co.uk` and `b.co.uk` once),
+  never too many.
+- **Levels:** 1 owner **green**, 2 **gold**, 3 or more **platinum**. Only a
+  publisher whose proof location proves its pinned keys (the details'
+  "proven": read, a pinned key listed, no change waiting, none revoked) has
+  a level. A listed place that fails (missing, unreachable, not a proof
+  file, another publisher, a different key) adds nothing and is named
+  with its reason in the details. **Levels never block an install:** a
+  green publisher installs exactly as before.
+- **Fetching (the daemon):** after each read of the proof location (the
+  first install, a release by a key the pin lacks, and the details'
+  background read), the places are read in the background with the proof
+  location's limits (HTTPS with its certificate checked, 1 MiB, a minute),
+  all at once; their results are kept with the pin in `state/trust.json`
+  (`places[]`: `{place, checked, problem}`; a publisher not pinned yet: in
+  memory). The proof location is tried again when the details are asked
+  for a day after its last try (`tried`), and its places with it. The
+  details never wait on the network.
+- **The API:** `akapi.Publisher` carries `level` ("green", "gold",
+  "platinum", or none), `proven` (owners counted) and `places[]`: `{place,
+  url, state, same_as, problem, checked}`, state "proven", "same owner"
+  (counted once, with `same_as`), "failed" (with `problem`) or "not
+  checked".
+- **The packager:** `appkatalog-packager key new --publisher ID --also
+  PLACE` (repeated) writes `also[]`; `appkatalog-packager key proof FILE
+  --also PLACE --drop PLACE` changes it in place; both (and `registry
+  proof`, which takes `--also` too) print every location to publish the
+  same file at. Registries, the store and directories read proof files as
+  before (`also[]` passes their checks and is not used by them).
+- **The UIs:** the details' Status line carries the level as a badge
+  (Green, Gold, Platinum; its tip "Proven in N places"), and an "Also at"
+  line per place gives its name, its open button and what it gave in plain
+  words ("proven, read <date>", "proven, the same owner as <x>: counted
+  once", "does not count: <why>", "not checked yet"). The CLI's `info`
+  prints the level and the places; `trust list` a LEVEL column.
 
 ### 3.3 Pinning, rotation, revocation
 
@@ -2502,7 +2591,7 @@ appkatalog --daemon wss://build-01.example:7443 --token-file ~/.ak-build-01 list
 
 The file is named **`appkatalog-app.json`** (decision, the owner's answer
 3), so it never shares a name or a path with a publisher's proof file
-`appkatalog.json` (3.2), even in a GitHub repository named `appkatalog`.
+`appkatalog.json` (3.2), even in a forge account's repository `wellknown`.
 The example: registry-examples/authoring/appkatalog-app.json.
 
 The packager reads it, validates it, and makes the manifest's records
@@ -2726,7 +2815,8 @@ publish; filled in: `{file}` too).
 | `sign --key FILE \| --key-env NAME [out/<version>/]` | signs the release record and the app record (decision: the key the developer provides); writes `release.sig.json`, `app.sig.json` |
 | `publish --store URL [--key ...]` | uploads the signed records (and files, once the store hosts them) to an appkatalog-registry, signing the upload (section 9) |
 | `publish --to DIR\|S3 URL` | writes files for self-hosting: the archives and pictures laid out as the `urls` say, for the developer to upload |
-| `key new [--out FILE]` | makes an Ed25519 key pair (decision: optional); the secret file 0600, and prints the public key and the proof file to publish (`.well-known/appkatalog.json` on the domain, or `appkatalog.json` in the code host's `appkatalog` repository) |
+| `key new [--out FILE]` | makes an Ed25519 key pair (decision: optional); the secret file 0600, and prints the public key and the proof file to publish (`.well-known/appkatalog.json` on the domain, or `appkatalog.json` in the code host's `wellknown` repository); `--also PLACE`, repeated, lists further places (3.2a) and prints each location |
+| `key proof FILE [--also PLACE] [--drop PLACE]` | lists or takes out further places in a proof file, in place, and prints every location to publish it at (3.2a) |
 | `key rotate --old FILE --new FILE` | writes the rotation statement for the proof file (filled in) |
 | `key revoke --key FILE --since TIME` | writes the revocation entry for the proof file (filled in) |
 | `verify <archive or out dir>` | checks signatures and checksums (also how users check appkatalog's own downloads) |
@@ -2859,8 +2949,8 @@ Two parts (filled in):
   },
   "powered_by": false,
   "brand_key": {
-    "id": "6f3e7bb5dbd1cb9c",
-    "public": "ed25519:uXAqKiTwBktJMb0jw__1mYhRIDQcOPdBsuyG45w_bFA"
+    "id": "37ac88798b8de2da",
+    "public": "ed25519:2tS5wJ8PdJJQQ29J9rrbEZukEAl3kLeKNLDJOzUtgBY"
   },
   "config_url": "https://apps.acme.example/brand-config.json",
   "config": {
@@ -2883,8 +2973,8 @@ Two parts (filled in):
           "id": "appkatalog.net",
           "url": "https://appkatalog.net/registry/",
           "root": {
-            "id": "fcc7561dba53cb9e",
-            "public": "ed25519:X8ZXTyB43sjOuFvq146Hc7Os_-EgMTkxtmKkG9zBync"
+            "id": "bfef5bcdaa843c8b",
+            "public": "ed25519:hwIVJNk3NFMfm2sJ9wUY4yOzUIlc9YBN7HeffbmpnxM"
           },
           "locked": false,
           "enabled": false
@@ -2904,8 +2994,8 @@ Two parts (filled in):
       }
     },
     "signature": {
-      "key": "6f3e7bb5dbd1cb9c",
-      "sig": "THUWaiwa80+yQM/dliwtZPMppie/B8xSC3Lt4EfedowI6xy+cQtRYOEe7yU4UerohpMNmVxrFNybOPrEG5V4Bg=="
+      "key": "37ac88798b8de2da",
+      "sig": "FbyDRS/5ovs/m+gAnqx7hhVDDTiS87bb9XGGATI1UPLVDcpuHA8CFRB1f8qzbmfMBmAgmz8NhvOsFe2Bb6gPBw=="
     }
   }
 }
