@@ -241,12 +241,12 @@ func CheckVersion(version string) error {
 }
 
 // ownApps are the apps that are editions of appkatalog itself (spec 1.1:
-// appkatalog.net/appkatalog, and a branded edition's self_app, which its
+// codemodify.net/appkatalog, and a branded edition's self_app, which its
 // programs allow with AllowOwnApp): only they may name commands appk and
 // appkatalog*.
 var (
 	ownLock sync.Mutex
-	ownApps = map[string]bool{"appkatalog.net/appkatalog": true}
+	ownApps = map[string]bool{"codemodify.net/appkatalog": true}
 )
 
 // AllowOwnApp makes an app an edition of appkatalog itself (a branded

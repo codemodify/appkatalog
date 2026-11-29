@@ -23,7 +23,7 @@ import (
 // list (codemodify.net's, publishing hello), with the proof file of
 // codemodify.net naming its registry (spec 2.4).
 func suiteDirectory(t *testing.T) (directory, suite *world, proof []byte) {
-	directory = newWorldWith(t, "appkatalog.net", "appkatalog.net")
+	directory = newWorldWith(t, "codemodify.net", "appkatalog.net") // the directory lists and hosts; it publishes nothing
 	directory.build()
 	suite = newWorldWith(t, "codemodify.net", "codemodify.net")
 	suite.publish(suite.release(app{name: "hello", version: "1.0", seq: 1}))

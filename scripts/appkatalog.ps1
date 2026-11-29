@@ -37,7 +37,7 @@ $RegistryDefault = 'https://appkatalog.net/registry/'
 $RegistryKey = ''
 $Edition = 'appkatalog'
 $PackageName = 'appkatalog'
-$PublisherId = 'appkatalog.net'
+$PublisherId = 'codemodify.net'
 $PublisherKey = ''
 # ---------------------------------------------------------------------------
 

@@ -271,7 +271,7 @@ func TestInstallScriptInstalls(t *testing.T) {
 		t.Fatalf("not installed:\n%s", output)
 	}
 	for _, want := range []string{"sudo apt-get install", "apt-get install -y --reinstall --allow-downgrades /", "cli setup", "cli daemon status",
-		"cli registry add file://", "cli trust accept appkatalog.net " + f.publisher.Public().ID} {
+		"cli registry add file://", "cli trust accept codemodify.net " + f.publisher.Public().ID} {
 		if !strings.Contains(asked, want) {
 			t.Errorf("%q not asked:\n%s", want, asked)
 		}

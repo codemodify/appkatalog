@@ -25,24 +25,30 @@
 #                each with FILE.sha256 and FILE.ed25519 (the publisher key's
 #                signature: appkatalog-packager download-verify checks it)
 #   registry/    what BASE/registry/ serves: the edition's registry with its
-#                own app (appkatalog.net/appkatalog, a brand's self_app) at
+#                own app (codemodify.net/appkatalog: App Katalog is
+#                published by codemodify.net; appkatalog.net only lists and
+#                hosts; a brand's self_app) at
 #                <version> (and every earlier version of --from's), signed;
 #                the registry's files keep their versioned names
 #   well-known/appkatalog.json   the publisher's proof file (appkatalog's:
-#                https://appkatalog.net/.well-known/appkatalog.json)
+#                https://codemodify.net/.well-known/appkatalog.json)
 #   programs/    the built programs, per platform (not served)
 #   README.txt   where each folder goes, and the commands that check it
 #
-# KEYS holds publisher.key (the edition's publisher key: it signs the
-# releases and the downloads), publisher.pub, proof.json (its proof file),
-# root.key and root.pub (the registry's root key: kept offline), index.key,
-# index.pub, approval.key, approval.pub. --new-keys makes throwaway ones
-# there first; the real keys are the owner's to make (README.txt has the
-# commands). No key's secret part is ever printed.
+# KEYS holds the registry's keys: root.key and root.pub (its root key:
+# kept offline), index.key, index.pub, approval.key, approval.pub. The
+# publisher's keys, publisher.key (it signs the releases and the
+# downloads), publisher.pub and proof.json (its proof file), are in
+# --publisher-keys (default KEYS): for appkatalog's own edition
+# make-real-keys.sh's codemodify.net/ folder, KEYS its appkatalog.net/
+# (the owner, 2026-11-29: appkatalog.net publishes nothing). --new-keys
+# makes throwaway ones in both first; the real keys are the owner's to make
+# (README.txt has the commands). No key's secret part is ever printed.
 #
 # Options:
 #   --version V         YYYY.MM.DD or YYYY.MM.DD.N (the owner's), or n.n.n
-#   --keys DIR          the keys (above)
+#   --keys DIR          the registry's keys (above)
+#   --publisher-keys DIR  the publisher's keys (above; default --keys)
 #   --new-keys          make throwaway keys in DIR first (refused if any is there)
 #   --brand DIR         a brand folder (appkatalog-packager brand init/sign-config):
 #                       its edition, its self_app, its locked registry (the
@@ -80,13 +86,14 @@ fail() { printf 'self-release: error: %s\n' "$*" >&2; exit 1; }
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 CAP=${CAPPED:-$HOME/go/src/goframework.io/tools/capped.sh}
-VERSION= KEYS= NEWKEYS= OUT=$REPO/out/release FROM= CEF= PACKAGES=1 BRAND=
+VERSION= KEYS= PKEYS= NEWKEYS= OUT=$REPO/out/release FROM= CEF= PACKAGES=1 BRAND=
 PLATFORMS="linux/amd64 linux/arm64 freebsd/amd64 freebsd/arm64 openbsd/amd64 openbsd/arm64 netbsd/amd64 netbsd/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64"
 BASE_URL= REGISTRY_URL= MAC_TEAM=
 while [ $# -gt 0 ]; do
 	case $1 in
 	--version) VERSION=$2; shift 2 ;;
 	--keys) KEYS=$2; shift 2 ;;
+	--publisher-keys) PKEYS=$2; shift 2 ;;
 	--new-keys) NEWKEYS=1; shift ;;
 	--brand) BRAND=$2; shift 2 ;;
 	--base-url) BASE_URL=$2; shift 2 ;;
@@ -116,8 +123,9 @@ mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 R=$OUT/$VERSION
 [ ! -e "$R" ] || fail "$R is there already: a version is staged once (remove it to stage it again)"
-mkdir -p "$KEYS"
+mkdir -p "$KEYS" "${PKEYS:-$KEYS}"
 KEYS=$(cd "$KEYS" && pwd)
+PKEYS=$(cd "${PKEYS:-$KEYS}" && pwd)
 if [ -n "$FROM" ]; then
 	FROM=$(cd "$FROM" && pwd)
 	[ -f "$FROM/registry/registry.json" ] || fail "--from $FROM: no registry/ there"
@@ -161,11 +169,16 @@ if [ -n "$BRAND" ]; then
 	gob "$(go env GOOS)" "$(go env GOARCH)" ./packager "$W/appkatalog-packager-branded"
 	K=$W/appkatalog-packager-branded
 else
-	BRAND_ID= APP=appkatalog.net/appkatalog EDITION=appkatalog REGISTRY_ID=appkatalog.net REGISTRY_ROOT=
+	# App Katalog is published by codemodify.net, like the suite's apps;
+	# appkatalog.net only lists and hosts (the owner, 2026-11-29)
+	BRAND_ID= APP=codemodify.net/appkatalog EDITION=appkatalog REGISTRY_ID=appkatalog.net REGISTRY_ROOT=
+	PUBLISHER_NAME=codemodify REGISTRY_HOME=https://appkatalog.net
 	REGISTRY_URL=${REGISTRY_URL:-${BASE_URL}registry/}
 fi
 case $REGISTRY_URL in */) ;; *) REGISTRY_URL=$REGISTRY_URL/ ;; esac
 PUBLISHER_ID=${APP%%/*}
+PUBLISHER_NAME=${PUBLISHER_NAME:-$EDITION}
+REGISTRY_HOME=${REGISTRY_HOME:-https://$PUBLISHER_ID}
 APP_NAME=${APP#*/}
 # the downloads' names (the owner, 2026-11-26): NAME-<os>-<arch>.<ext>, the
 # latest, at that fixed name; NAME-<version>-<os>-<arch>.<ext> its dated copy;
@@ -175,21 +188,22 @@ NAME=${BRAND_ID:-appkatalog}
 
 # ---- the keys ----------------------------------------------------------------
 if [ -n "$NEWKEYS" ]; then
-	for f in publisher.key root.key index.key approval.key proof.json; do
-		[ ! -e "$KEYS/$f" ] || fail "--new-keys: $KEYS/$f is there already"
+	for f in "$PKEYS/publisher.key" "$PKEYS/proof.json" "$KEYS/root.key" "$KEYS/index.key" "$KEYS/approval.key"; do
+		[ ! -e "$f" ] || fail "--new-keys: $f is there already"
 	done
+	(cd "$PKEYS" && umask 077 &&
+		"$K" key new --out publisher.key --publisher "$PUBLISHER_ID" --name "$PUBLISHER_NAME" --url "https://$PUBLISHER_ID" >publisher.out &&
+		sed -n '/^{/,$p' publisher.out >proof.json && head -n 1 publisher.out >publisher.pub && rm publisher.out) >>"$LOG" 2>&1 || fail "making the throwaway keys"
 	(cd "$KEYS" && umask 077 &&
-		"$K" key new --out publisher.key --publisher "$PUBLISHER_ID" --name "$EDITION" --url "https://$PUBLISHER_ID" >publisher.out &&
-		sed -n '/^{/,$p' publisher.out >proof.json && head -n 1 publisher.out >publisher.pub && rm publisher.out &&
 		"$K" key new --out root.key | head -n 1 >root.pub &&
 		"$K" key new --out index.key | head -n 1 >index.pub &&
 		"$K" key new --out approval.key | head -n 1 >approval.pub) >>"$LOG" 2>&1 || fail "making the throwaway keys"
 	say "throwaway keys made in $KEYS (not the owner's: for staging and tests only)"
 fi
-for f in publisher.key publisher.pub root.key root.pub index.key index.pub proof.json; do
-	[ -f "$KEYS/$f" ] || fail "--keys $KEYS: no $f (--new-keys makes throwaway ones)"
+for f in "$PKEYS/publisher.key" "$PKEYS/publisher.pub" "$PKEYS/proof.json" "$KEYS/root.key" "$KEYS/root.pub" "$KEYS/index.key" "$KEYS/index.pub"; do
+	[ -f "$f" ] || fail "no $f (--keys: the registry's, --publisher-keys: the publisher's; --new-keys makes throwaway ones)"
 done
-PUBLISHER=$(head -n 1 "$KEYS/publisher.pub")
+PUBLISHER=$(head -n 1 "$PKEYS/publisher.pub")
 ROOT=$(head -n 1 "$KEYS/root.pub")
 INDEX=$(head -n 1 "$KEYS/index.pub")
 APPROVAL=$(head -n 1 "$KEYS/approval.pub" 2>/dev/null || true)
@@ -288,7 +302,7 @@ cat >"$SOURCE/appkatalog-app.json" <<EOF
   "kind": "appkatalog/source",
   "schema": 1,
   "app": "$APP",
-  "publisher": {"name": {"en": "$EDITION"}, "url": "https://$PUBLISHER_ID"},
+  "publisher": {"name": {"en": "$PUBLISHER_NAME"}, "url": "https://$PUBLISHER_ID"},
   "title": {"en": "$EDITION"},
   "summary": {"en": "Find, install and update apps from signed registries"},
   "description": {"en": "$EDITION itself: the daemon, the command line (appkatalog and appk), the terminal UI, the web UI and the desktop UI. It updates itself from this registry."},
@@ -309,21 +323,21 @@ if [ -n "$FROM" ]; then
 	cp -R "$FROM/registry/." "$R/registry/"
 	SEQ="--registry $R/registry"
 fi
-(cd "$SOURCE" && "$K" check . && "$K" build --version "$VERSION" $SEQ . && "$K" sign --key "$KEYS/publisher.key" "out/$VERSION" &&
-	"$K" verify "out/$VERSION" --proof "$KEYS/proof.json") >>"$LOG" 2>&1 || fail "the packager's build (see $LOG)"
+(cd "$SOURCE" && "$K" check . && "$K" build --version "$VERSION" $SEQ . && "$K" sign --key "$PKEYS/publisher.key" "out/$VERSION" &&
+	"$K" verify "out/$VERSION" --proof "$PKEYS/proof.json") >>"$LOG" 2>&1 || fail "the packager's build (see $LOG)"
 say "built and signed $APP $VERSION"
 
 # ---- the registry --------------------------------------------------------------
 if [ -z "$FROM" ]; then
-	"$K" registry init "$R/registry" "$REGISTRY_ID" --url "$REGISTRY_URL" --name "$EDITION" --home "https://$PUBLISHER_ID" >>"$LOG" 2>&1 ||
+	"$K" registry init "$R/registry" "$REGISTRY_ID" --url "$REGISTRY_URL" --name "$EDITION" --home "$REGISTRY_HOME" >>"$LOG" 2>&1 ||
 		fail "registry init (see $LOG)"
 	"$K" registry keyring "$R/registry" --root "$KEYS/root.key" --index "$INDEX" ${APPROVAL:+--approval "$APPROVAL"} >>"$LOG" 2>&1 ||
 		fail "registry keyring (see $LOG)"
 fi
-("$K" registry add "$R/registry" "$SOURCE/out/$VERSION" --proof "$KEYS/proof.json" --host &&
+("$K" registry add "$R/registry" "$SOURCE/out/$VERSION" --proof "$PKEYS/proof.json" --host &&
 	"$K" registry build "$R/registry" --index-key "$KEYS/index.key" &&
 	"$K" registry check "$R/registry" --root "$ROOT") >>"$LOG" 2>&1 || fail "the registry (see $LOG)"
-cp "$KEYS/proof.json" "$R/well-known/appkatalog.json"
+cp "$PKEYS/proof.json" "$R/well-known/appkatalog.json"
 say "registry $REGISTRY_ID: $APP $VERSION added and checked"
 
 # ---- downloads/: the OS packages, latest and dated --------------------------------
@@ -362,7 +376,7 @@ if [ -n "$PACKAGES" ]; then
 fi
 
 # ---- the install scripts, the version, URLs and keys written in ---------------------
-PEM=$("$K" key pem --key "$KEYS/publisher.key")
+PEM=$("$K" key pem --key "$PKEYS/publisher.key")
 REGISTRY_KEY=$ROOT
 [ -z "$BRAND" ] || REGISTRY_KEY= # a brand's registry is baked in, locked: not added
 sed -e "s|^VERSION_DEFAULT=.*|VERSION_DEFAULT='$VERSION'|" -e "s|^BASE_DEFAULT=.*|BASE_DEFAULT='$BASE_URL'|" \
@@ -378,7 +392,7 @@ sed -e "s|^\$VersionDefault = .*|\$VersionDefault = '$VERSION'|" -e "s|^\$BaseDe
 chmod 755 "$D/$NAME.sh"
 for f in "$D"/*; do
 	case $f in *.sha256 | *.ed25519) continue ;; esac
-	"$K" download-sign "$f" --key "$KEYS/publisher.key" >>"$LOG" 2>&1 || fail "download-sign $f (see $LOG)"
+	"$K" download-sign "$f" --key "$PKEYS/publisher.key" >>"$LOG" 2>&1 || fail "download-sign $f (see $LOG)"
 	"$K" download-verify "$f" --key "$PUBLISHER" >>"$LOG" 2>&1 || fail "download-verify $f (see $LOG)"
 done
 
@@ -406,9 +420,10 @@ Check a download (the publisher key $PUBLISHER_ID $PUBLISHER):
 The registry: $REGISTRY_ID, root key $ROOT
   appkatalog registry add $REGISTRY_URL --key $ROOT   (a brand's edition has it baked in)
 
-The keys used: $KEYS (throwaway unless the owner's). The real keys, made once
-on an offline machine (the secret files never leave it, never printed):
-  appkatalog-packager key new --out publisher.key --publisher $PUBLISHER_ID --name $EDITION --url https://$PUBLISHER_ID > publisher.out
+The keys used: the registry's $KEYS, the publisher's $PKEYS (throwaway unless
+the owner's; scripts/make-real-keys.sh makes the real ones). Made once on an
+offline machine (the secret files never leave it, never printed):
+  appkatalog-packager key new --out publisher.key --publisher $PUBLISHER_ID --name $PUBLISHER_NAME --url https://$PUBLISHER_ID > publisher.out
   sed -n '/^{/,\$p' publisher.out > proof.json; head -n 1 publisher.out > publisher.pub
   appkatalog-packager key new --out root.key | head -n 1 > root.pub
   appkatalog-packager key new --out index.key | head -n 1 > index.pub

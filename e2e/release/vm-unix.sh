@@ -6,7 +6,7 @@
 # PACKAGE.sh at its root, the registry at site/registry/: file://HERE/site/),
 # site-bad/ (the package one byte changed), site-badsig/ (the package signed
 # by another key). A and B are the two versions; APP the edition's own app
-# (appkatalog.net/appkatalog, a brand's self_app); PACKAGE its packages' and
+# (codemodify.net/appkatalog, a brand's self_app); PACKAGE its packages' and
 # CLI's name (appkatalog, the brand's ID); TITLE its window's title.
 #
 #   install   a fresh user who may sudo: curl | sh as the owner asked

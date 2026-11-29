@@ -54,7 +54,7 @@ TARGETS = {
 }
 # an edition: its own app, its packages', scripts' and CLI's name, its window's (and MSI product's) title
 EDITIONS = {
-    "plain": {"app": "appkatalog.net/appkatalog", "package": "appkatalog", "title": "App Katalog"},
+    "plain": {"app": "codemodify.net/appkatalog", "package": "appkatalog", "title": "App Katalog"},
     "brand": {"app": "acme.example/acme-apps", "package": "acme-release", "title": "ACME Release"},
 }
 

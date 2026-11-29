@@ -412,11 +412,11 @@ func TestOwnAppCommands(t *testing.T) {
 		t.Fatal("another app took appkatalog's names")
 	}
 	for _, name := range []string{"appkatalog", "appkatalogd", "appkatalog-gui", "appk"} {
-		if err := checkAppCommand("appkatalog.net/appkatalog", name); err != nil {
+		if err := checkAppCommand("codemodify.net/appkatalog", name); err != nil {
 			t.Fatalf("appkatalog's own %s: %v", name, err)
 		}
 	}
-	if checkAppCommand("appkatalog.net/appkatalog", "appkatalog-shim") == nil || checkAppCommand("appkatalog.net/appkatalog", "Appkatalog") == nil {
+	if checkAppCommand("codemodify.net/appkatalog", "appkatalog-shim") == nil || checkAppCommand("codemodify.net/appkatalog", "Appkatalog") == nil {
 		t.Fatal("the shim's name, or a bad name")
 	}
 	if checkAppCommand("acme.example/apps", "appkatalogd") == nil {

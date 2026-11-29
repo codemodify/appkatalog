@@ -129,13 +129,13 @@ func uninstall(inv *cliflags.Invocation) error {
 	return nil
 }
 
-// isSelf is the edition's own app (appkatalog.net/appkatalog, a brand's
+// isSelf is the edition's own app (codemodify.net/appkatalog, a brand's
 // self_app): its copy in ~/.appkatalog goes with the folder.
 func isSelf(id string) bool {
 	if baked := brand.Baked(); baked != nil {
 		return id == baked.SelfApp
 	}
-	return id == "appkatalog.net/appkatalog"
+	return id == "codemodify.net/appkatalog"
 }
 
 // guiFolderName is the GUI's own folder's name (gui/main.go's dataFolder).
