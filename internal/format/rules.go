@@ -56,13 +56,18 @@ type Forge struct {
 	// Raw is the proof file's URL for an account: "{account}" is the
 	// account's path.
 	Raw string
+	// Pages is the forge's pages domain, whose subdomain <account>.<Pages>
+	// is that account's ("github.io"): the same controller (spec 3.2a).
+	Pages string
 }
 
 // Forges are the known forges (spec 3.1; a brand may add its own, M5).
+// An account's proof file is appkatalog.json in its repository wellknown,
+// at the default branch.
 var Forges = []Forge{
-	{Host: "github.com", Depth: 1, Raw: "https://raw.githubusercontent.com/{account}/appkatalog/HEAD/appkatalog.json"},
-	{Host: "gitlab.com", Depth: 0, Raw: "https://gitlab.com/{account}/appkatalog/-/raw/HEAD/appkatalog.json"},
-	{Host: "codeberg.org", Depth: 1, Raw: "https://codeberg.org/{account}/appkatalog/raw/branch/HEAD/appkatalog.json"},
+	{Host: "github.com", Depth: 1, Raw: "https://raw.githubusercontent.com/{account}/wellknown/HEAD/appkatalog.json", Pages: "github.io"},
+	{Host: "gitlab.com", Depth: 0, Raw: "https://gitlab.com/{account}/wellknown/-/raw/HEAD/appkatalog.json", Pages: "gitlab.io"},
+	{Host: "codeberg.org", Depth: 1, Raw: "https://codeberg.org/{account}/wellknown/raw/branch/HEAD/appkatalog.json", Pages: "codeberg.page"},
 }
 
 func forgeOf(host string) (Forge, bool) {
@@ -122,7 +127,8 @@ func CheckPublisherID(id string) error {
 	return nil
 }
 
-// ProofURL is where a publisher's proof file is (spec 3.1).
+// ProofURL is where a publisher's proof file is (spec 3.1), and where a
+// further place serves it (a domain or a forge account, spec 3.2a).
 func ProofURL(publisher string) (string, error) {
 	if err := CheckPublisherID(publisher); err != nil {
 		return "", err
@@ -133,6 +139,60 @@ func ProofURL(publisher string) (string, error) {
 	}
 	forge, _ := forgeOf(host)
 	return strings.ReplaceAll(forge.Raw, "{account}", account), nil
+}
+
+// The proof levels (spec 3.2a): how many controllers serve a publisher's
+// proof, its proof location counted as the first.
+const (
+	LevelGreen    = "green"
+	LevelGold     = "gold"
+	LevelPlatinum = "platinum"
+)
+
+// MaxAlso is how many further places a proof file lists at most.
+const MaxAlso = 16
+
+// Level is the level of a publisher proven by places controllers: green
+// for 1 (its proof location alone), gold for 2, platinum for 3 or more;
+// "" for none.
+func Level(places int) string {
+	switch {
+	case places >= 3:
+		return LevelPlatinum
+	case places == 2:
+		return LevelGold
+	case places == 1:
+		return LevelGreen
+	}
+	return ""
+}
+
+// Controller is who controls a place (a publisher ID or a further place,
+// spec 3.2a), for counting: a forge account ("github.com/ana"; on GitLab
+// its top group, "gitlab.com/acme" for "gitlab.com/acme/tools"; a forge's
+// pages domain "ana.github.io" is the account "github.com/ana"), or a
+// domain's last two labels ("example.com" for "docs.example.com"). The
+// last two labels can only count too few, never too many: two owners
+// under one public suffix ("a.co.uk", "b.co.uk") count once, but one
+// owner's subdomains never count twice (a public suffix list is
+// goframework R419's).
+func Controller(place string) string {
+	host, account, hasPath := strings.Cut(place, "/")
+	if hasPath {
+		top, _, _ := strings.Cut(account, "/")
+		return host + "/" + top
+	}
+	for _, forge := range Forges {
+		if sub, ok := strings.CutSuffix(host, "."+forge.Pages); ok && forge.Pages != "" {
+			labels := strings.Split(sub, ".")
+			return forge.Host + "/" + labels[len(labels)-1]
+		}
+	}
+	labels := strings.Split(host, ".")
+	if len(labels) > 2 {
+		labels = labels[len(labels)-2:]
+	}
+	return strings.Join(labels, ".")
 }
 
 // SplitAppID splits an app ID into its publisher ID and its name.

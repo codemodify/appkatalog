@@ -465,6 +465,10 @@ type Proof struct {
 	// Registries are the registries the domain owns (spec 2.4): a
 	// directory lists one only when it is named here with its root key.
 	Registries []ProofRegistry `json:"registries,omitempty"`
+	// Also are further places that serve the same proof file, each a
+	// domain or a forge account (spec 3.2a): a place counts when its proof
+	// file names this publisher and its keys.
+	Also []string `json:"also,omitempty"`
 }
 
 // ProofRegistry is a registry a proof file's domain owns: its ID, base

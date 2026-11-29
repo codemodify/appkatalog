@@ -113,7 +113,7 @@ func TestIDs(t *testing.T) {
 			t.Errorf("%q passed", id)
 		}
 	}
-	if proof, _ := ProofURL("github.com/codemodify"); proof != "https://raw.githubusercontent.com/codemodify/appkatalog/HEAD/appkatalog.json" {
+	if proof, _ := ProofURL("github.com/codemodify"); proof != "https://raw.githubusercontent.com/codemodify/wellknown/HEAD/appkatalog.json" {
 		t.Errorf("github's proof: %s", proof)
 	}
 	if proof, _ := ProofURL("codemodify.net"); proof != "https://codemodify.net/.well-known/appkatalog.json" {
@@ -537,5 +537,109 @@ func TestProofRegistries(t *testing.T) {
 		if (err == nil) != each.ok {
 			t.Errorf("%s: %v", each.entry, err)
 		}
+	}
+}
+
+func TestProofAlso(t *testing.T) {
+	base := `{"kind":"appkatalog/publisher","schema":1,"publisher":"example.com","keys":[],"rotations":[],"revoked":[],"also":[%s]}`
+	for _, each := range []struct {
+		also string
+		ok   bool
+	}{
+		{`"example.org","github.com/ana","codeberg.org/ana","gitlab.com/acme/tools","docs.example.com"`, true},
+		{``, true},
+		{`"example.com"`, false},               // the publisher itself
+		{`"example.org","example.org"`, false}, // twice
+		{`"github.com"`, false},                // a forge, no account
+		{`"github.com/a/b"`, false},            // not an account
+		{`"https://example.org/"`, false},      // a URL, not a place
+		{`"Example.org"`, false},               // not lowercase
+		{`"example.org/x"`, false},             // a path on a domain
+		{`"1.2.3.4"`, false},                   // an address
+		{`"x"`, false},                         // one label
+	} {
+		_, err := ParseProof([]byte(fmt.Sprintf(base, each.also)), "example.com")
+		if (err == nil) != each.ok {
+			t.Errorf("%s: %v", each.also, err)
+		}
+	}
+	var many []string
+	for i := range MaxAlso + 1 {
+		many = append(many, fmt.Sprintf(`"p%d.example.org"`, i))
+	}
+	if _, err := ParseProof([]byte(fmt.Sprintf(base, strings.Join(many, ","))), "example.com"); err == nil {
+		t.Error("17 places passed")
+	}
+	for place, location := range map[string]string{
+		"example.org":           "https://example.org/.well-known/appkatalog.json",
+		"github.com/ana":        "https://raw.githubusercontent.com/ana/wellknown/HEAD/appkatalog.json",
+		"gitlab.com/acme/tools": "https://gitlab.com/acme/tools/wellknown/-/raw/HEAD/appkatalog.json",
+		"codeberg.org/ana":      "https://codeberg.org/ana/wellknown/raw/branch/HEAD/appkatalog.json",
+	} {
+		if got, err := ProofURL(place); err != nil || got != location {
+			t.Errorf("%s: %s, %v", place, got, err)
+		}
+	}
+}
+
+func TestController(t *testing.T) {
+	for place, controller := range map[string]string{
+		"example.com":           "example.com",
+		"docs.example.com":      "example.com",
+		"a.b.example.com":       "example.com",
+		"github.com/ana":        "github.com/ana",
+		"gitlab.com/acme/tools": "gitlab.com/acme",
+		"gitlab.com/acme":       "gitlab.com/acme",
+		"ana.github.io":         "github.com/ana",
+		"www.ana.github.io":     "github.com/ana",
+		"acme.gitlab.io":        "gitlab.com/acme",
+		"ana.codeberg.page":     "codeberg.org/ana",
+		"codeberg.org/ana":      "codeberg.org/ana",
+		"example.co.uk":         "co.uk", // counts too few, never too many
+	} {
+		if got := Controller(place); got != controller {
+			t.Errorf("%s: %s, not %s", place, got, controller)
+		}
+	}
+	for count, level := range map[int]string{0: "", 1: LevelGreen, 2: LevelGold, 3: LevelPlatinum, 7: LevelPlatinum} {
+		if got := Level(count); got != level {
+			t.Errorf("%d: %q", count, got)
+		}
+	}
+}
+
+func TestCheckPlace(t *testing.T) {
+	key := `{"id":"f875f772645903f7","public":"ed25519:Lzg_yLrsAh3cX9XHnVP0YaSN6PMdhRAqgDUTw8xzfuU"}`
+	other := `{"id":"1eadc5140447a19f","public":"ed25519:f2ccV_xf2wfM7xO6wEWF4XF2oPbU1h8kW3ayLZentj8"}`
+	proof := func(publisher string, keys ...string) []byte {
+		return []byte(fmt.Sprintf(`{"kind":"appkatalog/publisher","schema":1,"publisher":%q,"keys":[%s],"rotations":[],"revoked":[]}`, publisher, strings.Join(keys, ",")))
+	}
+	main, err := ParseProof(proof("example.com", key), "example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckPlace(proof("example.com", key), main); err != nil {
+		t.Errorf("the same file: %v", err)
+	}
+	if err := CheckPlace(proof("example.com", other, key), main); err != nil {
+		t.Errorf("a key more: %v", err)
+	}
+	if err := CheckPlace(proof("example.com", other), main); !errors.Is(err, ErrPlaceKey) {
+		t.Errorf("another key: %v", err)
+	}
+	if err := CheckPlace(proof("example.com"), main); !errors.Is(err, ErrPlaceKey) {
+		t.Errorf("no key: %v", err)
+	}
+	if err := CheckPlace(proof("example.org", key), main); !errors.Is(err, ErrPlacePublisher) {
+		t.Errorf("another publisher: %v", err)
+	}
+	if err := CheckPlace([]byte("<html>"), main); err == nil || errors.Is(err, ErrPlaceKey) {
+		t.Errorf("not a proof file: %v", err)
+	}
+	// a retired key of the publisher's own need not be there
+	retired := `{"id":"1eadc5140447a19f","public":"ed25519:f2ccV_xf2wfM7xO6wEWF4XF2oPbU1h8kW3ayLZentj8","retired":"2026-11-10T00:00:00Z"}`
+	main, _ = ParseProof(proof("example.com", key, retired), "example.com")
+	if err := CheckPlace(proof("example.com", key), main); err != nil {
+		t.Errorf("a retired key missing: %v", err)
 	}
 }

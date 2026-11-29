@@ -3,6 +3,7 @@ package format
 import (
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -861,6 +862,20 @@ func ParseProof(data []byte, publisher string) (Proof, error) {
 			return proof, fmt.Errorf("%s.root: %w", field, err)
 		}
 	}
+	if len(proof.Also) > MaxAlso {
+		return proof, invalid("proof.also", "%d places, at most %d", len(proof.Also), MaxAlso)
+	}
+	listed := map[string]bool{publisher: true}
+	for i, place := range proof.Also {
+		field := fmt.Sprintf("proof.also[%d]", i)
+		if err := CheckPublisherID(place); err != nil {
+			return proof, fmt.Errorf("%s: %w (a place is a domain or a forge account)", field, err)
+		}
+		if listed[place] {
+			return proof, invalid(field, "%q is listed twice, or is the publisher itself", place)
+		}
+		listed[place] = true
+	}
 	for i, key := range proof.Revoked {
 		field := fmt.Sprintf("proof.revoked[%d]", i)
 		if err := CheckKeyID(field+".id", key.ID); err != nil {
@@ -910,3 +925,47 @@ func ParseRotation(doc SignedDoc, publisher string) (RotationBody, error) {
 
 // Now is the clock; tests move it.
 var Now = time.Now
+
+// ErrPlacePublisher and ErrPlaceKey are why a further place's proof file
+// does not count (CheckPlace).
+var (
+	ErrPlacePublisher = errors.New("names another publisher")
+	ErrPlaceKey       = errors.New("a different key")
+)
+
+// CheckPlace checks the proof file a further place serves (spec 3.2a)
+// against the publisher's own, main: a valid proof file naming the same
+// publisher, listing each of main's current keys (not retired) with the
+// same public key. Its own also and registries are not read.
+func CheckPlace(data []byte, main Proof) error {
+	var head struct {
+		Publisher string `json:"publisher"`
+	}
+	if len(data) <= MaxProof && json.Unmarshal(data, &head) == nil && head.Publisher != "" && head.Publisher != main.Publisher {
+		return fmt.Errorf("%w (%s)", ErrPlacePublisher, head.Publisher)
+	}
+	place, err := ParseProof(data, main.Publisher)
+	if err != nil {
+		return err
+	}
+	current := 0
+	for _, key := range main.Keys {
+		if key.Retired != "" {
+			continue
+		}
+		current++
+		found := false
+		for _, listed := range place.Keys {
+			if listed.ID == key.ID && listed.Public == key.Public {
+				found = true
+			}
+		}
+		if !found {
+			return fmt.Errorf("%w (no %s)", ErrPlaceKey, key.ID)
+		}
+	}
+	if current == 0 {
+		return fmt.Errorf("%w (the publisher lists no current key)", ErrPlaceKey)
+	}
+	return nil
+}
