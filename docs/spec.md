@@ -1549,6 +1549,14 @@ places it controls.
   goframework has a public suffix list (R419), a domain's owner is its
   last two labels: it can count too few (`a.co.uk` and `b.co.uk` once),
   never too many.
+- **Only places the publisher controls** (the owner, 2026-11-29): its
+  domains and forge accounts, one role per place. A registry's or a
+  directory's listing (appkatalog.net's namespace for a hosted publisher)
+  is never a place: places come only from the proof location's `also[]`,
+  a path under a domain is refused there, and appkatalog.net's own proof
+  file names appkatalog.net. The owner's setup: codemodify.net with
+  github.com/codemodify, gold. A place lists every current key (strict),
+  and no level is shown unless the proof location proves the keys.
 - **Levels:** 1 owner **green**, 2 **gold**, 3 or more **platinum**. Only a
   publisher whose proof location proves its pinned keys (the details'
   "proven": read, a pinned key listed, no change waiting, none revoked) has

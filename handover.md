@@ -748,6 +748,13 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   (UIs, CLI), 3d92a1e (spec, readme, guide, examples). Checked: race
   tests, vet linux/windows/darwin/freebsd, node tests. Not gated in a VM
   (the gate has no network: no proof location is ever read there).
+  **The owner's answers (2026-11-29), no code change:** one role per
+  place as built (his setup: codemodify.net + github.com/codemodify =
+  gold; an appkatalog.net listing is never a place, only places the
+  publisher controls count); strict, every current key; no badge unless
+  the main proof is proven. Checked: places come only from the main
+  proof's `also[]` (service/places.go); the directory and listing code
+  never touch them, and `appkatalog.net/<x>` is refused as a place.
 
 ## appkatalog's own packaging and distribution (2026-11-25/26; spec 1.1a)
 - **Pipeline**: `sh scripts/self-release.sh --version V --keys KEYS [--new-keys]
@@ -972,6 +979,186 @@ the daemon's own numeric parts today).
   scheduled task's job forbids detaching); the shim's job lets the
   program's children leave (84c1718); system libraries: on Windows and
   macOS only the exact name is a library (fcc2abc).
+
+## The live dry run (the owner, 2026-11-29)
+App Katalog and every suite app published to the owner's real server, then
+installed by a first-time user on every system from the live URLs; fix what
+breaks, replace the files at the same version, run again, until clean.
+Decided: the dry runs build from the workspace (go.work, GOPROXY=off), not
+a published framework; THROWAWAY keys (OUT/keys, 0600, never committed or
+printed; the real ones come for the final build); appkatalog.net serves App
+Katalog's downloads, the install scripts and the appkatalog.net registry
+(its directory lists codemodify.net's); codemodify.net serves the suite's
+registry and its proof file.
+- **Tool:** `e2e/live/live.py build|upload|unpublish|check` (its docstring
+  is the manual), on gate.py's and self-release.sh's code paths (gate.py
+  imported: its build, keys, packager, pk; self-release.sh run as is).
+  OUT: `--out` or `$LIVE_OUT` (a scratch folder), else out/live.
+- **The URLs** (readme.md): `https://appkatalog.net/appkatalog-<os>-<arch>.<ext>`
+  and the dated copies, `appkatalog.sh`, `appkatalog.ps1` (each with
+  `.sha256`, `.ed25519`), `https://appkatalog.net/registry/` (baked into
+  appkatalogd), `https://appkatalog.net/.well-known/appkatalog.json`;
+  `https://codemodify.net/appkatalog/` (the suite registry, the readme's
+  example.com/appkatalog/), `https://codemodify.net/.well-known/appkatalog.json`
+  (the codemodify.net publisher's proof, naming the registry).
+- **Versions:** App Katalog `--ak-version` (default 2026.11.29, dated as
+  always); every suite app `--app-version` (default 0.0.1: the gate's V1,
+  and each app's own `Version` in its code). One version per app is
+  published: check's update steps find nothing newer (said in a note).
+- **Commands, as used:**
+  ```sh
+  export LIVE_OUT=<scratch>/live
+  python3 e2e/live/live.py build --cef <relocatable CEF>        # apps' build-all.sh (7 platforms), self-release.sh (12), registries, sites, manifest
+  python3 e2e/live/live.py upload --appkatalog-net-root /srv/www/appkatalog.net --codemodify-net-root /srv/www/codemodify.net --dry-run
+  python3 e2e/live/live.py upload --appkatalog-net-root ... --codemodify-net-root ...   # lists, asks, sends (--yes: no question)
+  python3 e2e/live/live.py check --systems desk,arch,fbsd,w11 --methods package,script
+  python3 e2e/live/live.py check --systems mac --methods pkg     # sudo's password on stdin (gate.py's Mac path)
+  python3 e2e/live/live.py unpublish                              # exactly published.json's files, then empty folders
+  python3 e2e/live/live.py check --local-https --systems arch     # before the server: the same check against this machine
+  ```
+  OUT then holds site/appkatalog.net/ and site/codemodify.net/ (upload-ready),
+  manifest.json and manifest.txt (every file: site, path, size, sha256),
+  site-apps.json (the apps and platforms published), live-build.txt.
+- **upload** mirrors with delete into the two roots, but only inside what
+  the dry run owns there: appkatalog.net `/appkatalog*`, `/registry/`,
+  `/.well-known/appkatalog.json`; codemodify.net `/appkatalog/`,
+  `/.well-known/appkatalog.json`. Anything else in a root (a home page,
+  `.well-known/acme-challenge/`) is never changed or deleted. rsync over
+  `ssh -q -o BatchMode=yes appkatalog-live` (ssh's own messages, which would
+  name the host, are not printed); codemodify.net first, `--delay-updates`,
+  `--delete-delay`, files 644, folders 755. It checks site/ against the
+  manifest first, then lists rsync's changes (`--dry-run` stops there).
+- **gate.py's part (e2e/ftu, kept small and separate):** `--site-url URL
+  --suite-url URL` for `run`: the bundle has no site, `live.txt` instead
+  (the site's URL, the suite registry's, the OS package's name); the
+  systems download the package and the script from the URL (curl, FreeBSD's
+  fetch, Invoke-WebRequest) and install the way the readme says (`curl -fsSL
+  https://appkatalog.net/appkatalog.sh | sh`, `irm .../appkatalog.ps1 |
+  iex`, the package by root / msiexec / installer); the VM online; the apps
+  from OUT/site-apps.json. `FTU_SITE_HOOK`: a command run once the VM is
+  up, kept for the gate (the VM then offline). build's ftu-run step is
+  `build_tools()`. ftu-unix.sh, ftu-windows.ps1, ftu-mac.sh: the live.txt
+  block, the download, the script line, the fallback registry URL, the
+  update's registry swap skipped. Without --site-url nothing changes.
+- **The local HTTPS test** (`check --local-https`): the sites served by
+  live.py on 127.0.0.1 (a random port; certificate for appkatalog.net and
+  codemodify.net from a throwaway CA in OUT/testca, made by openssl);
+  `live.py tunnel` (the hook): the CA trusted in the VM (Debian
+  update-ca-certificates, Arch update-ca-trust, FreeBSD certctl and
+  cert.pem, Windows LocalMachine\Root), both names at 127.0.0.1 in hosts,
+  the VM's 127.0.0.1:443 tunnelled to the server by `ssh -R` over the VM's
+  SSH, ready once both proof files fetch inside the VM; the VM offline, so
+  nothing reaches the real sites; the snapshot gate.py restores undoes it.
+- **Checked** (2026-11-29): see "Live dry run: results" below.
+- **Waiting on the owner:** the SSH alias `appkatalog-live` in
+  ~/.ssh/config (key-based, BatchMode), rsync on the server, the two web
+  roots (passed as arguments until given), HTTPS for appkatalog.net and
+  codemodify.net (valid certificates, no redirect from https to http), the
+  content types below. Then: upload --dry-run, upload, check.
+- **Mind:** a registry's index expires (pack.DefaultExpiry, 7 days): build
+  and upload again within a week, or the clients refuse the registries.
+
+### Web server notes (for the owner)
+Serve exactly site/appkatalog.net/ at https://appkatalog.net/ and
+site/codemodify.net/ at https://codemodify.net/ (static files; no folder
+listings needed; no rewriting). HTTPS only for the clients: the install
+scripts, App Katalog and its registries fetch https:// and nothing may
+redirect from https to http (an http-to-https redirect for browsers is
+fine). The content types (the local test's server uses the same):
+
+| files | Content-Type |
+|---|---|
+| `.msi` | `application/x-msi` |
+| `.pkg` (macOS, FreeBSD) | `application/octet-stream` |
+| `.deb` | `application/vnd.debian.binary-package` |
+| `.rpm` | `application/x-rpm` |
+| `.pkg.tar.zst` | `application/zstd` |
+| `.sh`, `.ps1` | `text/plain; charset=utf-8` (`irm ... | iex` wants text) |
+| `.sha256`, `.ed25519` | `text/plain; charset=utf-8` (both are short text) |
+| `.json` (registries, `/.well-known/appkatalog.json`) | `application/json` |
+| `.tar.xz`, `.zip`, `.png` (the registries' archives, pictures) | `application/x-xz`, `application/zip`, `image/png` |
+
+`/.well-known/appkatalog.json` on both domains: plain files, served as they
+are (App Katalog and the packager read them; appkatalog.net's names its
+publisher key, codemodify.net's its key and its registry). Caching: the
+fixed names, `registry/` and `appkatalog/` change on every upload: send
+`Cache-Control: no-cache` there (the dated copies may be cached). Check
+with `curl -sSI https://appkatalog.net/appkatalog.sh` (200, the type).
+
+nginx (one server block per site; certificates as the owner has them):
+```nginx
+server {
+    listen 443 ssl; listen [::]:443 ssl; http2 on;
+    server_name appkatalog.net;
+    ssl_certificate     /etc/ssl/appkatalog.net/fullchain.pem;
+    ssl_certificate_key /etc/ssl/appkatalog.net/privkey.pem;
+    root /srv/www/appkatalog.net;          # live.py --appkatalog-net-root
+    autoindex off;
+    add_header Cache-Control no-cache;
+    location ~ \.(sh|ps1|sha256|ed25519)$ { types { } default_type "text/plain; charset=utf-8"; add_header Cache-Control no-cache; }
+    location ~ \.json$    { types { } default_type application/json; add_header Cache-Control no-cache; }
+    location ~ \.msi$     { types { } default_type application/x-msi; add_header Cache-Control no-cache; }
+    location ~ \.deb$     { types { } default_type application/vnd.debian.binary-package; add_header Cache-Control no-cache; }
+    location ~ \.rpm$     { types { } default_type application/x-rpm; add_header Cache-Control no-cache; }
+    location ~ \.zst$     { types { } default_type application/zstd; add_header Cache-Control no-cache; }
+    location ~ \.pkg$     { types { } default_type application/octet-stream; add_header Cache-Control no-cache; }
+    location ~ \.xz$      { types { } default_type application/x-xz; add_header Cache-Control no-cache; }
+    location / { try_files $uri =404; }
+}
+server {
+    listen 443 ssl; listen [::]:443 ssl; http2 on;
+    server_name codemodify.net;
+    ssl_certificate     /etc/ssl/codemodify.net/fullchain.pem;
+    ssl_certificate_key /etc/ssl/codemodify.net/privkey.pem;
+    root /srv/www/codemodify.net;          # live.py --codemodify-net-root
+    location = /.well-known/appkatalog.json { types { } default_type application/json; add_header Cache-Control no-cache; }
+    location /appkatalog/ {
+        autoindex off;
+        add_header Cache-Control no-cache;
+        location ~ \.json$ { types { } default_type application/json; add_header Cache-Control no-cache; }
+        location ~ \.xz$   { types { } default_type application/x-xz; add_header Cache-Control no-cache; }
+        try_files $uri =404;
+    }
+    # the rest of codemodify.net as it is
+}
+server { listen 80; listen [::]:80; server_name appkatalog.net codemodify.net; return 301 https://$host$request_uri; }
+```
+Caddy (certificates automatic; file_server lists no folders without `browse`):
+```caddy
+appkatalog.net {
+	root * /srv/www/appkatalog.net
+	header Cache-Control no-cache
+	@text path *.sh *.ps1 *.sha256 *.ed25519
+	header @text Content-Type "text/plain; charset=utf-8"
+	@json path *.json
+	header @json Content-Type application/json
+	@msi path *.msi
+	header @msi Content-Type application/x-msi
+	@deb path *.deb
+	header @deb Content-Type application/vnd.debian.binary-package
+	@rpm path *.rpm
+	header @rpm Content-Type application/x-rpm
+	@zst path *.zst
+	header @zst Content-Type application/zstd
+	@pkg path *.pkg
+	header @pkg Content-Type application/octet-stream
+	@xz path *.xz
+	header @xz Content-Type application/x-xz
+	file_server
+}
+codemodify.net {
+	root * /srv/www/codemodify.net
+	@ak path /appkatalog/* /.well-known/appkatalog.json
+	header @ak Cache-Control no-cache
+	@json path /appkatalog/*.json /.well-known/appkatalog.json
+	header @json Content-Type application/json
+	@xz path /appkatalog/*.xz
+	header @xz Content-Type application/x-xz
+	file_server
+}
+```
+(Caddy's file_server keeps a Content-Type already set; check each type
+with `curl -sSI` after the first upload either way.)
 
 ## Next steps
 0. For the next release (the owner, 2026-11-21): system requirements
