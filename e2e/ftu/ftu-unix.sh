@@ -64,18 +64,29 @@ installed() {
 	dpkg) dpkg-query -W -f '${Status}' appkatalog 2>/dev/null | grep -q 'ok installed' ;;
 	esac
 }
+# dpkg_waiting args: dpkg, waiting up to 5 minutes while another holds its lock (Debian's
+# unattended-upgrades does after a boot; dpkg itself has no lock timeout)
+dpkg_waiting() {
+	i=0
+	while :; do
+		out=$(dpkg "$@" 2>&1) && { printf '%s\n' "$out"; return 0; }
+		case $out in *"lock"*) [ $i -lt 60 ] || break; sleep 5; i=$((i + 1)) ;; *) break ;; esac
+	done
+	printf '%s\n' "$out" >&2
+	return 1
+}
 remove_package() {
 	case $PM in
 	pkg) pkg delete -y appkatalog ;;
 	pacman) pacman -R --noconfirm appkatalog ;;
-	dpkg) dpkg -P appkatalog ;;
+	dpkg) dpkg_waiting -P appkatalog ;;
 	esac
 }
 install_package() {
 	case $PM in
 	pkg) pkg add -M "$1" ;;
 	pacman) pacman -U --noconfirm -dd "$1" ;; # offline: the GUI's libraries are not in this minimal VM
-	dpkg) dpkg -i "$1" ;;
+	dpkg) dpkg_waiting -i "$1" ;;
 	esac
 }
 
@@ -553,13 +564,14 @@ for p in Xvfb openbox; do pkill -u "$U" -x $p 2>/dev/null; done
 sleep 1
 scan "$ROOT/after.txt"
 # the round's own traces (the browser stand-in's Chromium, the session's
-# caches) are not App Katalog's; the desktop's standard folders left empty
+# caches, the terminal's own: gnome-terminal's server lists itself in ~/.config/xdg-terminals.list
+# when it starts) are not App Katalog's; the desktop's standard folders left empty
 # (~/.local/share/applications, the icon theme's) are said as a note
 # the system packages the person installed on App Katalog's word (libmpv's) are theirs, not App Katalog's
 packages | comm -13 "$ROOT/packages-before.txt" - >"$ROOT/packages-new.txt"
 [ ! -s "$ROOT/packages-new.txt" ] || note "uninstall appkatalog: system packages the person installed during the round (kept, theirs): $(tr '\n' ' ' <"$ROOT/packages-new.txt" | cut -c1-200)"
 while read -r p; do package_files "$p"; done <"$ROOT/packages-new.txt" | sed 's|/$||' | sort -u >"$ROOT/packages-new-files.txt"
-comm -13 "$ROOT/base.txt" "$ROOT/after.txt" | comm -23 - "$ROOT/packages-new-files.txt" | grep -v "^/usr/lib/python3/dist-packages/.*__pycache__\|\.pyc$" | grep -v "^$UHOME/\.cache\|^$UHOME/\.lesshst\|^$UHOME/\.local/state\|^$UHOME/\.Xauthority\|^/etc/sudoers.d/$U\|^$UHOME/\.config/chromium\|^$UHOME/\.config/pulse\|^$UHOME/\.pki" >"$ROOT/left-all.txt"
+comm -13 "$ROOT/base.txt" "$ROOT/after.txt" | comm -23 - "$ROOT/packages-new-files.txt" | grep -v "^/usr/lib/python3/dist-packages/.*__pycache__\|\.pyc$" | grep -v "^$UHOME/\.cache\|^$UHOME/\.lesshst\|^$UHOME/\.local/state\|^$UHOME/\.Xauthority\|^/etc/sudoers.d/$U\|^$UHOME/\.config/chromium\|^$UHOME/\.config/pulse\|^$UHOME/\.pki\|^$UHOME/\.config/xdg-terminals\.list$" >"$ROOT/left-all.txt"
 : >"$ROOT/left.txt"
 : >"$ROOT/left-empty.txt"
 while IFS= read -r path; do
