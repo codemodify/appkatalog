@@ -486,13 +486,14 @@ def inside(out, system, method, apps):
                 vm("push", system, watch, "/var/tmp/ak-ftu-watch/procwatch")
                 # (systemd-run: a background process of the ssh session would hold it open)
                 started = vm_sh(system, "chmod 755 /var/tmp/ak-ftu-watch/procwatch && systemd-run --unit=ak-ftu-watch --quiet "
-                                "/var/tmp/ak-ftu-watch/procwatch /var/tmp/ak-ftu-watch/procwatch.log .appkatalog/bin/ && sleep 1 && "
+                                "/var/tmp/ak-ftu-watch/procwatch /var/tmp/ak-ftu-watch/procwatch.log '.appkatalog/|gnome-terminal|x-terminal-emulator|dbus-daemon' && sleep 1 && "
                                 "cat /var/tmp/ak-ftu-watch/procwatch.log", timeout=120)
                 say(f"{system} {method}: procwatch: {(started.stdout + started.stderr).strip()[-200:]}")
             say(f"{system} {method}: the gate runs (offline)")
             done = vm_sh(system, f"sh {root}/ftu-unix.sh {root} {method}", timeout=7200)
             if watch and spec["platform"].startswith("linux/"):
-                vm_sh(system, f"cp /var/tmp/ak-ftu-watch/procwatch.log {root}/logs/procwatch.log; systemctl stop ak-ftu-watch", timeout=120)
+                vm_sh(system, f"cp /var/tmp/ak-ftu-watch/procwatch.log {root}/logs/procwatch.log; systemctl stop ak-ftu-watch; "
+                      f"journalctl -b --no-pager -o short-precise 2>/dev/null | grep -iE 'gnome-terminal|dbus|vte|terminal' > {root}/logs/journal.txt", timeout=300)
             text = vm_sh(system, f"cat {root}/results.txt").stdout
             if "done" not in text.splitlines()[-1:]:
                 text += f"FAIL gate {system}: ftu-unix.sh did not finish (exit {done.returncode}): {(done.stdout + done.stderr).strip()[-600:]}\n"
