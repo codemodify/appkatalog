@@ -39,6 +39,14 @@ base() {
 base >"$ROOT/base.txt"
 
 PKG=$ROOT/site/appkatalog-macos-amd64.pkg
+SUITE_URL=file://$ROOT/site/suite
+# gate.py --site-url: the live site (ROOT/live.txt: its URL, the apps' registry's, the .pkg's name): the .pkg downloaded from it
+LIVE=
+if [ -f "$ROOT/live.txt" ]; then
+	LIVE=1 SITE=$(sed -n 1p "$ROOT/live.txt") SUITE_URL=$(sed -n 2p "$ROOT/live.txt")
+	mkdir -p "$ROOT/site"
+	check "download $(basename "$PKG") from $SITE/" curl -fsSL -o "$PKG" "$SITE/$(basename "$PKG")"
+fi
 PKGID=net.appkatalog.pkg.appkatalog
 MODE=${2:-payload}
 PW=
@@ -96,7 +104,7 @@ if as "appkatalog registry list" 2>/dev/null | grep -q "codemodify.net.*listed b
 	ok "registry: a fresh App Katalog has codemodify.net's registry through appkatalog.net's directory"
 else
 	bad "registry: codemodify.net's registry not listed through the directory in 90 s"
-	check "registry: the suite registry added by hand instead" as "appkatalog registry add file://$ROOT/site/suite/ --key $(cat "$ROOT/suite-root.pub")"
+	check "registry: the suite registry added by hand instead" as "appkatalog registry add $SUITE_URL/ --key $(cat "$ROOT/suite-root.pub")"
 fi
 check "registry: the suite's apps are listed" as "appkatalog list | grep -q codemodify.net/"
 
@@ -138,7 +146,11 @@ while IFS='|' read -r id gui tui wui daemon libs; do
 	for p in "$gui" "$tui" "$wui"; do [ -z "$p" ] || pkill -f "$ROOT/home/.appkatalog/.*/($(printf %s "$p" | tr , '|'))( |\$)" 2>/dev/null; done
 done <"$ROOT/apps.txt"
 
-rm -rf "$ROOT/site/suite" && cp -R "$ROOT/suite-v2" "$ROOT/site/suite"
+if [ -n "$LIVE" ]; then
+	note "update: the live site holds one version of each app: the update finds nothing newer, $(cat "$ROOT/v2.txt") stays"
+else
+	rm -rf "$ROOT/site/suite" && cp -R "$ROOT/suite-v2" "$ROOT/site/suite"
+fi
 check "update: the registry refreshed" as "appkatalog registry refresh"
 V2=$(cat "$ROOT/v2.txt")
 while IFS='|' read -r id gui tui wui daemon libs; do

@@ -32,6 +32,11 @@ $AkRoot = Join-Path $Home_ '.appkatalog'
 $Folder = Join-Path $env:LOCALAPPDATA 'Programs\appkatalog'
 $Cli = Join-Path $Folder 'bin\appkatalog.exe'
 $Site = 'file:///' + ($Root -replace '\\', '/') + '/site'
+$SuiteUrl = "$Site/suite"
+# gate.py --site-url: the live site; Root\live.txt holds its URL, the apps' registry's URL and the
+# MSI's name: the MSI and the script are downloaded from it, nothing of it is in Root
+$Live = Test-Path -LiteralPath (Join-Path $Root 'live.txt')
+if ($Live) { $l = @(Get-Content -LiteralPath (Join-Path $Root 'live.txt')); $Site = $l[0].Trim(); $SuiteUrl = $l[1].Trim() }
 $Run = Join-Path $Root 'ftu-run.exe'
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 function Shot([string]$name) {
@@ -98,6 +103,12 @@ function Scan {
 $Base = Scan
 
 # ---- 1. App Katalog the way a person installs it ----
+if ($Live) {
+	New-Item -ItemType Directory -Force (Join-Path $Root 'site') | Out-Null
+	foreach ($f in @($l[2].Trim(), 'appkatalog.ps1')) {
+		Check "download $f from $Site/" { Invoke-WebRequest -UseBasicParsing -Uri "$Site/$f" -OutFile (Join-Path $Root "site\$f"); $true }
+	}
+}
 if ($Method -eq 'package') {
 	# the download warning first: the .msi as a browser saved it (Mark of the Web, ZoneId=3),
 	# opened from Explorer; SmartScreen's words read through UI Automation, More info pressed,
@@ -144,6 +155,10 @@ if ($Method -eq 'package') {
 		Start-Sleep -Seconds 3
 		Shot 'appkatalog-first-start'
 	} else { Bad 'install appkatalog: no Start menu shortcut' }
+} elseif ($Live) {
+	$out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm '$Site/appkatalog.ps1' | iex; exit `$LASTEXITCODE" 2>&1 | Out-String
+	Set-Content -Path (Join-Path $Root 'script-output.txt') -Value $out
+	Check "install appkatalog: irm $Site/appkatalog.ps1 | iex" { $out -match 'is installed' }
 } else {
 	$out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "`$env:APPKATALOG_BASE = '$Site/'; Get-Content '$Root\site\appkatalog.ps1' -Raw | iex; exit `$LASTEXITCODE" 2>&1 | Out-String
 	Set-Content -Path (Join-Path $Root 'script-output.txt') -Value $out
@@ -165,7 +180,7 @@ if ($listed) { Ok "registry: a fresh App Katalog has codemodify.net's registry t
 else {
 	Bad "registry: codemodify.net's registry not listed through the directory in 90 s: $(Cut (Ak @('registry', 'list')).Out 300)"
 	$key = (Get-Content (Join-Path $Root 'suite-root.pub') -Raw).Trim()
-	$r = Ak @('registry', 'add', "$Site/suite/", '--key', $key)
+	$r = Ak @('registry', 'add', "$SuiteUrl/", '--key', $key)
 	Check "registry: the suite registry added by hand instead$(if ($r.Code -ne 0) { ': ' + (Cut $r.Out) })" { $r.Code -eq 0 }
 }
 Check 'registry: the suite apps are found (the merged search)' { (Ak @('list')).Out -like '*codemodify.net/*' }
@@ -242,8 +257,11 @@ foreach ($a in $Apps) {
 }
 
 # ---- 3. update to V2 ----
-Remove-Item -LiteralPath (Join-Path $Root 'site\suite') -Recurse -Force
-Copy-Item -LiteralPath (Join-Path $Root 'suite-v2') -Destination (Join-Path $Root 'site\suite') -Recurse
+if ($Live) { Note "update: the live site holds one version of each app: the update finds nothing newer, $((Get-Content (Join-Path $Root 'v2.txt') -TotalCount 1).Trim()) stays" }
+else {
+	Remove-Item -LiteralPath (Join-Path $Root 'site\suite') -Recurse -Force
+	Copy-Item -LiteralPath (Join-Path $Root 'suite-v2') -Destination (Join-Path $Root 'site\suite') -Recurse
+}
 $r = Ak @('registry', 'refresh')
 Check "update: the registry refreshed (V2 published)$(if ($r.Code -ne 0) { ': ' + (Cut $r.Out) })" { $r.Code -eq 0 }
 $V2 = (Get-Content (Join-Path $Root 'v2.txt') -TotalCount 1).Trim()

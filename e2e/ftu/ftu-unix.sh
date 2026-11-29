@@ -408,7 +408,7 @@ app_step() { # id gui tui wui daemon libs
 		case $link in
 		http://127.0.0.1:* | http://localhost:* | http://\[::1\]:*) ok "run $name: the browser got the WUI's signed link (loopback)" ;;
 		"") bad "run $name: Run (Browser) opened no link in 15 s" ;;
-		*) bad "run $name: Run (Browser) opened an unexpected link (not loopback)" ;;
+		*) bad "run $name: Run (Browser) opened an unexpected link (not loopback): $(echo "$link" | sed -E 's|^([A-Za-z]+://[^/?#]*).*|\1|' | cut -c1-80) (its scheme and host)" ;;
 		esac
 		i=0
 		while [ ! -f "$SHOTS/browser-1.png" ] && command -v chromium >/dev/null 2>&1 && [ $i -lt 40 ]; do sleep 1; i=$((i + 1)); done
