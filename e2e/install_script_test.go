@@ -145,7 +145,7 @@ func (thisRef *installFixture) run(path string, env ...string) (string, string, 
 
 func (thisRef *installFixture) nothingInstalled(output, asked string) {
 	thisRef.t.Helper()
-	if strings.Contains(asked, "apt-get install") || strings.Contains(asked, "dpkg -i") {
+	if strings.Contains(asked, " install -y") || strings.Contains(asked, "dpkg -i") {
 		thisRef.t.Fatalf("a package manager was asked to install:\n%s\n%s", asked, output)
 	}
 	if _, err := os.Stat(filepath.Join(thisRef.home, ".appkatalog")); err == nil {
@@ -270,7 +270,7 @@ func TestInstallScriptInstalls(t *testing.T) {
 		!strings.Contains(output, "sudo") {
 		t.Fatalf("not installed:\n%s", output)
 	}
-	for _, want := range []string{"sudo apt-get install", "apt-get install -y --reinstall --allow-downgrades /", "cli setup", "cli daemon status",
+	for _, want := range []string{"sudo apt-get -o DPkg::Lock::Timeout=300 install", "apt-get -o DPkg::Lock::Timeout=300 install -y --reinstall --allow-downgrades /", "cli setup", "cli daemon status",
 		"cli registry add file://", "cli trust accept codemodify.net " + f.publisher.Public().ID} {
 		if !strings.Contains(asked, want) {
 			t.Errorf("%q not asked:\n%s", want, asked)

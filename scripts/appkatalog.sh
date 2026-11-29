@@ -283,7 +283,9 @@ main() {
 	case $format in
 	deb)
 		if command -v apt-get >/dev/null 2>&1; then
-			as_root apt-get install -y --reinstall --allow-downgrades "$work/$name" || fail "apt-get could not install $name"
+			# waiting (5 minutes at most) while another holds dpkg's lock: unattended-upgrades does
+			# for a while after a boot (an older apt ignores the option)
+			as_root apt-get -o DPkg::Lock::Timeout=300 install -y --reinstall --allow-downgrades "$work/$name" || fail "apt-get could not install $name"
 		else
 			as_root dpkg -i "$work/$name" || fail "dpkg could not install $name"
 		fi ;;
