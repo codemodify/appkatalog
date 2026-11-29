@@ -20,6 +20,13 @@
 set -u
 ROOT=$1 METHOD=$2
 SITE=file://$ROOT/site
+SUITE_URL=$SITE/suite
+# gate.py --site-url: the live site; ROOT/live.txt holds its URL, the apps' registry's URL and the
+# OS package's name: the package and the script are downloaded from it, nothing of it is in ROOT
+LIVE=
+if [ -f "$ROOT/live.txt" ]; then
+	LIVE=1 SITE=$(sed -n 1p "$ROOT/live.txt") SUITE_URL=$(sed -n 2p "$ROOT/live.txt")
+fi
 OS=$(uname -s)
 RESULTS=$ROOT/results.txt
 SHOTS=$ROOT/shots
@@ -107,8 +114,9 @@ as() { # command: as the person, in a login session's environment (its profile r
 upids() { # pattern: the person's processes whose command line matches
 	pgrep -u "$U" -f "$1" 2>/dev/null
 }
-pattern() { # a,b: a command line running a or b (the program's file, or its shim's command name)
-	echo "/($(printf %s "$1" | tr , '|'))( |\$)"
+pattern() { # a,b: a command line running a or b (the program's file, or its shim's command name):
+	# its first word, never an argument (gnome-terminal --wait -- .../app-tui is not app-tui running)
+	echo "^[^ ]*/($(printf %s "$1" | tr , '|'))( |\$)"
 }
 named() { # a,b: the person's processes running one of them
 	upids "$(pattern "$1")"
@@ -237,6 +245,13 @@ if command -v Xvfb >/dev/null 2>&1; then
 	sleep 2
 	XDISPLAY=:$DISPLAYNUM
 	if command -v openbox >/dev/null 2>&1; then as "nohup openbox >/tmp/ftu-openbox.log 2>&1 &"; sleep 1; fi
+	# as an X session does (Debian's Xsession.d/95dbus_update-activation-env): the display told to the
+	# session bus's activations and the user's systemd, or what they start (gnome-terminal-server,
+	# Run's Terminal on desk) cannot open it
+	if command -v dbus-update-activation-environment >/dev/null 2>&1 && [ "$U" != root ]; then
+		as "dbus-update-activation-environment --systemd DISPLAY" >/dev/null 2>&1 &&
+			note "display: told to the session bus and the user's systemd (as an X session does)"
+	fi
 	note "display: Xvfb :$DISPLAYNUM 1366x768$(command -v openbox >/dev/null 2>&1 && echo ', openbox')$([ $XWIN = 1 ] || echo ' (no xwininfo or xwd: windows not listed, no pictures)')"
 else
 	note "display: none in this VM (no Xvfb): the GUIs' windows are not seen; their programs' start is checked"
@@ -244,6 +259,14 @@ fi
 [ -z "$TERMINAL_STANDIN" ] || note "terminal: no terminal emulator in this VM: Run's Terminal goes to a stand-in (script(1) in a pty, its screen kept)"
 
 # ---- 1. App Katalog installed the way a person would ----
+GET="curl -fsSL"
+command -v curl >/dev/null 2>&1 || GET="fetch -q -o -" # FreeBSD's base system
+if [ -n "$LIVE" ]; then
+	mkdir -p "$ROOT/site"
+	for f in $(sed -n 3p "$ROOT/live.txt") appkatalog.sh; do
+		check "download $f from $SITE/" sh -c "$GET '$SITE/$f' >'$ROOT/site/$f'"
+	done
+fi
 PKGFILE=$(ls "$ROOT"/site/appkatalog-*-amd64.deb "$ROOT"/site/appkatalog-*-amd64.pkg.tar.zst "$ROOT"/site/appkatalog-freebsd-amd64.pkg 2>/dev/null |
 	grep -v '[0-9]\{4\}\.[0-9][0-9]\.' | head -n 1)
 [ $ARCH = 0 ] || export APPKATALOG_NO_DEPS=1
@@ -264,6 +287,8 @@ if [ "$METHOD" = package ]; then
 		note "install appkatalog: no GUI here ($( [ -n "$XDISPLAY" ] && echo "no $prefix/bin/appkatalog-gui" || echo "no display")): appkatalog setup run instead, as the package's readme says"
 		check "install appkatalog: appkatalog setup (the first run)" as "appkatalog setup"
 	fi
+elif [ -n "$LIVE" ]; then
+	check "install appkatalog: $GET $SITE/appkatalog.sh | sh" as "$GET $SITE/appkatalog.sh | sh"
 else
 	check "install appkatalog: cat appkatalog.sh | sh (as curl | sh), pointed at the local site" \
 		as "cat $ROOT/site/appkatalog.sh | APPKATALOG_BASE=$SITE/ sh"
@@ -286,7 +311,7 @@ if as "appkatalog registry list" 2>/dev/null | grep -q "codemodify.net.*listed b
 	ok "registry: a fresh App Katalog has codemodify.net's registry through appkatalog.net's directory ($(as "appkatalog registry list" | grep codemodify.net | tr -s ' ' | cut -c1-120))"
 else
 	bad "registry: codemodify.net's registry not listed through the directory in 90 s: $(as "appkatalog registry list" 2>&1 | tr '\n' ' ' | cut -c1-300)"
-	check "registry: the suite registry added by hand instead (as Settings' Add does)" as "appkatalog registry add $SITE/suite/ --key $(cat "$ROOT/suite-root.pub")"
+	check "registry: the suite registry added by hand instead (as Settings' Add does)" as "appkatalog registry add $SUITE_URL/ --key $(cat "$ROOT/suite-root.pub")"
 fi
 check "registry: the suite's apps are found (appkatalog search hello world: the merged search)" as "appkatalog list | grep -q codemodify.net/"
 
@@ -354,7 +379,7 @@ app_step() { # id gui tui wui daemon libs
 			# open (2026-11-28): now and then a TUI is gone ~3 s after its xterm starts (2 runs of 5 on desk);
 			# a wrapper between Run and xterm hid it in 10 of 10 (447de48, aa3e9ef in history); the
 			# controlling terminal is not it (80 xterm starts, as a session leader and not)
-			if named "$tui" >/dev/null; then ok "run $name: $tui is running in xterm"; else
+			if named "$tui" >/dev/null; then ok "run $name: $tui is running in its terminal"; else
 				bad "run $name: $tui is not running 4 s after Run (Terminal)"
 			fi
 			shot "$name-2-tui"
@@ -433,7 +458,11 @@ while IFS='|' read -r id gui tui wui daemon libs; do
 done <"$ROOT/apps.txt"
 
 # ---- 3. update every app to V2 ----
-rm -rf "$ROOT/site/suite" && cp -R "$ROOT/suite-v2" "$ROOT/site/suite" && chmod -R a+rX "$ROOT/site/suite"
+if [ -n "$LIVE" ]; then
+	note "update: the live site holds one version of each app: the update finds nothing newer, $(cat "$ROOT/v2.txt") stays"
+else
+	rm -rf "$ROOT/site/suite" && cp -R "$ROOT/suite-v2" "$ROOT/site/suite" && chmod -R a+rX "$ROOT/site/suite"
+fi
 check "update: the registry refreshed (V2 published)" as "appkatalog registry refresh"
 V2=$(cat "$ROOT/v2.txt")
 while IFS='|' read -r id gui tui wui daemon libs; do
