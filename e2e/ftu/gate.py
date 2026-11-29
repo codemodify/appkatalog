@@ -484,12 +484,15 @@ def inside(out, system, method, apps):
                 # programs Run starts (the kernel's process events), with their exit codes or signals
                 vm_sh(system, "rm -rf /var/tmp/ak-ftu-watch && mkdir -p /var/tmp/ak-ftu-watch")
                 vm("push", system, watch, "/var/tmp/ak-ftu-watch/procwatch")
-                vm_sh(system, "chmod 755 /var/tmp/ak-ftu-watch/procwatch && setsid nohup /var/tmp/ak-ftu-watch/procwatch "
-                      "/var/tmp/ak-ftu-watch/procwatch.log .appkatalog/bin/ >/dev/null 2>&1 < /dev/null & sleep 1; cat /var/tmp/ak-ftu-watch/procwatch.log")
+                # (systemd-run: a background process of the ssh session would hold it open)
+                started = vm_sh(system, "chmod 755 /var/tmp/ak-ftu-watch/procwatch && systemd-run --unit=ak-ftu-watch --quiet "
+                                "/var/tmp/ak-ftu-watch/procwatch /var/tmp/ak-ftu-watch/procwatch.log .appkatalog/bin/ && sleep 1 && "
+                                "cat /var/tmp/ak-ftu-watch/procwatch.log", timeout=120)
+                say(f"{system} {method}: procwatch: {(started.stdout + started.stderr).strip()[-200:]}")
             say(f"{system} {method}: the gate runs (offline)")
             done = vm_sh(system, f"sh {root}/ftu-unix.sh {root} {method}", timeout=7200)
             if watch and spec["platform"].startswith("linux/"):
-                vm_sh(system, f"cp /var/tmp/ak-ftu-watch/procwatch.log {root}/logs/procwatch.log; pkill -f ak-ftu-watch/procwatch")
+                vm_sh(system, f"cp /var/tmp/ak-ftu-watch/procwatch.log {root}/logs/procwatch.log; systemctl stop ak-ftu-watch", timeout=120)
             text = vm_sh(system, f"cat {root}/results.txt").stdout
             if "done" not in text.splitlines()[-1:]:
                 text += f"FAIL gate {system}: ftu-unix.sh did not finish (exit {done.returncode}): {(done.stdout + done.stderr).strip()[-600:]}\n"
