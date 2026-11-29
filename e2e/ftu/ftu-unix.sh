@@ -156,24 +156,6 @@ kill \$p 2>/dev/null
 EOF
 	chmod 755 "$STANDIN/ftu-terminal"
 	TERMINAL_STANDIN=$STANDIN/ftu-terminal
-else
-	# the real terminal, as Run finds it (x-terminal-emulator, else xterm), recorded without
-	# touching the program's terminal: xterm -hold keeps the window (and what the program
-	# printed) after it ends, for the picture; closed after 40 s; its own stderr kept
-	for term in x-terminal-emulator xterm; do
-		real=$(command -v $term) || continue
-		cat >"$STANDIN/$term" <<TERM
-#!/bin/sh
-n=\$(date +%s%N)
-echo "\$(date +%T.%N) \$n start: \$*" >>"$SHOTS/xterm.log"
-$real -hold "\$@" 2>>"$SHOTS/xterm-\$n.xterm.err" &
-p=\$!
-( sleep 40; kill \$p 2>/dev/null ) &
-wait \$p
-echo "\$(date +%T.%N) \$n terminal ended (exit \$?): \$*" >>"$SHOTS/xterm.log"
-TERM
-		chmod 755 "$STANDIN/$term"
-	done
 fi
 chmod -R a+rX "$ROOT"
 chmod 1777 "$SHOTS"
@@ -369,10 +351,11 @@ app_step() { # id gui tui wui daemon libs
 			fi
 		else
 			sleep 4
+			# open (2026-11-28): now and then a TUI is gone ~3 s after its xterm starts (2 runs of 5 on desk);
+			# a wrapper between Run and xterm hid it in 10 of 10 (447de48, aa3e9ef in history); the
+			# controlling terminal is not it (80 xterm starts, as a session leader and not)
 			if named "$tui" >/dev/null; then ok "run $name: $tui is running in xterm"; else
 				bad "run $name: $tui is not running 4 s after Run (Terminal)"
-				last=$(grep "start: .*$tui" "$SHOTS/xterm.log" 2>/dev/null | tail -n 1 | awk '{print $2}')
-				note "run $name: the terminal's record: $(grep "$last" "$SHOTS/xterm.log" 2>/dev/null | tr '\n' ' ' | cut -c1-500); the terminal's stderr: $(tail -c 400 "$SHOTS/xterm-$last.xterm.err" 2>/dev/null | tr '\n' ' '); its window held (picture $name-2-tui)"
 			fi
 			shot "$name-2-tui"
 		fi

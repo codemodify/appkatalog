@@ -915,6 +915,17 @@ the daemon's own numeric parts today).
   every system: vault made, item kept across the update, `remove`
   (the UIs' default) keeps ~/.data/secretvault and ~/.config/secretvault,
   only `remove --data` / `uninstall --data` delete them.
+- **Reruns (2026-11-28, evening):** w11 package 190 ok / 0 FAIL, script
+  188 / 0 (with 16c4e7c, 1b20142 and the framework's 747d371). desk by
+  script: a TUI started by Run's Terminal (xterm via x-terminal-emulator)
+  is gone ~3 s later now and then: office-calculator, office-present, and
+  three apps in one run (comms-chat-team, office-calculator, office-sheets):
+  2 runs of 5 without a recording wrapper; with one (sh -c with stderr to a
+  file, or xterm -hold) 0 of 10. xterm ended with exit 1 ~3 s after its
+  start; the TUI printed nothing kept. Not the controlling terminal: 80 xterm
+  starts in desk, as a session leader (system-open's Setsid) and under an sh,
+  each program had its /dev/tty. **Open**: the cause; the gate tests Run's
+  real path again (no wrapper).
 - **SmartScreen, seen (w11 online, the .msi with ZoneId=3):** "Windows
   protected your PC", "Microsoft Defender SmartScreen prevented an
   unrecognized app from starting...", only "Don't run"; after "More info":
