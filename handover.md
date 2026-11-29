@@ -1020,8 +1020,10 @@ Decided: the dry runs build from the workspace (go.work, GOPROXY=off), not
 a published framework; THROWAWAY keys (OUT/keys, 0600, never committed or
 printed; the real ones come for the final build); appkatalog.net serves App
 Katalog's downloads, the install scripts and the appkatalog.net registry
-(its directory lists codemodify.net's); codemodify.net serves the suite's
-registry and its proof file.
+(its directory lists codemodify.net's) and is no publisher: no proof file
+of its own; codemodify.net is the one publisher (App Katalog,
+codemodify.net/appkatalog since 39feb87, and every suite app) and serves
+the suite's registry and the one proof file.
 - **Tool:** `e2e/live/live.py build|upload|unpublish|check` (its docstring
   is the manual), on gate.py's and self-release.sh's code paths (gate.py
   imported: its build, keys, packager, pk; self-release.sh run as is).
@@ -1029,10 +1031,17 @@ registry and its proof file.
 - **The URLs** (readme.md): `https://appkatalog.net/appkatalog-<os>-<arch>.<ext>`
   and the dated copies, `appkatalog.sh`, `appkatalog.ps1` (each with
   `.sha256`, `.ed25519`), `https://appkatalog.net/registry/` (baked into
-  appkatalogd), `https://appkatalog.net/.well-known/appkatalog.json`;
-  `https://codemodify.net/appkatalog/` (the suite registry, the readme's
-  example.com/appkatalog/), `https://codemodify.net/.well-known/appkatalog.json`
-  (the codemodify.net publisher's proof, naming the registry).
+  appkatalogd); `https://codemodify.net/appkatalog/` (the suite registry,
+  the readme's example.com/appkatalog/),
+  `https://codemodify.net/.well-known/appkatalog.json` (the codemodify.net
+  publisher's one proof: its key, its registry named, the further place
+  github.com/codemodify listed). Its copy for the repository
+  codemodify/wellknown: OUT/github-codemodify-wellknown/appkatalog.json
+  (the owner pushes it himself).
+- **Keys:** OUT/keys/suite (the codemodify.net publisher key and the suite
+  registry's root, index, approval), OUT/keys/appkatalog (the appkatalog.net
+  registry's root, index, approval only), OUT/keys/publisher (self-release.sh's
+  `--publisher-keys`: the publisher key and the finished proof file).
 - **Versions:** App Katalog `--ak-version` (default 2026.11.29, dated as
   always); every suite app `--app-version` (default 0.0.1: the gate's V1,
   and each app's own `Version` in its code). One version per app is
@@ -1052,8 +1061,8 @@ registry and its proof file.
   manifest.json and manifest.txt (every file: site, path, size, sha256),
   site-apps.json (the apps and platforms published), live-build.txt.
 - **upload** mirrors with delete into the two roots, but only inside what
-  the dry run owns there: appkatalog.net `/appkatalog*`, `/registry/`,
-  `/.well-known/appkatalog.json`; codemodify.net `/appkatalog/`,
+  the dry run owns there: appkatalog.net `/appkatalog*`, `/registry/`
+  (its `.well-known/` is never touched); codemodify.net `/appkatalog/`,
   `/.well-known/appkatalog.json`. Anything else in a root (a home page,
   `.well-known/acme-challenge/`) is never changed or deleted. rsync over
   `ssh -q -o BatchMode=yes appkatalog-live` (ssh's own messages, which would
@@ -1081,12 +1090,42 @@ registry and its proof file.
   the VM's 127.0.0.1:443 tunnelled to the server by `ssh -R` over the VM's
   SSH, ready once both proof files fetch inside the VM; the VM offline, so
   nothing reaches the real sites; the snapshot gate.py restores undoes it.
-- **Checked** (2026-11-29): see "Live dry run: results" below.
+- **Checked (2026-11-29; builds at 39feb87 + the workspace, throwaway keys):**
+  build: every suite app 0.0.1 on all seven platforms (comms-pbx parked),
+  App Katalog 2026.11.29 for the twelve (78 downloads), site/appkatalog.net
+  98 files 3.4 GB, site/codemodify.net 183 files 2.5 GB, no file:// URL, no
+  folder of this machine, no secret key in any file; the scripts pin
+  https://appkatalog.net/ and PUBLISHER_ID codemodify.net; no
+  appkatalog.net/.well-known. upload/unpublish against local folders with
+  an owner's index.html, .well-known/security.txt and acme-challenge in the
+  roots: --dry-run lists, a non-terminal without --yes sends nothing, the
+  upload matches the manifest byte for byte, a second upload sends nothing,
+  stale files inside the owned paths deleted, the owner's files untouched;
+  unpublish removed exactly the 8 listed files and the 4 folders left
+  empty. The SSH path: only an alias that is not configured yet (rsync exit
+  255, said, no host printed). check --local-https: arch script (2 apps)
+  46 ok, arch package 179 ok, fbsd script 191 ok, w11 script 189 ok, w11
+  package 191 ok; every install from https (the download, `curl | sh`,
+  `irm | iex`, the package), the directory found, every app installed,
+  Run, update steps, removal, nothing left. FAILs, none of the live path:
+  secretvault's Run (Browser) on every system: its WUI's open now hands the
+  browser a local file (`$XDG_RUNTIME_DIR/secretvault/secretvault-wui-open.html`,
+  `/tmp/secretvault-0/...` on FreeBSD), not a loopback http link; the
+  gate expects the link, and on w11 no browser opened in 15 s (the .html's
+  handler): secretvault's change or the gate's to follow (told to the
+  coordinator). w11 package once stalled after the media-player-music zip
+  was served (3 hours, run beside fbsd's), not seen again in the rerun.
+  Fixed by it: 8839517 (FreeBSD's curl reads only /etc/ssl/certs: the test
+  CA by its hash). Not run: desk (the install-gate agent's), the Mac (no
+  local HTTPS there: against the live site only), the live site itself.
 - **Waiting on the owner:** the SSH alias `appkatalog-live` in
   ~/.ssh/config (key-based, BatchMode), rsync on the server, the two web
   roots (passed as arguments until given), HTTPS for appkatalog.net and
   codemodify.net (valid certificates, no redirect from https to http), the
-  content types below. Then: upload --dry-run, upload, check.
+  content types below; the proof's copy
+  (OUT/github-codemodify-wellknown/appkatalog.json) pushed to
+  codemodify/wellknown. Then: upload --dry-run, upload, check (desk, arch,
+  fbsd, w11; the Mac by --systems mac --methods pkg).
 - **Mind:** a registry's index expires (pack.DefaultExpiry, 7 days): build
   and upload again within a week, or the clients refuse the registries.
 
@@ -1110,9 +1149,9 @@ fine). The content types (the local test's server uses the same):
 | `.json` (registries, `/.well-known/appkatalog.json`) | `application/json` |
 | `.tar.xz`, `.zip`, `.png` (the registries' archives, pictures) | `application/x-xz`, `application/zip`, `image/png` |
 
-`/.well-known/appkatalog.json` on both domains: plain files, served as they
-are (App Katalog and the packager read them; appkatalog.net's names its
-publisher key, codemodify.net's its key and its registry). Caching: the
+`/.well-known/appkatalog.json` on codemodify.net only (appkatalog.net is no
+publisher and serves none): a plain file, served as it is (App Katalog and
+the packager read it: the publisher key, the registry, the further place). Caching: the
 fixed names, `registry/` and `appkatalog/` change on every upload: send
 `Cache-Control: no-cache` there (the dated copies may be cached). Check
 with `curl -sSI https://appkatalog.net/appkatalog.sh` (200, the type).
@@ -1128,7 +1167,7 @@ server {
     autoindex off;
     add_header Cache-Control no-cache;
     location ~ \.(sh|ps1|sha256|ed25519)$ { types { } default_type "text/plain; charset=utf-8"; add_header Cache-Control no-cache; }
-    location ~ \.json$    { types { } default_type application/json; add_header Cache-Control no-cache; }
+    location ~ \.json$    { types { } default_type application/json; add_header Cache-Control no-cache; }   # registry/
     location ~ \.msi$     { types { } default_type application/x-msi; add_header Cache-Control no-cache; }
     location ~ \.deb$     { types { } default_type application/vnd.debian.binary-package; add_header Cache-Control no-cache; }
     location ~ \.rpm$     { types { } default_type application/x-rpm; add_header Cache-Control no-cache; }
