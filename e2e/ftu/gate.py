@@ -44,6 +44,20 @@ library is installed: passes), update to V2, uninstall. Last, App
 Katalog's removal and the leftovers' check (files, autostart entries,
 services, menu entries, shims, PATH).
 
+--site-url URL --suite-url URL (run): the live site instead of the staged
+one (e2e/live/live.py check): nothing of the site is pushed; the system
+downloads App Katalog's OS package and install script from URL (https),
+installs from there, and finds the apps through the registries URL's
+registry lists (SUITE-URL the fallback); the VM online. The apps and their
+version come from OUT/site-apps.json ({"version": V, "platforms":
+{"linux/amd64": [app, ...]}}, live.py build's); the site holds that one
+version, so the update steps find nothing newer and check V stays.
+FTU_SITE_HOOK (with --site-url): a command run on this machine once the VM
+is up for the gate, the system's name its last argument, kept running for
+the gate and ended after; the gate waits for its "ready" line. With it the
+VM stays offline (the hook stands in for the internet: live.py's local
+HTTPS test).
+
 Nothing here prints key material, host names or user names.
 """
 
@@ -168,7 +182,14 @@ def build(out, platforms, native):
         (logs / "media-player-video-native.log").write_text(done.stdout + done.stderr)
         report.append(("ok   " if done.returncode == 0 else "FAIL ") + f"build media-player-video native daemon {' '.join(targets)}"
                       + ("" if done.returncode == 0 else " (build/media-player-video-native.log)"))
-    # the gate's own helper, per platform
+    report += build_tools(out, platforms)
+    (out / "build.txt").write_text("\n".join(report) + "\n")
+    print("\n".join(report))
+
+
+def build_tools(out, platforms):
+    """The gate's own helper (e2e/ftu/fturun), per platform."""
+    report = []
     for platform in platforms:
         os_name, arch = platform.split("/")
         name = "ftu-run" + (".exe" if os_name == "windows" else "")
@@ -178,8 +199,7 @@ def build(out, platforms, native):
                     "-o", str(target), "./e2e/ftu/fturun"], cwd=str(REPO), timeout=1800)
         report.append(("ok   " if done.returncode == 0 else "FAIL ") + f"build ftu-run {platform}"
                       + ("" if done.returncode == 0 else f": {done.stderr.strip()[-300:]}"))
-    (out / "build.txt").write_text("\n".join(report) + "\n")
-    print("\n".join(report))
+    return report
 
 
 # ---- stage ------------------------------------------------------------------
@@ -202,16 +222,18 @@ def pk(packager, *args, cwd=None):
 
 
 def make_keys(packager, keys, publisher, name):
-    """Throwaway keys (the owner has not made the real ones): a publisher's,
-    its proof file, the registry's root, index and approval keys; the
+    """Throwaway keys (the owner has not made the real ones): a publisher's
+    and its proof file (publisher None: a registry that publishes nothing,
+    appkatalog.net's), the registry's root, index and approval keys; the
     public parts in *.pub, the secret files 0600; nothing printed."""
-    if (keys / "publisher.key").exists():
+    if (keys / "root.key").exists():
         return
     keys.mkdir(parents=True, exist_ok=True)
     os.chmod(keys, 0o700)
-    made = pk(packager, "key", "new", "--out", "publisher.key", "--publisher", publisher, "--name", name, "--url", f"https://{publisher}", cwd=keys)
-    (keys / "publisher.pub").write_text(made.splitlines()[0] + "\n")
-    (keys / "proof.json").write_text(made[made.index("{"):])
+    if publisher:
+        made = pk(packager, "key", "new", "--out", "publisher.key", "--publisher", publisher, "--name", name, "--url", f"https://{publisher}", cwd=keys)
+        (keys / "publisher.pub").write_text(made.splitlines()[0] + "\n")
+        (keys / "proof.json").write_text(made[made.index("{"):])
     for each in ("root", "index", "approval"):
         made = pk(packager, "key", "new", "--out", f"{each}.key", cwd=keys)
         (keys / f"{each}.pub").write_text(made.splitlines()[0] + "\n")
@@ -235,7 +257,9 @@ def stage(out, platforms, cef):
     packager = packager_bin(out)
     keys = out / "keys"
     make_keys(packager, keys / "suite", "codemodify.net", "codemodify")
-    make_keys(packager, keys / "appkatalog", "appkatalog.net", "appkatalog")
+    # appkatalog.net lists and hosts, it publishes nothing: its registry's keys only; App Katalog
+    # (codemodify.net/appkatalog) is signed by codemodify.net's publisher key, the suite's (the owner, 2026-11-29)
+    make_keys(packager, keys / "appkatalog-net", None, "")
     report = []
     done_keys = set()
     for system, spec in SYSTEMS.items():
@@ -250,7 +274,7 @@ def stage(out, platforms, cef):
         # appkatalog's own downloads and registry for this site
         release = folder / "ak" / AK_VERSION
         if not release.exists():
-            command = ["sh", str(REPO / "scripts/self-release.sh"), "--version", AK_VERSION, "--keys", str(keys / "appkatalog"),
+            command = ["sh", str(REPO / "scripts/self-release.sh"), "--version", AK_VERSION, "--keys", str(keys / "appkatalog-net"), "--publisher-keys", str(keys / "suite"),
                        "--out", str(folder / "ak"), "--platforms", spec["platform"], "--base-url", base]
             if spec["platform"] == "linux/amd64" and cef:
                 command += ["--cef", str(cef)]
@@ -319,7 +343,7 @@ def stage(out, platforms, cef):
         shutil.copy(keys / "suite" / "proof.json", proof)
         pk(packager, "registry", "proof", folder / "registry", "--proof", proof)
         pk(packager, "registry", "directory-add", own, site_url(system) + "suite/", "--proof", proof, "--from", "file://" + str(folder / "suite-v1") + "/")
-        pk(packager, "registry", "build", own, "--index-key", keys / "appkatalog" / "index.key")
+        pk(packager, "registry", "build", own, "--index-key", keys / "appkatalog-net" / "index.key")
         report.append(f"ok   stage directory {stage_key(system)}: appkatalog's registry lists codemodify.net's")
     (out / "stage.txt").write_text("\n".join(report) + "\n")
     print("\n".join(report))
@@ -368,6 +392,8 @@ def bundle(out, system, apps):
     """What the system gets: the site (appkatalog's downloads for it and its
     registry; the suite registry V1 at site/suite), suite-v2, apps.txt, the
     tools."""
+    if LIVE:
+        return live_bundle(out, system, apps)
     spec = SYSTEMS[system]
     folder = out / "stage" / stage_key(system)
     release = folder / "ak" / AK_VERSION
@@ -403,11 +429,58 @@ def bundle(out, system, apps):
     shutil.copy(tool, target / tool.name)
     shutil.copy(HERE / "xwd2png.py", target / "xwd2png.py")
     shutil.copy(HERE / ("ftu-unix.sh" if spec["unix"] else "ftu-windows.ps1"), target)
+    return pack_bundle(out, system, target), staged
+
+
+def pack_bundle(out, system, target):
     archive = out / "bundles" / f"{system}.tar"
     with tarfile.open(archive, "w") as tar:
         for child in sorted(target.iterdir()):
             tar.add(child, child.name)
-    return archive, staged
+    return archive
+
+
+# --site-url's live site: {"site": URL, "suite": URL}, both without the last "/"
+LIVE = {}
+
+
+def live_bundle(out, system, apps):
+    """bundle's --site-url form: no site in it, live.txt instead (the site's
+    URL, the suite registry's, the OS package's name); the apps and their
+    version from OUT/site-apps.json."""
+    spec = SYSTEMS[system]
+    published = json.loads((out / "site-apps.json").read_text())
+    target = out / "bundles" / system
+    if target.exists():
+        shutil.rmtree(target)
+    (target / "site").mkdir(parents=True)
+    (target / "live.txt").write_text(f"{LIVE['site']}\n{LIVE['suite']}\n{spec['package']}\n")
+    lines = [app_line(app, spec["platform"]) for app in APPS
+             if app in published["platforms"].get(spec["platform"], []) and (not apps or app in apps)]
+    (target / "apps.txt").write_text("\n".join(lines) + "\n")
+    (target / "suite-root.pub").write_text((out / "keys/suite/root.pub").read_text())
+    (target / "v2.txt").write_text(published["version"] + "\n")
+    os_name, arch = spec["platform"].split("/")
+    tool = out / "tools" / f"{os_name}-{arch}" / ("ftu-run.exe" if os_name == "windows" else "ftu-run")
+    shutil.copy(tool, target / tool.name)
+    shutil.copy(HERE / "xwd2png.py", target / "xwd2png.py")
+    shutil.copy(HERE / ("ftu-unix.sh" if spec["unix"] else "ftu-windows.ps1"), target)
+    return pack_bundle(out, system, target), ""
+
+
+def site_hook(system):
+    """FTU_SITE_HOOK started for system, once its "ready" line is read."""
+    hook = os.environ.get("FTU_SITE_HOOK", "")
+    if not (LIVE and hook):
+        return None
+    import shlex
+    helper = subprocess.Popen(shlex.split(hook) + [system], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True)
+    for line in helper.stdout:
+        say(f"{system}: site hook: {line.strip()}")
+        if line.strip() == "ready":
+            return helper
+    helper.wait()
+    raise RuntimeError(f"FTU_SITE_HOOK ended (exit {helper.returncode}) before it was ready")
 
 
 # the online preparation inside the snapshot: the library packages fetched
@@ -462,6 +535,7 @@ def inside(out, system, method, apps):
     if was == "running":
         stop(system)
     snapshot(system, "make")
+    helper = None
     try:
         lines = []
         if system in PREPARE:
@@ -470,7 +544,12 @@ def inside(out, system, method, apps):
             lines.append("note prepare: the library's package fetched online into the cache, not installed: "
                          + ("yes" if prepared.returncode == 0 else "no (the libmpv step may be notrun)"))
             stop(system)
-        start(system, offline=True)
+        # the live site: online, unless a site hook stands in for the internet
+        start(system, offline=not LIVE or bool(os.environ.get("FTU_SITE_HOOK")))
+        helper = site_hook(system)
+        if LIVE:
+            lines.append(f"note site: the live site {LIVE['site']}/ (the apps' registry {LIVE['suite']}/)"
+                         + (", through FTU_SITE_HOOK, the VM offline" if helper else ", the VM online"))
         root = spec["root"]
         if spec["unix"]:
             vm_sh(system, f"rm -rf {root} && mkdir -p {root}")
@@ -512,6 +591,9 @@ def inside(out, system, method, apps):
             (shots / "fetched.tar.gz").unlink()
         log.write_text("\n".join(lines) + ("\n" if lines else "") + text)
     finally:
+        if helper:
+            helper.terminate()
+            helper.wait(timeout=60)
         stop(system)
         snapshot(system, "restore")
         snapshot(system, "drop")
@@ -643,6 +725,8 @@ def run_system(out, system, method, apps):
             sys.executable, str(Path(__file__).resolve()), "run", "--out", str(out), "--inside", f"{system}:{method}"]
     if apps:
         lock += ["--apps", ",".join(apps)]
+    if LIVE:
+        lock += ["--site-url", LIVE["site"], "--suite-url", LIVE["suite"]]
     done = subprocess.run(lock, timeout=14400)
     log = out / "results" / f"{system}-{method}.txt"
     if done.returncode != 0 and not log.exists():
@@ -682,9 +766,15 @@ def main():
     parser.add_argument("--methods", default="package,script")
     parser.add_argument("--apps", default="", help="only these apps (default: all built)")
     parser.add_argument("--cef", help="the fat GUI's runtime for linux/amd64 (self-release.sh --cef)")
+    parser.add_argument("--site-url", help="run: the live site (https), instead of the staged one")
+    parser.add_argument("--suite-url", help="run, with --site-url: the apps' registry (the fallback when the directory does not list it)")
     parser.add_argument("--inside", help=argparse.SUPPRESS)
     parser.add_argument("--inside-mac", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.site_url:
+        if not args.suite_url:
+            parser.error("--site-url needs --suite-url")
+        LIVE.update(site=args.site_url.rstrip("/"), suite=args.suite_url.rstrip("/"))
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     platforms = args.platforms.split(",")
