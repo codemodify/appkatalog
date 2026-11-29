@@ -478,8 +478,18 @@ def inside(out, system, method, apps):
             if pushed.returncode != 0:
                 raise RuntimeError(f"push: {pushed.stderr.strip()[-300:]}")
             vm_sh(system, f"cd {root} && tar -xf bundle.tar && rm bundle.tar && chmod -R a+rX {root}")
+            watch = os.environ.get("FTU_PROCWATCH", "")
+            if watch and spec["platform"].startswith("linux/"):
+                # a watcher outside the gate's process tree: every fork, exec and exit of the
+                # programs Run starts (the kernel's process events), with their exit codes or signals
+                vm_sh(system, "rm -rf /var/tmp/ak-ftu-watch && mkdir -p /var/tmp/ak-ftu-watch")
+                vm("push", system, watch, "/var/tmp/ak-ftu-watch/procwatch")
+                vm_sh(system, "chmod 755 /var/tmp/ak-ftu-watch/procwatch && setsid nohup /var/tmp/ak-ftu-watch/procwatch "
+                      "/var/tmp/ak-ftu-watch/procwatch.log .appkatalog/bin/ >/dev/null 2>&1 < /dev/null & sleep 1; cat /var/tmp/ak-ftu-watch/procwatch.log")
             say(f"{system} {method}: the gate runs (offline)")
             done = vm_sh(system, f"sh {root}/ftu-unix.sh {root} {method}", timeout=7200)
+            if watch and spec["platform"].startswith("linux/"):
+                vm_sh(system, f"cp /var/tmp/ak-ftu-watch/procwatch.log {root}/logs/procwatch.log; pkill -f ak-ftu-watch/procwatch")
             text = vm_sh(system, f"cat {root}/results.txt").stdout
             if "done" not in text.splitlines()[-1:]:
                 text += f"FAIL gate {system}: ftu-unix.sh did not finish (exit {done.returncode}): {(done.stdout + done.stderr).strip()[-600:]}\n"
