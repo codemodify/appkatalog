@@ -721,6 +721,34 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   appkatalog-wui `open` now starts the server when nothing answers (the
   suite's WUI standard; the other WUIs adopt it).
 
+- **2026-11-29, proof levels (the owner; spec 3.2a, decisions.md):** a
+  publisher proves itself in several places serving the same key. The
+  proof file's optional `also[]` lists domains and forge accounts (at most
+  16); a place counts when its proof file names the same publisher and
+  each current key of the main one (format.CheckPlace); owners count once
+  (format.Controller: a domain's last two labels until goframework
+  **R419**, a public suffix list (filed 2026-11-29, not committed in the
+  goframework repo by this session); GitLab by its top group;
+  <user>.github.io/.gitlab.io/.codeberg.page are the account); levels 1
+  green, 2 gold, 3+ platinum, only when proven; never blocking. **A forge
+  account's proof file moved to its repository `wellknown`** (all three
+  forges). The daemon (internal/service/places.go) reads the places in
+  the background after every read of the proof location, keeps them with
+  the pin (trust.json `places[]`, `tried`), and the details read the proof
+  location again a day after its last try (the spec's daily re-read, as
+  far as it goes: rotations still only on a new key). akapi.Publisher
+  Level/Proven/Places. Packager: `key new --also P`, `key proof FILE
+  --also P --drop P`, `registry proof --also P`, each printing every
+  location to publish the same file at. UIs: the Status line's badge
+  (Green/Gold/Platinum chip in --level-* colours, the TUI's [Gold]), an
+  "Also at" line per place; CLI `info` level and places, `trust list`
+  LEVEL. Registry examples re-signed (new throwaway root, index and brand
+  keys). Commits 33234fd (format), a8baac4 (daemon, e2e TestProofPlaces
+  over a local HTTPS server for five hosts), 85880c7 (packager), 47f2ce5
+  (UIs, CLI), 3d92a1e (spec, readme, guide, examples). Checked: race
+  tests, vet linux/windows/darwin/freebsd, node tests. Not gated in a VM
+  (the gate has no network: no proof location is ever read there).
+
 ## appkatalog's own packaging and distribution (2026-11-25/26; spec 1.1a)
 - **Pipeline**: `sh scripts/self-release.sh --version V --keys KEYS [--new-keys]
   [--brand DIR --base-url URL] [--cef DIR] [--from PREV] [--platforms ...]`
@@ -803,8 +831,11 @@ file), Settings without Remote access and Organisation until M4.
    in file:// registries; CHANGELOG headings with trailing text...) are
    in the packager's code comments; listed in the M1 report.
 8. Proof files are re-read when a release is signed by a key the pin
-   lacks; the daily re-read (spec 3.2) is not done yet (the index's
-   revocations reach the client at each refresh).
+   lacks; since 2026-11-29 the details also read the proof location (and
+   its further places) again a day after its last try, recording only
+   whether it proves the pinned keys (rotations and revocations from it
+   still only on a new key; the index's revocations reach the client at
+   each refresh).
 
 ## Framework modules used
 app-as-service-w-plugins, app-spec (clienthost, protocol, transport),
@@ -836,6 +867,10 @@ the daemon's own numeric parts today).
   folder and link is written at the published time; a zip holds hard
   links as copies.
 - R318: closed in the app (tar.NoAbsolute, 2026-11-20).
+- R419 (2026-11-29): a public suffix list (registrable domains) for the
+  proof levels' owner count; workaround internal/format/rules.go
+  Controller (the last two labels; counts too few, never too many);
+  secretvault carries its own list today.
 - R394 (tray icon sizes; app side: the 32 px vector mark, gui/icon.go) and
   R395 (the Windows tray shows no program icon), 2026-11-22, next release.
 
