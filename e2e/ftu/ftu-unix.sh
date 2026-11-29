@@ -387,9 +387,8 @@ app_step() { # id gui tui wui daemon libs
 			fi
 		else
 			sleep 4
-			# open (2026-11-28): now and then a TUI is gone ~3 s after its xterm starts (2 runs of 5 on desk);
-			# a wrapper between Run and xterm hid it in 10 of 10 (447de48, aa3e9ef in history); the
-			# controlling terminal is not it (80 xterm starts, as a session leader and not)
+			# (the TUI itself, by its command line's first word: on desk, gnome-terminal's waiting client
+			# names it too; handover, "The desk TUI flake")
 			if named "$tui" >/dev/null; then ok "run $name: $tui is running in its terminal"; else
 				bad "run $name: $tui is not running 4 s after Run (Terminal)"
 			fi

@@ -978,17 +978,28 @@ the daemon's own numeric parts today).
   every system: vault made, item kept across the update, `remove`
   (the UIs' default) keeps ~/.data/secretvault and ~/.config/secretvault,
   only `remove --data` / `uninstall --data` delete them.
-- **Reruns (2026-11-28, evening):** w11 package 190 ok / 0 FAIL, script
-  188 / 0 (with 16c4e7c, 1b20142 and the framework's 747d371). desk by
-  script: a TUI started by Run's Terminal (xterm via x-terminal-emulator)
-  is gone ~3 s later now and then: office-calculator, office-present, and
-  three apps in one run (comms-chat-team, office-calculator, office-sheets):
-  2 runs of 5 without a recording wrapper; with one (sh -c with stderr to a
-  file, or xterm -hold) 0 of 10. xterm ended with exit 1 ~3 s after its
-  start; the TUI printed nothing kept. Not the controlling terminal: 80 xterm
-  starts in desk, as a session leader (system-open's Setsid) and under an sh,
-  each program had its /dev/tty. **Open**: the cause; the gate tests Run's
-  real path again (no wrapper).
+- **Reruns (2026-11-28/29):** w11 package 190 ok / 0 FAIL, script
+  188 / 0 (with 16c4e7c, 1b20142 and the framework's 747d371). desk, after
+  restaging App Katalog as codemodify.net's (39feb87; 372bfd5): script
+  217 / 0, package 218 / 0.
+- **The desk "TUI flake", found (2026-11-29):** Run's Terminal on desk is
+  gnome-terminal (x-terminal-emulator), whose server the session bus starts
+  through the user's systemd. The gate never told that systemd the display
+  (an X session does: Debian's Xsession.d/95dbus_update-activation-env), so
+  gnome-terminal-server died at once ("Cannot open display", status 10),
+  dbus-daemon kept the activation pending 120 s, and **no TUI ever ran on
+  desk**: the check matched the waiting `gnome-terminal --wait -- .../<tui>`
+  client, and failed only when a Run fell at the end of a pending
+  activation. Seen with e2e/ftu's FTU_PROCWATCH (a process-events watcher
+  outside the tree, scratch procwatch) and the journal. Fixed in the gate
+  (655652e: the display told with dbus-update-activation-environment
+  --systemd; a program known by its command line's first word only); all
+  13 TUIs run in gnome-terminal since, no activation failure. Not App
+  Katalog's nor the framework's: a session without that import fails
+  gnome-terminal for every program. The same runs found: appkatalog.sh's
+  apt-get failing on dpkg's lock held by unattended-upgrades after a boot
+  (c018f85: DPkg::Lock::Timeout=300), the gate's dpkg waiting likewise
+  (3a0190d).
 - **SmartScreen, seen (w11 online, the .msi with ZoneId=3):** "Windows
   protected your PC", "Microsoft Defender SmartScreen prevented an
   unrecognized app from starting...", only "Don't run"; after "More info":
