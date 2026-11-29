@@ -128,7 +128,7 @@ func setup(inv *cliflags.Invocation) error {
 		}
 	}
 	if !flags.NoService {
-		output, err := exec.Command(beside("appkatalogd"), "install").CombinedOutput()
+		output, err := serviceStep("install")
 		if err != nil {
 			return fmt.Errorf("installing the service: %v: %s", err, strings.TrimSpace(string(output)))
 		}
@@ -244,6 +244,23 @@ func daemonStop(*cliflags.Invocation) error {
 		return err
 	}
 	return out(map[string]any{"stopped": true}, func(w io.Writer) { fmt.Fprintln(w, "Stopped appkatalogd.") })
+}
+
+// serviceStepTimeout bounds appkatalogd install / uninstall (the user's
+// service registered or removed): a step that hangs fails, saying so.
+const serviceStepTimeout = 2 * time.Minute
+
+// serviceStep runs appkatalogd install or uninstall, its output given.
+func serviceStep(what string) ([]byte, error) {
+	ctx, done := context.WithTimeout(context.Background(), serviceStepTimeout)
+	defer done()
+	command := exec.CommandContext(ctx, beside("appkatalogd"), what)
+	command.WaitDelay = 5 * time.Second
+	output, err := command.CombinedOutput()
+	if ctx.Err() != nil {
+		err = fmt.Errorf("appkatalogd %s did not end in %v", what, serviceStepTimeout)
+	}
+	return output, err
 }
 
 func daemonService(what string) func(*cliflags.Invocation) error {

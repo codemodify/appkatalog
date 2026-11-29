@@ -3,12 +3,15 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/codemodify/appkatalog/akapi"
+	"github.com/codemodify/appkatalog/internal/link"
 	"goframework.io/cliflags"
 	line "goframework.io/terminal-progress-line"
 	spec "goframework.io/terminal-progress-spec"
@@ -61,6 +64,7 @@ func follow(started []akapi.Job) error {
 	ended := map[string]akapi.Job{}
 	poll := time.NewTicker(time.Second)
 	defer poll.Stop()
+	lost := current.lost()
 	for len(waiting) > 0 {
 		var states []akapi.Job
 		select {
@@ -70,7 +74,17 @@ func follow(started []akapi.Job) error {
 			// the events are the way; a poll covers a state that came
 			// before the job was known
 			api, _ := katalog()
-			states, _ = api.Jobs(context.Background())
+			ctx, done := context.WithTimeout(context.Background(), pollTimeout)
+			states, _ = api.Jobs(ctx)
+			done()
+		case <-lost:
+			// the connection ended under the jobs: without this the CLI
+			// polled a closed connection for ever (a w11 gate run waited
+			// 3 hours on one install)
+			var err error
+			if states, lost, err = regain(waiting); err != nil {
+				return err
+			}
 		case <-current.ctx.Done():
 			if !cancelled {
 				cancelled = true
@@ -159,6 +173,83 @@ func follow(started []akapi.Job) error {
 		return exit(3, "")
 	}
 	return nil
+}
+
+// pollTimeout bounds a poll of the jobs.
+const pollTimeout = 30 * time.Second
+
+// regainTries and regainPause are how often and how far apart regain dials.
+var (
+	regainTries = 3
+	regainPause = 2 * time.Second
+)
+
+// regain connects to the daemon again after the connection ended while
+// jobs ran (the daemon restarted or crashed, or did not answer its pings
+// for 10 s, as when the machine stalls under load) and gives the jobs'
+// states and the new connection's end. A job the daemon answering now does
+// not know (it restarted, and the job with it), or a daemon that does not
+// answer again, ends the CLI with an error that says so: never a wait
+// without end.
+func regain(waiting map[string]akapi.Job) ([]akapi.Job, <-chan struct{}, error) {
+	why := current.link.Err()
+	if why == nil {
+		why = errors.New("closed")
+	}
+	running := jobNames(waiting)
+	var last error
+	for attempt := 0; attempt < regainTries; attempt++ {
+		if current.link != nil {
+			current.link.Close()
+			current.link = nil
+		}
+		if attempt > 0 {
+			select {
+			case <-time.After(regainPause):
+			case <-current.ctx.Done():
+				return nil, nil, exit(130, "cancelled")
+			}
+		}
+		api, err := katalog()
+		if err != nil {
+			last = err
+			continue
+		}
+		ctx, done := context.WithTimeout(current.ctx, pollTimeout)
+		states, err := api.Jobs(ctx)
+		done()
+		if err != nil {
+			last = err
+			continue
+		}
+		known := map[string]bool{}
+		for _, state := range states {
+			known[state.ID] = true
+		}
+		gone := map[string]akapi.Job{}
+		for id, job := range waiting {
+			if !known[id] {
+				gone[id] = job
+			}
+		}
+		if len(gone) > 0 {
+			return nil, nil, exit(1, "the connection to %s ended while %s ran (%v), and the daemon answering now does not know %s: it restarted, and the job ended with it; '%s list' shows what is installed, and the command can be run again",
+				link.Daemon, running, why, jobNames(gone), program)
+		}
+		return states, current.lost(), nil
+	}
+	return nil, nil, exit(1, "the connection to %s ended while %s ran (%v), and it does not answer again (%v); '%s jobs' shows the job once it does",
+		link.Daemon, running, why, last, program)
+}
+
+// jobNames names jobs, "install example.com/hello" and the like.
+func jobNames(jobs map[string]akapi.Job) string {
+	var names []string
+	for _, job := range jobs {
+		names = append(names, strings.TrimSpace(job.Kind+" "+job.App))
+	}
+	sort.Strings(names)
+	return strings.Join(names, ", ")
 }
 
 func jobsCommand(inv *cliflags.Invocation) error {

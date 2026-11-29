@@ -6,7 +6,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -68,7 +67,7 @@ func uninstall(inv *cliflags.Invocation) error {
 		problems = append(problems, "appkatalogd could not be reached, the apps' menu entries and file types may stay: "+err.Error())
 	}
 	// the user's service: never started at login again
-	if output, err := exec.Command(beside("appkatalogd"), "uninstall").CombinedOutput(); err == nil {
+	if output, err := serviceStep("uninstall"); err == nil {
 		done = append(done, strings.TrimSpace(string(output)))
 	}
 	// the tray's start at login (the GUI's Startup)

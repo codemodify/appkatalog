@@ -173,6 +173,15 @@ func (thisRef *session) connect() (*link.Link, error) {
 	return connection, nil
 }
 
+// lost is closed once the connection to the daemon is over (nil without
+// one).
+func (thisRef *session) lost() <-chan struct{} {
+	if thisRef.link == nil {
+		return nil
+	}
+	return thisRef.link.Done()
+}
+
 // katalog is the daemon's API.
 func katalog() (akapi.Katalog, error) {
 	connection, err := current.connect()

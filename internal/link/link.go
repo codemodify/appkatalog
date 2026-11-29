@@ -150,6 +150,15 @@ type Link struct {
 // Close ends the connection.
 func (thisRef *Link) Close() { thisRef.connection.Close() }
 
+// Done is closed once the connection is over: closed, or (without
+// Options.Reconnect) ended, the daemon gone or not answering its pings;
+// Err tells why. Every call fails at once after it.
+func (thisRef *Link) Done() <-chan struct{} { return thisRef.connection.Done() }
+
+// Err tells why the connection is over: nil while it is not, and after
+// Close.
+func (thisRef *Link) Err() error { return thisRef.connection.Err() }
+
 // Connect connects to the daemon, starting it first when the address is
 // the default one and it does not answer.
 func Connect(ctx context.Context, options Options) (*Link, error) {
