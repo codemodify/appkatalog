@@ -549,7 +549,8 @@ elif command -v update-ca-trust >/dev/null 2>&1; then
 	d=/etc/ca-certificates/trust-source/anchors; [ -d $d ] || d=/etc/pki/ca-trust/source/anchors
 	cp $C $d/ak-live-test.crt && update-ca-trust
 elif [ "$(uname)" = FreeBSD ]; then
-	mkdir -p /usr/local/etc/ssl/certs && cp $C /usr/local/etc/ssl/certs/ak-live-test.pem && certctl rehash
+	# curl reads the hashed folder /etc/ssl/certs only; Go and fetch the bundle cert.pem
+	h=$(openssl x509 -hash -noout -in $C) && cp $C /etc/ssl/certs/$h.0
 	for f in /etc/ssl/cert.pem /usr/local/etc/ssl/cert.pem; do [ ! -e $f ] || cat $C >>"$(realpath $f)"; done
 fi
 printf '127.0.0.1 %s %s\\n' appkatalog.net codemodify.net >>/etc/hosts
