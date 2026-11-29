@@ -3,6 +3,7 @@ package main
 import (
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/codemodify/appkatalog/akapi"
@@ -371,6 +372,43 @@ func proofResult(details akapi.Details) string {
 		return trust.ProofError
 	case trust.Checked != "":
 		return "read " + shortDate(trust.Checked)
+	}
+	return "not checked yet"
+}
+
+// levelName is a level as the badge says it (as the page's): "Green",
+// "Gold", "Platinum" (spec 3.2a); "" for none.
+func levelName(level string) string {
+	if level == "" {
+		return ""
+	}
+	return strings.ToUpper(level[:1]) + level[1:]
+}
+
+// levelTip is what a level means, in plain words: "Proven in 2 places".
+func levelTip(proven int) string {
+	if proven == 1 {
+		return "Proven in 1 place"
+	}
+	return "Proven in " + strconv.Itoa(proven) + " places"
+}
+
+// placeResult is what a further place gave, in plain words (as the
+// page's).
+func placeResult(place akapi.Place) string {
+	switch place.State {
+	case "proven":
+		if place.Checked != "" {
+			return "proven, read " + shortDate(place.Checked)
+		}
+		return "proven"
+	case "same owner":
+		return "proven, the same owner as " + place.SameAs + ": counted once"
+	case "failed":
+		if place.Problem == "" {
+			return "does not count: failed"
+		}
+		return "does not count: " + place.Problem
 	}
 	return "not checked yet"
 }

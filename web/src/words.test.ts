@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Details, Job, Row } from "./akapi.ts";
 import { gradientOf, gradients, initialsOf } from "./dom.ts";
-import { allowedChannels, badges, canRun, uiWord, detailsTitle, keyShort, licenceName, licenceURL, proofResult, proven, trustReason, failureText, installCommand, installTip, mainAction, managed, ofText, permissionsText, phaseText, progressOf, sizeText, sortRows, storageText } from "./words.ts";
+import { allowedChannels, badges, canRun, uiWord, detailsTitle, keyShort, licenceName, levelName, levelTip, licenceURL, placeResult, proofResult, proven, trustReason, failureText, installCommand, installTip, mainAction, managed, ofText, permissionsText, phaseText, progressOf, sizeText, sortRows, storageText } from "./words.ts";
 
 const row = (fields: Partial<Row>): Row => ({ id: "example.com/x", title: "X", summary: "", publisher: "example.com", ...fields });
 const job = (fields: Partial<Job>): Job => ({ id: "1", app: "example.com/x", kind: "install", phase: "queued", ...fields });
@@ -106,6 +106,19 @@ test("the publisher's proof: proven, vouched, the result", () => {
 	assert.equal(proofResult(details({ proof_error: "proof host unreachable: no such host" })), "proof host unreachable: no such host");
 	assert.equal(proofResult(details({})), "not checked yet");
 	assert.equal(keyShort("abcdef0123456789"), "abcdef01…");
+});
+
+test("the publisher's level and its places, in plain words", () => {
+	assert.equal(levelName("gold"), "Gold");
+	assert.equal(levelName("platinum"), "Platinum");
+	assert.equal(levelName(undefined), "");
+	assert.equal(levelTip(1), "Proven in 1 place");
+	assert.equal(levelTip(3), "Proven in 3 places");
+	const place = { place: "github.com/ana", url: "https://raw.githubusercontent.com/ana/wellknown/HEAD/appkatalog.json" };
+	assert.equal(placeResult({ ...place, state: "proven", checked: "2026-11-29T10:00:00Z" }), "proven, read 2026-11-29");
+	assert.equal(placeResult({ ...place, state: "same owner", same_as: "example.com" }), "proven, the same owner as example.com: counted once");
+	assert.equal(placeResult({ ...place, state: "failed", problem: "different key" }), "does not count: different key");
+	assert.equal(placeResult({ ...place, state: "not checked" }), "not checked yet");
 });
 
 test("the details' title: App Katalog, the app, its publisher (the owner, 2026-11-25)", () => {

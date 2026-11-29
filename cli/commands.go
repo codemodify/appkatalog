@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/codemodify/appkatalog/akapi"
 	sizes "github.com/codemodify/appkatalog/internal/size"
@@ -361,6 +362,12 @@ func info(inv *cliflags.Invocation) error {
 	return out(details, func(w io.Writer) {
 		fmt.Fprintf(w, "%s\n  %s\n  %s\n", details.ID, details.Title, details.Summary)
 		fmt.Fprintf(w, "publisher  %s (key %s)\n", details.Publisher, details.Key)
+		if trust := details.Trust; trust.Level != "" || len(trust.Places) > 0 {
+			fmt.Fprintf(w, "level      %s\n", levelText(trust))
+			for _, place := range trust.Places {
+				fmt.Fprintf(w, "  also at  %s  %s\n", place.Place, placeText(place))
+			}
+		}
 		fmt.Fprintf(w, "latest     %s  installed %s  active %s\n", orDash(details.Latest), orDash(strings.Join(details.Installed, ", ")), orDash(details.Active))
 		fmt.Fprintf(w, "channel    %s  policy %s  registries %s\n", orDash(details.Channel), orDash(details.Policy), strings.Join(details.Registries, ", "))
 		if len(details.Marks) > 0 {
@@ -773,13 +780,13 @@ func trustList(*cliflags.Invocation) error {
 				if publisher.Vouched != "" {
 					state += " (vouched by " + publisher.Vouched + ")"
 				}
-				rows = append(rows, []string{publisher.ID, key.ID, state})
+				rows = append(rows, []string{publisher.ID, key.ID, state, orDash(publisher.Level)})
 			}
 			if publisher.Changed != nil {
-				rows = append(rows, []string{publisher.ID, publisher.Changed.ID, "CHANGED without a signed rotation: updates stop until accepted"})
+				rows = append(rows, []string{publisher.ID, publisher.Changed.ID, "CHANGED without a signed rotation: updates stop until accepted", orDash(publisher.Level)})
 			}
 		}
-		table(w, []string{"PUBLISHER", "KEY", "STATE"}, rows)
+		table(w, []string{"PUBLISHER", "KEY", "STATE", "LEVEL"}, rows)
 	})
 }
 
@@ -981,4 +988,39 @@ func fleetLeave(*cliflags.Invocation) error {
 		return err
 	}
 	return printFleet(status)
+}
+
+// levelText is a publisher's level in plain words (spec 3.2a): "gold,
+// proven in 2 places"; "none: its own address does not prove it" when its
+// proof location does not prove its keys.
+func levelText(trust akapi.Publisher) string {
+	if trust.Level == "" {
+		return "none: its own address does not prove it now"
+	}
+	places := "places"
+	if trust.Proven == 1 {
+		places = "place"
+	}
+	return fmt.Sprintf("%s, proven in %d %s", trust.Level, trust.Proven, places)
+}
+
+// placeText is what a further place gave, in plain words.
+func placeText(place akapi.Place) string {
+	switch place.State {
+	case "proven":
+		return "proven (read " + shortTime(place.Checked) + ")"
+	case "same owner":
+		return "proven, the same owner as " + place.SameAs + ": counted once"
+	case "failed":
+		return "does not count: " + place.Problem
+	}
+	return "not checked yet"
+}
+
+// shortTime is a time stamp's date, as given when it does not parse.
+func shortTime(stamp string) string {
+	if at, err := time.Parse(time.RFC3339, stamp); err == nil {
+		return at.Local().Format("2006-01-02")
+	}
+	return stamp
 }

@@ -326,6 +326,8 @@ type factPart struct {
 	url  bool
 	tone widgets.LabelTone
 	tip  string
+	// link is a URL its Open button opens, its text being a name
+	link string
 }
 
 // showFacts draws the facts (the owner, 2026-11-22): the publisher (a
@@ -343,7 +345,13 @@ func (thisRef *details) showFacts() {
 	if reason == "proven" {
 		mark, tone = "✓", widgets.ToneSuccess
 	}
-	facts = append(facts, fact{"Status", []factPart{{text: mark + " " + reason, tone: tone}}})
+	status := []factPart{{text: mark + " " + reason, tone: tone}}
+	if reason == "proven" && trust.Level != "" {
+		// the level (spec 3.2a): a badge after the reason
+		badge := map[string]widgets.LabelTone{"green": widgets.ToneSuccess, "gold": widgets.ToneCaution, "platinum": widgets.ToneAccent}[trust.Level]
+		status = append(status, factPart{text: "[" + levelName(trust.Level) + "]", tone: badge, tip: levelTip(trust.Proven)})
+	}
+	facts = append(facts, fact{"Status", status})
 	name := data.PublisherName
 	if name == "" {
 		name = data.Publisher
@@ -361,6 +369,18 @@ func (thisRef *details) showFacts() {
 			parts = append(parts, factPart{text: proofResult(data), tone: widgets.ToneMuted})
 		}
 		facts = append(facts, fact{"Proof", parts})
+	}
+	for _, place := range trust.Places {
+		// each further place: its name (its URL in the tip), Open, what it
+		// gave
+		result := widgets.ToneSuccess
+		switch place.State {
+		case "failed":
+			result = widgets.ToneWarning
+		case "not checked":
+			result = widgets.ToneMuted
+		}
+		facts = append(facts, fact{"Also at", []factPart{{text: place.Place, tip: place.URL, link: place.URL}, {text: placeResult(place), tone: result}}})
 	}
 	if trust.Vouched != "" {
 		parts := []factPart{{text: trust.Vouched}}
@@ -445,8 +465,11 @@ func (thisRef *details) showFacts() {
 				view.tips.Set(text, part.tip)
 			}
 			line.Add(text)
-			if part.url && (strings.HasPrefix(part.text, "https://") || strings.HasPrefix(part.text, "http://")) {
-				url := part.text
+			url := part.link
+			if part.url {
+				url = part.text
+			}
+			if strings.HasPrefix(url, "https://") || strings.HasPrefix(url, "http://") {
 				open := widgets.NewButton("Open", func() { view.openLink(url) })
 				open.SetFlat(true)
 				view.tips.Set(open, "Open "+url+" in the browser")

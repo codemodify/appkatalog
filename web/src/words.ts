@@ -3,7 +3,7 @@
 // rows, the version states, the permissions. Pure functions: words.test.ts
 // checks them under Node.
 
-import type { Details, Job, Row, VersionInfo } from "./akapi.ts";
+import type { Details, Job, Place, Row, VersionInfo } from "./akapi.ts";
 
 // unitOf is the unit a size is written in, and its size (powers of 1000).
 function unitOf(bytes: number): [number, string] {
@@ -268,6 +268,28 @@ export function proofResult(details: Details): string {
 	const trust = details.trust;
 	if (trust?.proof_error) return trust.proof_error;
 	if (trust?.checked) return "read " + shortDate(trust.checked);
+	return "not checked yet";
+}
+
+// levelName is a level as the badge says it: "Green", "Gold",
+// "Platinum" (spec 3.2a); "" for none.
+export const levelName = (level: string | undefined): string => (level ? level[0].toUpperCase() + level.slice(1) : "");
+
+// levelTip is what a level means, in plain words: "Proven in 2 places".
+export const levelTip = (proven: number | undefined): string => `Proven in ${proven ?? 0} ${proven === 1 ? "place" : "places"}`;
+
+// placeResult is what a further place gave, in plain words: "proven",
+// "the same owner as <x>, counted once", why it does not count, or "not
+// checked yet".
+export function placeResult(place: Place): string {
+	switch (place.state) {
+		case "proven":
+			return "proven" + (place.checked ? ", read " + shortDate(place.checked) : "");
+		case "same owner":
+			return `proven, the same owner as ${place.same_as}: counted once`;
+		case "failed":
+			return "does not count: " + (place.problem || "failed");
+	}
 	return "not checked yet";
 }
 

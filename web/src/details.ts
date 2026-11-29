@@ -11,14 +11,14 @@
 // agoratool has them.
 
 import type { Details, Job, VersionInfo } from "./akapi.ts";
-import { button, glyph, h, iconButton, picture, urlText } from "./dom.ts";
+import { button, glyph, h, iconButton, openLink, picture, urlText } from "./dom.ts";
 import { mountTitleBar } from "./titlebar.ts";
 import { openRemove } from "./remove.ts";
 import { run } from "./run.ts";
 import { call, cancel, copyButton, install, jobFor, onJobs, registryName, running, state, toast, update } from "./store.ts";
 import {
 	allowedChannels, failureText, keyShort, licenceName, over, permissionsText, phaseText, policies, policyWords,
-	detailsTitle, licenceURL, progressOf, proofResult, shortDate, sizeText, titleOf, trustReason, versionState,
+	detailsTitle, levelName, levelTip, licenceURL, placeResult, progressOf, proofResult, shortDate, sizeText, titleOf, trustReason, versionState,
 } from "./words.ts";
 
 const dialog = document.getElementById("details") as HTMLDialogElement;
@@ -284,13 +284,23 @@ function publisherFacts(details: Details): HTMLElement {
 	const ok = reason === "proven";
 	const status = h("span", { class: ok ? "status ok" : "status warn", id: "publisher-status", role: "img", "aria-label": ok ? "proven" : "not proven" },
 		glyph(ok ? "verified" : "warning"));
+	// the level (spec 3.2a): a chip after the reason, only when proven
+	const level = ok && trust?.level
+		? h("span", { class: `chip level level-${trust.level}`, id: "publisher-level", title: levelTip(trust.proven) }, levelName(trust.level))
+		: null;
 	const rows: [string, ...(Node | string | null)[]][] = [
-		["Status", status, h("span", { class: ok ? "ok-text" : "warn-text", id: "trust-reason" }, reason)],
+		["Status", status, h("span", { class: ok ? "ok-text" : "warn-text", id: "trust-reason" }, reason), level],
 		["Publisher", h("strong", {}, details.publisher_name || details.publisher),
 			details.publisher_name && details.publisher_name !== details.publisher ? "  " : null,
 			details.publisher_name && details.publisher_name !== details.publisher ? h("code", {}, details.publisher) : null],
 	];
 	if (trust?.proof) rows.push(["Proof", urlText(trust.proof, { id: "open-proof" }), "  ", h("span", { class: trust.proof_error ? "warn-text" : "muted", id: "proof-result" }, proofResult(details))]);
+	// each further place: its name, its open button, what it gave
+	for (const place of trust?.places ?? []) {
+		const tone = place.state === "failed" ? "warn-text" : place.state === "not checked" ? "muted" : "ok-text";
+		rows.push(["Also at", h("span", { class: "url-text" }, h("span", { title: place.url }, place.place), openLink(place.url)), "  ",
+			h("span", { class: tone + " place-result" }, placeResult(place))]);
+	}
 	if (trust?.vouched) {
 		const registry = state.registries.find((each) => each.id === trust.vouched);
 		rows.push(["Vouched by", h("span", {}, trust.vouched), registry?.url ? "  " : null, registry?.url ? urlText(registry.url) : null,

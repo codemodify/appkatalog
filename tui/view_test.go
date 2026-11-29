@@ -335,7 +335,7 @@ func TestDetails(t *testing.T) {
 	screen := driver.Screen()
 	for _, want := range []string{"Hello", "example.com/hello", "Overview", "Versions", "Asks for: network, your home folder's files",
 		"Data: ~/.config/hello (12 MB)", "Licence", "MIT", "App", "Hello (example.com/hello)", "Status", "! proof host unreachable: no such host", "Publisher", "Example example.com",
-		"Proof", "https://example.com/.well-known/appkatalog.json  Open", "Vouched by", "Key", "pinned 2026-11-01", "Screen 1", "App Katalog - Hello - Example", "Registry "} {
+		"Proof", "https://example.com/.well-known/appkatalog.json  Open", "Also at     github.com/example  Open  does not count: different key", "Vouched by", "Key", "pinned 2026-11-01", "Screen 1", "App Katalog - Hello - Example", "Registry "} {
 		if !strings.Contains(screen, want) {
 			t.Errorf("%q not in the details:\n%s", want, screen)
 		}
@@ -798,6 +798,24 @@ func TestLicenceAndProof(t *testing.T) {
 	}
 	if got := proofResult(details(akapi.Publisher{Checked: "2026-11-22T10:00:00Z"}, "pinned")); got != "read 2026-11-22" {
 		t.Errorf("proofResult: %q", got)
+	}
+}
+
+// TestLevelWords: the level's badge and each further place in plain words
+// (spec 3.2a), as the page's.
+func TestLevelWords(t *testing.T) {
+	if levelName("platinum") != "Platinum" || levelName("") != "" || levelTip(1) != "Proven in 1 place" || levelTip(2) != "Proven in 2 places" {
+		t.Error("the level's words")
+	}
+	for place, want := range map[akapi.Place]string{
+		{State: "proven", Checked: "2026-11-29T10:00:00Z"}: "proven, read 2026-11-29",
+		{State: "same owner", SameAs: "example.com"}:       "proven, the same owner as example.com: counted once",
+		{State: "failed", Problem: "different key"}:        "does not count: different key",
+		{State: "not checked"}:                             "not checked yet",
+	} {
+		if got := placeResult(place); got != want {
+			t.Errorf("%+v: %q", place, got)
+		}
 	}
 }
 
