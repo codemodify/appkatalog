@@ -5,7 +5,8 @@
 - The technology provides the mechanism
 	- as a company to provide your customers an app that will let them install your products
 	- as a community to provide own app store type experience to allow users install your products
-- `appkatalog.net` - is a courtesy registry and sample how to do it
+- `appkatalog.net` - is a courtesy registry and sample how to do it: it lists and hosts publishers' registries (the directory), it publishes nothing itself
+- `App Katalog` itself is published by `codemodify.net`, like any other publisher's app
 - first steps for people using it: [`guide.md`](guide.md)
 
 ### how it works - self-hosted and branded

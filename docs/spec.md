@@ -98,9 +98,12 @@ Rules every program keeps:
   (section 4.1), install appkatalogd as a user service template, and add
   `~/.appkatalog/bin` to PATH for new sessions.
 - **Self-update through its own registry**: appkatalog is an app in
-  appkatalog.net with the ID **`appkatalog.net/appkatalog`** (decision:
-  its publisher ID is `appkatalog.net`, its proof file at
-  `https://appkatalog.net/.well-known/appkatalog.json`). The daemon
+  the appkatalog.net registry with the ID **`codemodify.net/appkatalog`**
+  (the owner, 2026-11-29, replacing `appkatalog.net/appkatalog`: App
+  Katalog is published by codemodify.net, like the suite apps, its proof
+  file at `https://codemodify.net/.well-known/appkatalog.json`;
+  appkatalog.net is not a publisher: it lists and hosts publishers'
+  registries, the directory and marketplace, 2.4). The daemon
   updates it like any app, then restarts itself through the service
   manager. A branded
   edition updates from its brand's registry (section 8.5).
@@ -193,7 +196,7 @@ Two scenarios, nothing else:
      `APPKATALOG_NO_SERVICE`, `APPKATALOG_NO_PATH`.
 2. **Already installed: the edition checks for its own updates
    automatically**: the self-update below from its own app
-   (`appkatalog.net/appkatalog`, a brand's `self_app`), automatic unless
+   (`codemodify.net/appkatalog`, a brand's `self_app`), automatic unless
    held, at every refresh (the loop's and, since 2026-11-25, one asked
    for: `appkatalog registry refresh`, the UIs' refresh).
 
@@ -224,11 +227,15 @@ staging continuing it, and writes `OUT/<version>/`: `downloads/` (the
 packages at their fixed and dated names; the scripts with the version,
 URLs and keys written in; each with .sha256 and .ed25519), `registry/`
 (BASE/registry/: the self-update's archives, at their versioned names),
-`well-known/appkatalog.json` (the proof file), README.txt. **It is not a
+`well-known/appkatalog.json` (the publisher's proof file: codemodify.net's
+for appkatalog's own edition), README.txt. **It is not a
 release**: no tag, no upload, no push; the owner decides releases and puts
-the folder online. Keys: throwaway ones (`--new-keys`) until the owner
-makes the real ones (README.txt has the commands; no secret is ever
-printed).
+the folder online. Keys: `--keys` the registry's (root, index, approval),
+`--publisher-keys` the publisher's (publisher key and proof file; default
+`--keys`): for appkatalog's own edition scripts/make-real-keys.sh's
+appkatalog.net/ and codemodify.net/ folders (the owner, 2026-11-29);
+throwaway ones (`--new-keys`) until the owner makes the real ones
+(README.txt has the commands; no secret is ever printed).
 
 **Versions**: the owner's dated form, YYYY.MM.DD and YYYY.MM.DD.N, as
 for the suite. The self-update's comparison (selfupdate.Newer) took
@@ -278,7 +285,7 @@ YYYY-2000.MM.DD*1000+N (2026.11.25.1 is 26.11.25001), in the same order.
   not checked on a Mac). Nothing runs at install on either: `appkatalog
   setup` or the GUI's first start does the rest.
 - **Self-update** (internal/selfupdate, internal/service/self.go): the
-  edition's own app is `appkatalog.net/appkatalog`, a brand's `self_app`
+  edition's own app is `codemodify.net/appkatalog`, a brand's `self_app`
   (brand.json; none: the edition does not update itself, never to
   appkatalog's own edition). Its release's commands are appkatalog's
   programs (appkatalog the main one, appkatalogd, appkatalog-tui,
@@ -1553,8 +1560,9 @@ places it controls.
   domains and forge accounts, one role per place. A registry's or a
   directory's listing (appkatalog.net's namespace for a hosted publisher)
   is never a place: places come only from the proof location's `also[]`,
-  a path under a domain is refused there, and appkatalog.net's own proof
-  file names appkatalog.net. The owner's setup: codemodify.net with
+  a path under a domain is refused there, and appkatalog.net is no
+  publisher at all (no publisher key, no proof file: it lists and hosts),
+  so it can be no one's place. The owner's setup: codemodify.net with
   github.com/codemodify, gold. A place lists every current key (strict),
   and no level is shown unless the proof location proves the keys.
 - **Levels:** 1 owner **green**, 2 **gold**, 3 or more **platinum**. Only a
@@ -3469,7 +3477,7 @@ owner's answers"); the spec above follows each answer. A short record:
 | # | question | answer | where |
 |---|---|---|---|
 | 1 | app ID and a short form | full IDs always shown (`codemodify.net/commander`); no short form | 3.1, 4.6, 6.2, 6.9, 7 |
-| 2 | appkatalog's own publisher ID | `appkatalog.net/appkatalog` | 1.1 |
+| 2 | appkatalog's own publisher ID | `codemodify.net/appkatalog` (2026-11-29; was `appkatalog.net/appkatalog`: appkatalog.net publishes nothing) | 1.1 |
 | 3 | two files called appkatalog.json | the authoring file is `appkatalog-app.json`; the proof file stays `appkatalog.json` | 3.2, 8.1, 8.2 |
 | 4 | DNS TXT proofs | dropped: only the HTTPS `.well-known` file and the code host's repository | 3.1, 3.2 |
 | 5 | what the publisher signs | every field of a version except its download URLs, plus a signed app record | 2.3 |

@@ -756,6 +756,27 @@ appkatalog-wui & appkatalog-wui open                     # the page in the brows
   proof's `also[]` (service/places.go); the directory and listing code
   never touch them, and `appkatalog.net/<x>` is refused as a place.
 
+- **2026-11-29, appkatalog.net is not a publisher (the owner):** it lists
+  and hosts (the directory, the marketplace) and has registry keys only.
+  App Katalog's app ID is now **codemodify.net/appkatalog**
+  (selfupdate.ID, format's ownApps, the CLI's isSelf, e2e/release's
+  check.py); the install scripts' default publisher codemodify.net;
+  self-release.sh's plain edition: APP codemodify.net/appkatalog, the
+  registry appkatalog.net (home https://appkatalog.net), and a new
+  **`--publisher-keys DIR`** (publisher.key, publisher.pub, proof.json;
+  default `--keys`, which now means the registry's root/index/approval).
+  make-real-keys.sh: codemodify.net/ holds the one publisher key (its
+  proof file listing github.com/codemodify: gold) and its registry's keys;
+  appkatalog.net/ only root, index, approval (no proof file: the
+  directory's check reads the listed registry's domain, never
+  appkatalog.net's). appkatalog.net, with no publisher key or proof file,
+  can be no one's proof place. Tests: e2e TestSelfUpdate under
+  codemodify.net, the directory world publishes nothing, the install
+  script pins codemodify.net. The MSI upgrade code's seed string
+  ("appkatalog.net/msi-upgrade-code/<name>") is kept: a namespace, not a
+  publisher. Not yet adjusted (the dry-run agent's): e2e/ftu/gate.py and
+  e2e/live/ (their own APP and key folders).
+
 ## appkatalog's own packaging and distribution (2026-11-25/26; spec 1.1a)
 - **Pipeline**: `sh scripts/self-release.sh --version V --keys KEYS [--new-keys]
   [--brand DIR --base-url URL] [--cef DIR] [--from PREV] [--platforms ...]`
