@@ -110,6 +110,20 @@ type pinnedPublisher struct {
 	Revoked []format.RevokedOwn `json:"revoked,omitempty"`
 	// Changed is a key the proof shows that no signed rotation reaches.
 	Changed *format.ProofKey `json:"changed,omitempty"`
+	// Tried is when the proof location was last tried, read or not: it is
+	// tried again a day later (spec 3.2).
+	Tried string `json:"tried,omitempty"`
+	// Places are the further places the proof file listed when last read,
+	// as last checked (spec 3.2a).
+	Places []placeCheck `json:"places,omitempty"`
+}
+
+// placeCheck is a further place's last check: Checked when it proved the
+// publisher, Problem why not; neither: not checked yet.
+type placeCheck struct {
+	Place   string `json:"place"`
+	Checked string `json:"checked,omitempty"`
+	Problem string `json:"problem,omitempty"`
 }
 
 // pinsState is state/pins.json.

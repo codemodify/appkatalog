@@ -400,6 +400,7 @@ func (thisRef *Service) App(_ context.Context, id string) (akapi.Details, error)
 		details.Trust.Proof, _ = format.ProofURL(row.Publisher)
 		if check, ok := thisRef.proofChecks[row.Publisher]; ok {
 			details.Trust.Checked, details.Trust.ProofError = check.checked, check.problem
+			_, _, details.Trust.Places = placeRows(row.Publisher, check.places, false)
 		}
 	}
 	thisRef.checkProofLater(row.Publisher) // never read: read it now, in the background

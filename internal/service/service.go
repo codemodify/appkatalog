@@ -129,8 +129,11 @@ type Service struct {
 	// proofChecks are reads of the proof locations of publishers not
 	// pinned (a pinned one's is in trust.json), and proofChecking the
 	// reads under way; under lock.
-	proofChecks   map[string]proofCheck
+	proofChecks   map[string]*proofCheck
 	proofChecking map[string]bool
+	// placesChecking are the publishers whose further places are being
+	// read (places.go); under lock.
+	placesChecking map[string]bool
 	// libraryLook is the system libraries looked for (found or not),
 	// libraryLooked when: the rows' look, at most libraryLookAge old.
 	libraryLook   map[string]bool

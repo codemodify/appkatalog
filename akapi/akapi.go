@@ -628,6 +628,33 @@ type Publisher struct {
 	// KeyMissing: the proof location, last read, lists none of the pinned
 	// keys.
 	KeyMissing bool `json:"key_missing,omitempty"`
+	// Level is how widely the publisher is proven (spec 3.2a): "green"
+	// (its proof location), "gold" (two places of different owners),
+	// "platinum" (three or more); "" while its proof location does not
+	// prove its pinned keys. Proven is how many owners' places count. A
+	// level never blocks an install.
+	Level  string `json:"level,omitempty"`
+	Proven int    `json:"proven,omitempty"`
+	// Places are the further places its proof file lists, as last
+	// checked, in its order.
+	Places []Place `json:"places,omitempty"`
+}
+
+// Place is a further place that serves the publisher's proof file
+// (spec 3.2a): a domain or a forge account.
+type Place struct {
+	// Place is the domain or the forge account: "example.org",
+	// "github.com/ana"; URL is where its proof file is read.
+	Place string `json:"place"`
+	URL   string `json:"url"`
+	// State is "proven" (counted), "same owner" (proven, but its owner is
+	// SameAs's: counted once), "failed" (Problem says why: missing,
+	// unreachable, another key) or "not checked" (not read yet).
+	State   string `json:"state"`
+	SameAs  string `json:"same_as,omitempty"`
+	Problem string `json:"problem,omitempty"`
+	// Checked is when it was last read and proven.
+	Checked string `json:"checked,omitempty"`
 }
 
 // Key is a publisher key.

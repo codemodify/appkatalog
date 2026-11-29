@@ -207,6 +207,15 @@ export interface PinRequest {
 	version: string;
 }
 
+export interface Place {
+	place: string;
+	url: string;
+	state: string;
+	same_as?: string;
+	problem?: string;
+	checked?: string;
+}
+
 export interface PolicyRequest {
 	id: string;
 	policy: string;
@@ -230,6 +239,9 @@ export interface Publisher {
 	proof_error?: string;
 	vouched_checked?: string;
 	key_missing?: boolean;
+	level?: string;
+	proven?: number;
+	places?: Place[] | null;
 }
 
 export interface Registry {

@@ -67,24 +67,29 @@ func proofProblem(err error) string {
 	return "proof host unreachable: " + shortError(err)
 }
 
-// proofCheck is a read of a publisher's proof location.
+// proofCheck is a read of a publisher's proof location, and its further
+// places' checks.
 type proofCheck struct {
 	checked, problem string
+	places           []placeCheck
 }
 
 // checkProofLater reads a publisher's proof location in the background
-// when it was never read (a pin from before the reads were recorded, or a
-// publisher not pinned yet), with fetchProof's own timeout: the details
-// never wait for it. The result goes to the pin (trust.json) or to
-// proofChecks, and the catalogue's change tells the UIs to ask again.
-// Under the lock.
+// when it was never tried, or last tried a day ago or more (proofAge; a
+// publisher not pinned yet: once a run), with fetchProof's own timeout:
+// the details never wait for it. The result goes to the pin (trust.json)
+// or to proofChecks, its further places are read after it
+// (checkPlacesLater), and the catalogue's change tells the UIs to ask
+// again. Under the lock.
 func (thisRef *Service) checkProofLater(publisher string) {
 	if publisher == "" {
 		return
 	}
 	pin := thisRef.trust.Publishers[publisher]
-	if pin != nil && (pin.Checked != "" || pin.ProofError != "") {
-		return
+	if pin != nil && pin.Tried != "" {
+		if tried, err := time.Parse(time.RFC3339, pin.Tried); err == nil && thisRef.now().Sub(tried) < proofAge {
+			return
+		}
 	}
 	if _, done := thisRef.proofChecks[publisher]; pin == nil && done {
 		return
@@ -117,7 +122,7 @@ func (thisRef *Service) checkProofLater(publisher string) {
 		}
 		problem := proofProblem(err)
 		if pin := thisRef.trust.Publishers[publisher]; pin != nil {
-			pin.ProofError = problem
+			pin.ProofError, pin.Tried = problem, thisRef.stamp()
 			if err == nil {
 				pin.Checked = thisRef.stamp()
 				pin.KeyMissing = !anyKeyIn(pin.Keys, proof.Keys)
@@ -125,13 +130,20 @@ func (thisRef *Service) checkProofLater(publisher string) {
 			thisRef.save("trust.json")
 		} else {
 			if thisRef.proofChecks == nil {
-				thisRef.proofChecks = map[string]proofCheck{}
+				thisRef.proofChecks = map[string]*proofCheck{}
 			}
-			check := proofCheck{problem: problem}
+			check := thisRef.proofChecks[publisher]
+			if check == nil {
+				check = &proofCheck{}
+				thisRef.proofChecks[publisher] = check
+			}
+			check.problem = problem
 			if err == nil {
 				check.checked = thisRef.stamp()
 			}
-			thisRef.proofChecks[publisher] = check
+		}
+		if err == nil {
+			thisRef.checkPlacesLater(publisher, proof)
 		}
 		thisRef.changed()
 	}()
@@ -222,9 +234,10 @@ func (thisRef *Service) trustedKey(ctx context.Context, publisher, keyID string,
 		} else if pin.Vouched == vouchedBy {
 			pin.VouchedChecked = vouchedChecked
 		}
-		pin.ProofError = proofProblem(proofErr)
+		pin.ProofError, pin.Tried = proofProblem(proofErr), thisRef.stamp()
 		if proofErr == nil {
 			pin.KeyMissing = !anyKeyIn(pin.Keys, proof.Keys)
+			thisRef.checkPlacesLater(publisher, proof)
 		}
 		retire(pin, proof)
 		if _, ok := findKey(pin.Keys, keyID); !ok {
@@ -392,6 +405,7 @@ func publisherRow(id string, pin *pinnedPublisher) akapi.Publisher {
 	if pin.Changed != nil {
 		row.Changed = &akapi.Key{ID: pin.Changed.ID, Public: pin.Changed.Public}
 	}
+	row.Level, row.Proven, row.Places = placeRows(id, pin.Places, provenPin(pin))
 	return row
 }
 

@@ -1000,7 +1000,7 @@ func TestProofReasons(t *testing.T) {
 		var trust map[string]any
 		must(t, json.Unmarshal(data, &trust))
 		for _, pin := range trust["publishers"].(map[string]any) {
-			for _, field := range []string{"proof_error", "checked", "key_missing"} {
+			for _, field := range []string{"proof_error", "checked", "key_missing", "tried"} {
 				delete(pin.(map[string]any), field)
 			}
 		}
