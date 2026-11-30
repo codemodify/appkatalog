@@ -13,7 +13,12 @@ releases per VM and edition, A and B (B continuing A's registry), each
 staged for the folder the VM serves it from (desk and fbsd
 file:///var/tmp/ak-release/<edition>/site/, w11
 file:///C:/ak-release/<edition>/site/: the readme's flat downloads at its
-root, the registry at site/registry/), with only the VM's platform (desk
+root, the registry at site/registry/; the plain edition as the live layout
+of 2026-11-30: site/registry/ codemodify.net's registry, App Katalog's own
+app in it, its publisher codemodify.net, the proof naming it; site/directory/
+appkatalog.net's directory registry, no app, listing it, baked into appkatalogd
+and added by the scripts, so the self-update finds B through the directory),
+with only the VM's platform (desk
 linux/amd64 with the fat GUI, fbsd freebsd/amd64, w11 windows/amd64); and two
 bad copies of A's package (one byte changed; signed by another key).
 
@@ -88,16 +93,19 @@ def base_url(target, edition):
 
 def make_keys(packager, keys, publisher, name):
     """Throwaway keys, as self-release.sh --new-keys makes them (their public
-    parts in *.pub, the secret files 0600, nothing printed)."""
-    if (keys / "publisher.key").exists():
+    parts in *.pub, the secret files 0600, nothing printed); publisher None:
+    a registry's keys only (appkatalog.net's directory publishes nothing)."""
+    if (keys / "root.key").exists() and (publisher is None or (keys / "publisher.key").exists()):
         return
     if keys.exists():
         shutil.rmtree(keys)
     keys.mkdir(parents=True)
-    made = run([packager, "key", "new", "--out", "publisher.key", "--publisher", publisher, "--name", name,
-                "--url", f"https://{publisher}"], cwd=keys)
-    (keys / "publisher.pub").write_text(made.stdout.splitlines()[0] + "\n")
-    (keys / "proof.json").write_text(made.stdout[made.stdout.index("{"):])
+    os.chmod(keys, 0o700)
+    if publisher:
+        made = run([packager, "key", "new", "--out", "publisher.key", "--publisher", publisher, "--name", name,
+                    "--url", f"https://{publisher}"], cwd=keys)
+        (keys / "publisher.pub").write_text(made.stdout.splitlines()[0] + "\n")
+        (keys / "proof.json").write_text(made.stdout[made.stdout.index("{"):])
     for each in ("root", "index", "approval"):
         made = run([packager, "key", "new", "--out", f"{each}.key"], cwd=keys)
         (keys / f"{each}.pub").write_text(made.stdout.splitlines()[0] + "\n")
@@ -146,10 +154,19 @@ def stage(out, packager, target, edition, version, cef, previous=None):
     if (folder / version).exists():
         return folder / version
     keys = out / f"keys-{edition}"
+    base = base_url(target, edition)
     command = ["sh", str(REPO / "scripts/self-release.sh"), "--version", version, "--keys", str(keys), "--out", str(folder),
-               "--platforms", spec["platform"], "--base-url", base_url(target, edition)]
+               "--platforms", spec["platform"], "--base-url", base]
     if edition == "brand":
         command += ["--brand", str(make_brand(packager, out, target, keys))]
+    else:
+        # codemodify.net's registry (keys-plain: its publisher key and its registry's) made first,
+        # its proof naming it; the directory (appkatalog.net's, keys-directory) baked in
+        publisher = plain_registry(out, packager, folder, keys, base)
+        command += ["--publisher-keys", str(publisher), "--directory-keys", str(out / "keys-directory"),
+                    "--directory-url", base + "directory/"]
+        if not previous:
+            command += ["--from", str(folder / "pre")]
     if spec["platform"] == "linux/amd64" and cef:
         command += ["--cef", str(cef)]
     if previous:
@@ -162,7 +179,53 @@ def stage(out, packager, target, edition, version, cef, previous=None):
     return folder / version
 
 
-def site(release, into, keep=None):
+def plain_registry(out, packager, folder, keys, base):
+    """The plain edition's registry for a site, made once (init, keyring:
+    codemodify.net's, at base/registry/), and the publisher's keys with the
+    proof naming it (folder/publisher, self-release.sh's --publisher-keys)."""
+    publisher = folder / "publisher"
+    if (publisher / "proof.json").exists():
+        return publisher
+    for each in (folder / "pre", publisher):
+        if each.exists():
+            shutil.rmtree(each)
+    folder.mkdir(parents=True, exist_ok=True)
+    registry = folder / "pre" / "registry"
+    for command in (["registry", "init", str(registry), "codemodify.net", "--url", base + "registry/", "--name", "codemodify (release check)"],
+                    ["registry", "keyring", str(registry), "--root", str(keys / "root.key"), "--index", (keys / "index.pub").read_text().strip(),
+                     "--approval", (keys / "approval.pub").read_text().strip()]):
+        done = run([packager, *command])
+        if done.returncode != 0:
+            raise RuntimeError(f"registry {command[1]}: {(done.stdout + done.stderr).strip()[-300:]}")
+    publisher.mkdir(mode=0o700)
+    for name in ("publisher.key", "publisher.pub", "proof.json"):
+        shutil.copy2(keys / name, publisher / name)
+    done = run([packager, "registry", "proof", str(registry), "--proof", str(publisher / "proof.json")])
+    if done.returncode != 0:
+        raise RuntimeError(f"registry proof: {(done.stdout + done.stderr).strip()[-300:]}")
+    return publisher
+
+
+def directory(out, packager, release, base, into):
+    """appkatalog.net's directory registry for a site (base/directory/): no
+    app, its listing of the plain edition's registry (base/registry/), checked
+    from release's copy."""
+    keys = out / "keys-directory"
+    if into.exists():
+        shutil.rmtree(into)
+    proof = release.parent / "publisher" / "proof.json"
+    for command in (["registry", "init", str(into), "appkatalog.net", "--url", base + "directory/", "--name", "appkatalog.net (release check)"],
+                    ["registry", "keyring", str(into), "--root", str(keys / "root.key"), "--index", (keys / "index.pub").read_text().strip(),
+                     "--approval", (keys / "approval.pub").read_text().strip()],
+                    ["registry", "directory-add", str(into), base + "registry/", "--proof", str(proof), "--from", f"file://{release / 'registry'}/"],
+                    ["registry", "build", str(into), "--index-key", str(keys / "index.key")]):
+        done = run([packager, *command])
+        if done.returncode != 0:
+            raise RuntimeError(f"the directory's registry {command[1]}: {(done.stdout + done.stderr).strip()[-300:]}")
+    return into
+
+
+def site(release, into, keep=None, listing=None):
     """A staged release as its site serves it: downloads/ at the root, registry/
     beside; of the downloads only those named in keep (the VM's script and
     package, latest names: the VM's disk is small), else all."""
@@ -177,6 +240,8 @@ def site(release, into, keep=None):
                 shutil.copy(release / "downloads" / (name + suffix), into / (name + suffix))
     shutil.copytree(release / "registry", into / "registry")
     shutil.copytree(release / "well-known", into / ".well-known")
+    if listing:
+        shutil.copytree(listing, into / "directory")
 
 
 def bad_copies(release, packager, other_key, out, file_name):
@@ -256,9 +321,13 @@ def prepare(target, out, packager, editions, cef, other_key):
         bundle.mkdir(parents=True)
         package = EDITIONS[edition]["package"]
         keep = [f"{package}.{'sh' if spec['unix'] else 'ps1'}", f"{package}-{spec['file']}"]
-        site(release_a, bundle / "site", keep)
+        listing = None
+        if edition == "plain":
+            base = base_url(spec.get("stage_as", target), edition)
+            listing = directory(out, packager, release_a, base, release_a.parent / "directory")
+        site(release_a, bundle / "site", keep, listing)
         bad_copies(release_a, packager, other_key, bundle, f"{EDITIONS[edition]['package']}-{spec['file']}")
-        site(release_b, out / "bundles" / target / f"{edition}-site-b", keep)
+        site(release_b, out / "bundles" / target / f"{edition}-site-b", keep, listing)
     shutil.copy(HERE / ("vm-unix.sh" if spec["unix"] else "vm-windows.ps1"), out / "bundles" / target)
     if not spec["unix"]:
         shutil.copy(HERE / "ed25519-test.ps1", out / "bundles" / target)
@@ -330,7 +399,10 @@ def main():
     if not (other / "other.key").exists():
         other.mkdir(exist_ok=True)
         run([packager, "key", "new", "--out", str(other / "other.key")])
-    make_keys(packager, out / "keys-plain", "appkatalog.net", "appkatalog")
+    # the plain edition: App Katalog's publisher and its registry are codemodify.net's; appkatalog.net
+    # is only the directory, its registry's keys alone (the owner, 2026-11-29/30)
+    make_keys(packager, out / "keys-plain", "codemodify.net", "codemodify")
+    make_keys(packager, out / "keys-directory", None, "")
     make_keys(packager, out / "keys-brand", "acme.example", "ACME Release")
     failures = 0
     lines = []
