@@ -1167,8 +1167,9 @@ the suite's registry and the one proof file.
 - **Waiting on the owner:** the SSH alias `appkatalog-live` in
   ~/.ssh/config (key-based, BatchMode), rsync on the server, the two web
   roots (passed as arguments until given), HTTPS for appkatalog.net and
-  codemodify.net (valid certificates, no redirect from https to http), the
-  content types below; the proof's copy
+  codemodify.net (valid certificates, no redirect from https to http; the
+  owner's simple-http-router and simple-http-fileserver, see the web
+  server notes); the proof's copy
   (OUT/github-codemodify-wellknown/appkatalog.json) pushed to
   codemodify/wellknown. Then: upload --dry-run, upload, check (desk, arch,
   fbsd, w11; the Mac by --systems mac --methods pkg).
@@ -1181,7 +1182,8 @@ site/codemodify.net/ at https://codemodify.net/ (static files; no folder
 listings needed; no rewriting). HTTPS only for the clients: the install
 scripts, App Katalog and its registries fetch https:// and nothing may
 redirect from https to http (an http-to-https redirect for browsers is
-fine). The content types (the local test's server uses the same):
+fine). The content types the local test serves (for reference only;
+nothing checks them):
 
 | files | Content-Type |
 |---|---|
@@ -1202,80 +1204,19 @@ fixed names, `registry/` and `appkatalog/` change on every upload: send
 `Cache-Control: no-cache` there (the dated copies may be cached). Check
 with `curl -sSI https://appkatalog.net/appkatalog.sh` (200, the type).
 
-nginx (one server block per site; certificates as the owner has them):
-```nginx
-server {
-    listen 443 ssl; listen [::]:443 ssl; http2 on;
-    server_name appkatalog.net;
-    ssl_certificate     /etc/ssl/appkatalog.net/fullchain.pem;
-    ssl_certificate_key /etc/ssl/appkatalog.net/privkey.pem;
-    root /srv/www/appkatalog.net;          # live.py --appkatalog-net-root
-    autoindex off;
-    add_header Cache-Control no-cache;
-    location ~ \.(sh|ps1|sha256|ed25519)$ { types { } default_type "text/plain; charset=utf-8"; add_header Cache-Control no-cache; }
-    location ~ \.json$    { types { } default_type application/json; add_header Cache-Control no-cache; }   # registry/
-    location ~ \.msi$     { types { } default_type application/x-msi; add_header Cache-Control no-cache; }
-    location ~ \.deb$     { types { } default_type application/vnd.debian.binary-package; add_header Cache-Control no-cache; }
-    location ~ \.rpm$     { types { } default_type application/x-rpm; add_header Cache-Control no-cache; }
-    location ~ \.zst$     { types { } default_type application/zstd; add_header Cache-Control no-cache; }
-    location ~ \.pkg$     { types { } default_type application/octet-stream; add_header Cache-Control no-cache; }
-    location ~ \.xz$      { types { } default_type application/x-xz; add_header Cache-Control no-cache; }
-    location / { try_files $uri =404; }
-}
-server {
-    listen 443 ssl; listen [::]:443 ssl; http2 on;
-    server_name codemodify.net;
-    ssl_certificate     /etc/ssl/codemodify.net/fullchain.pem;
-    ssl_certificate_key /etc/ssl/codemodify.net/privkey.pem;
-    root /srv/www/codemodify.net;          # live.py --codemodify-net-root
-    location = /.well-known/appkatalog.json { types { } default_type application/json; add_header Cache-Control no-cache; }
-    location /appkatalog/ {
-        autoindex off;
-        add_header Cache-Control no-cache;
-        location ~ \.json$ { types { } default_type application/json; add_header Cache-Control no-cache; }
-        location ~ \.xz$   { types { } default_type application/x-xz; add_header Cache-Control no-cache; }
-        try_files $uri =404;
-    }
-    # the rest of codemodify.net as it is
-}
-server { listen 80; listen [::]:80; server_name appkatalog.net codemodify.net; return 301 https://$host$request_uri; }
-```
-Caddy (certificates automatic; file_server lists no folders without `browse`):
-```caddy
-appkatalog.net {
-	root * /srv/www/appkatalog.net
-	header Cache-Control no-cache
-	@text path *.sh *.ps1 *.sha256 *.ed25519
-	header @text Content-Type "text/plain; charset=utf-8"
-	@json path *.json
-	header @json Content-Type application/json
-	@msi path *.msi
-	header @msi Content-Type application/x-msi
-	@deb path *.deb
-	header @deb Content-Type application/vnd.debian.binary-package
-	@rpm path *.rpm
-	header @rpm Content-Type application/x-rpm
-	@zst path *.zst
-	header @zst Content-Type application/zstd
-	@pkg path *.pkg
-	header @pkg Content-Type application/octet-stream
-	@xz path *.xz
-	header @xz Content-Type application/x-xz
-	file_server
-}
-codemodify.net {
-	root * /srv/www/codemodify.net
-	@ak path /appkatalog/* /.well-known/appkatalog.json
-	header @ak Cache-Control no-cache
-	@json path /appkatalog/*.json /.well-known/appkatalog.json
-	header @json Content-Type application/json
-	@xz path /appkatalog/*.xz
-	header @xz Content-Type application/x-xz
-	file_server
-}
-```
-(Caddy's file_server keeps a Content-Type already set; check each type
-with `curl -sSI` after the first upload either way.)
+The owner's server runs simple-http-router (TLS, :80 redirect-to-https,
+which is fine) in front of simple-http-fileserver (Go's http.FileServer;
+no folder listings by default; a missing file answers 404). No extra
+configuration is needed: App Katalog, its install scripts and its
+registries check no Content-Type. Go picks the types by extension (the
+server's /etc/mime.types, then sniffing): .json and .png as above, the
+.sh/.ps1/.sha256/.ed25519 files sniff as text/plain (what `irm | iex`
+wants), the packages as application/octet-stream or their system type,
+all fine. The router's `compress` gzips only text and JSON, which every
+client decodes. Optional: a per-site `response-headers`
+`{"set": {"Cache-Control": "no-cache"}}` so browsers re-check after each
+upload (the clients don't cache). After the first upload check with
+`curl -sSI` that each kind answers 200 over https.
 
 - **The w11 3-hour hang (2026-11-29), found and fixed:** the CLI's `follow` (cli/jobs.go) polled a dead daemon connection forever, ignoring errors, when the link to appkatalogd ended mid-job (daemon restart or crash, or 10 s of missed pings, likely a VM stall under host load). 26bbf4d: follow reconnects (3 tries), follows a job still running to its end, else exits 1 with the reason; each poll capped at 30 s; setup/uninstall's daemon calls capped at 2 min; `link.Done/Err`. Reproduced deterministically by e2e/follow_unix_test.go (FIFO-held download, daemon SIGSTOP 12 s or killed); both pass with the fix. 0ad3142: gate.py's Windows watchdog saves jobs, processes and logs to shots/<system>-<method>/stall/ after 30 min with no step ended. w11 package x2 with the fix: 215 ok, 1 FAIL (R420, secretvault's Browser).
 - **secretvault Run (Browser) (2026-11-29):** framework R420 (webui opens its sign-in page by the .html association, not the browser; w11 shows "Open with" once office-documents registers .html; BSD /tmp runtime folder unchecked). Gate checks the local page strictly (c96ad9f). Being fixed in the framework.
