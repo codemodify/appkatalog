@@ -3,8 +3,9 @@
 # FreeBSD VM, run as root by e2e/ftu/gate.py (the VM offline; a snapshot of
 # it restored after). ROOT (/var/tmp/ak-ftu) holds:
 #   site/            the downloads site: appkatalog's OS packages and
-#                    appkatalog.sh at its root, appkatalog's registry at
-#                    site/registry/, the suite registry (V1) at site/suite/
+#                    appkatalog.sh at its root, appkatalog.net's directory at
+#                    site/registry/, codemodify.net's registry (App Katalog
+#                    and the suite's apps, V1) at site/suite/
 #   suite-v2/        the suite registry with V2 too (put in site/suite/ for the update)
 #   apps.txt         a line per app: id|gui|tui|wui|daemon|syslibs(0/1)
 #   suite-root.pub   the suite registry's root key (public)

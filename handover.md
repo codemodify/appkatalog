@@ -1018,30 +1018,44 @@ installed by a first-time user on every system from the live URLs; fix what
 breaks, replace the files at the same version, run again, until clean.
 Decided: the dry runs build from the workspace (go.work, GOPROXY=off), not
 a published framework; THROWAWAY keys (OUT/keys, 0600, never committed or
-printed; the real ones come for the final build); appkatalog.net serves App
-Katalog's downloads, the install scripts and the appkatalog.net registry
-(its directory lists codemodify.net's) and is no publisher: no proof file
-of its own; codemodify.net is the one publisher (App Katalog,
-codemodify.net/appkatalog since 39feb87, and every suite app) and serves
-the suite's registry and the one proof file.
+printed; the real ones come for the final build). **The layout (the
+owner, 2026-11-30):** appkatalog.net hosts nothing; it is only the
+discovery index of the publishers (its directory registry). Everything App
+Katalog ships is its publisher's, codemodify.net's: the installers, the
+install scripts, App Katalog's own app in codemodify.net's registry beside
+the suite's apps (it updates itself from there, found through the
+directory), and the one proof file.
 - **Tool:** `e2e/live/live.py build|upload|unpublish|check` (its docstring
   is the manual), on gate.py's and self-release.sh's code paths (gate.py
   imported: its build, keys, packager, pk; self-release.sh run as is).
   OUT: `--out` or `$LIVE_OUT` (a scratch folder), else out/live.
-- **The URLs** (readme.md): `https://appkatalog.net/appkatalog-<os>-<arch>.<ext>`
-  and the dated copies, `appkatalog.sh`, `appkatalog.ps1` (each with
-  `.sha256`, `.ed25519`), `https://appkatalog.net/registry/` (baked into
-  appkatalogd); `https://codemodify.net/appkatalog/` (the suite registry,
-  the readme's example.com/appkatalog/),
-  `https://codemodify.net/.well-known/appkatalog.json` (the codemodify.net
-  publisher's one proof: its key, its registry named, the further place
-  github.com/codemodify listed). Its copy for the repository
-  codemodify/wellknown: OUT/github-codemodify-wellknown/appkatalog.json
-  (the owner pushes it himself).
-- **Keys:** OUT/keys/suite (the codemodify.net publisher key and the suite
-  registry's root, index, approval), OUT/keys/appkatalog (the appkatalog.net
-  registry's root, index, approval only), OUT/keys/publisher (self-release.sh's
-  `--publisher-keys`: the publisher key and the finished proof file).
+- **The URLs** (readme.md; self-release.sh's defaults):
+  - `https://appkatalog.net/registry/`: the directory registry alone
+    (keyring, index, registry.json, publishers/, its listing of
+    codemodify.net's registry; no app, no files/). Baked into appkatalogd
+    (`--directory-keys`, `--directory-url`) and added by the install scripts.
+  - `https://codemodify.net/appkatalog/`: App Katalog's downloads,
+    `appkatalog-<os>-<arch>.<ext>` and the dated copies, `appkatalog.sh`,
+    `appkatalog.ps1`, each with `.sha256` and `.ed25519`:
+    `curl -fsSL https://codemodify.net/appkatalog/appkatalog.sh | sh`,
+    `irm https://codemodify.net/appkatalog/appkatalog.ps1 | iex`.
+  - `https://codemodify.net/appkatalog/registry/`: codemodify.net's
+    registry: App Katalog (codemodify.net/appkatalog, its self-update's) and
+    every suite app.
+  - `https://codemodify.net/.well-known/appkatalog.json`: the one proof
+    (the publisher key, the registry named, the further place
+    github.com/codemodify); its copy for the repository codemodify/wellknown
+    in OUT/github-codemodify-wellknown/appkatalog.json (the owner pushes it).
+  The downloads sit beside the registry (one folder, /appkatalog/, owned
+  by App Katalog on codemodify.net: one place to serve and to mirror),
+  self-release.sh's own layout (downloads at BASE, the registry at
+  BASE/registry/).
+- **Keys:** OUT/keys/suite (the codemodify.net publisher key and its
+  registry's root, index, approval: self-release.sh's `--keys`),
+  OUT/keys/appkatalog (the directory registry's root, index, approval only:
+  `--directory-keys`), OUT/keys/publisher (`--publisher-keys`: the publisher
+  key and the finished proof file). The real ones: make-real-keys.sh's
+  codemodify.net/ and appkatalog.net/.
 - **Versions:** App Katalog `--ak-version` (default 2026.11.29, dated as
   always); every suite app `--app-version` (default 0.0.1: the gate's V1,
   and each app's own `Version` in its code). One version per app is
@@ -1061,8 +1075,8 @@ the suite's registry and the one proof file.
   manifest.json and manifest.txt (every file: site, path, size, sha256),
   site-apps.json (the apps and platforms published), live-build.txt.
 - **upload** mirrors with delete into the two roots, but only inside what
-  the dry run owns there: appkatalog.net `/appkatalog*`, `/registry/`
-  (its `.well-known/` is never touched); codemodify.net `/appkatalog/`,
+  the dry run owns there: appkatalog.net `/registry/` (nothing else);
+  codemodify.net `/appkatalog/`,
   `/.well-known/appkatalog.json`. Anything else in a root (a home page,
   `.well-known/acme-challenge/`) is never changed or deleted. rsync over
   `ssh -q -o BatchMode=yes appkatalog-live` (ssh's own messages, which would
@@ -1164,6 +1178,36 @@ the suite's registry and the one proof file.
   f0c283f).
   Not run, said in the summary: linux/arm64, windows/arm64, darwin/arm64
   (no machine), Fedora's .rpm (no VM).
+- **The new layout's pass (2026-11-30; appkatalog.net only the directory,
+  everything App Katalog ships on codemodify.net; CEF stripped):** a full
+  `live.py build` (OUT live2) at a6c8b66 + f05d747 and this commit, every
+  app and App Katalog rebuilt; then check --local-https, every app, both
+  methods (the run killed by the 16:42 crash undone first: desk, arch and
+  fbsd stopped under their locks, their ftu-gate snapshots restored and
+  dropped; w11's stale one of 11-29 dropped, not restored).
+
+  | system | method | ok | FAIL | notrun |
+  |---|---|---|---|---|
+  | desk | package | 223 | 0 | 0 |
+  | desk | script | 222 | 0 | 0 |
+  | arch | package | 197 | 0 | 0 |
+  | arch | script | 196 | 0 | 0 |
+  | fbsd | package | 196 | 0 | 0 |
+  | fbsd | script | 195 | 0 | 0 |
+  | w11 | package | 220 | 0 | 0 |
+  | w11 | script | 218 | 0 | 0 |
+
+  Every install from https://codemodify.net/appkatalog/ (the package, `curl
+  | sh`, `irm | iex`), the directory found at https://appkatalog.net/registry/
+  listing codemodify.net's registry (14 apps: App Katalog and 13 of the
+  suite), desk's fat GUI (stripped CEF) started at the first start.
+  The sites: site/appkatalog.net 4 files, 3.3 KB (registry/: index.json,
+  keyring.json, registry.json, a listing; no apps, no files);
+  site/codemodify.net 276 files, 4.45 GB (appkatalog/: 78 downloads;
+  appkatalog/registry/: 2.7 GB, App Katalog's own 397 MB of it;
+  .well-known/appkatalog.json). Packages with CEF (linux/amd64), before ->
+  after stripping: .deb 411.2 -> 188.6 MB, .rpm 411.3 -> 188.7 MB,
+  .pkg.tar.zst 356.4 -> 169.9 MB; every other package unchanged (no CEF).
 - **Waiting on the owner:** the SSH alias `appkatalog-live` in
   ~/.ssh/config (key-based, BatchMode), rsync on the server, the two web
   roots (passed as arguments until given), HTTPS for appkatalog.net and
@@ -1177,9 +1221,11 @@ the suite's registry and the one proof file.
   and upload again within a week, or the clients refuse the registries.
 
 ### Web server notes (for the owner)
-Serve exactly site/appkatalog.net/ at https://appkatalog.net/ and
-site/codemodify.net/ at https://codemodify.net/ (static files; no folder
-listings needed; no rewriting). HTTPS only for the clients: the install
+Serve exactly site/appkatalog.net/ at https://appkatalog.net/ (only
+registry/: the directory, a few small JSON files) and site/codemodify.net/
+at https://codemodify.net/ (appkatalog/: App Katalog's downloads and, in
+appkatalog/registry/, codemodify.net's registry; .well-known/appkatalog.json)
+(static files; no folder listings needed; no rewriting). HTTPS only for the clients: the install
 scripts, App Katalog and its registries fetch https:// and nothing may
 redirect from https to http (an http-to-https redirect for browsers is
 fine). The content types the local test serves (for reference only;
@@ -1200,9 +1246,10 @@ nothing checks them):
 `/.well-known/appkatalog.json` on codemodify.net only (appkatalog.net is no
 publisher and serves none): a plain file, served as it is (App Katalog and
 the packager read it: the publisher key, the registry, the further place). Caching: the
-fixed names, `registry/` and `appkatalog/` change on every upload: send
-`Cache-Control: no-cache` there (the dated copies may be cached). Check
-with `curl -sSI https://appkatalog.net/appkatalog.sh` (200, the type).
+fixed names, appkatalog.net's `registry/` and codemodify.net's `appkatalog/`
+change on every upload: send `Cache-Control: no-cache` there (the dated
+copies may be cached). Check with
+`curl -sSI https://codemodify.net/appkatalog/appkatalog.sh` (200, the type).
 
 The owner's server runs simple-http-router (TLS, :80 redirect-to-https,
 which is fine) in front of simple-http-fileserver (Go's http.FileServer;

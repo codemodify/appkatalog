@@ -2,8 +2,8 @@
 # gate's part in the Windows 11 VM, run by e2e/ftu/gate.py in the desktop
 # user's session (a scheduled task), the VM offline and a snapshot of it
 # restored after. Root holds what ftu-unix.sh's does: site\ (the MSI and
-# appkatalog.ps1 at its root, appkatalog's registry at site\registry\, the
-# suite registry V1 at site\suite\), suite-v2\, apps.txt
+# appkatalog.ps1 at its root, appkatalog.net's directory at site\registry\,
+# codemodify.net's registry V1 at site\suite\), suite-v2\, apps.txt
 # (id|gui|tui|wui|daemon|syslibs), suite-root.pub, v2.txt, ftu-run.exe.
 #
 # package: the per-user MSI by msiexec (as a double-click runs it), then
@@ -134,7 +134,7 @@ if ($Method -eq 'package') {
 	$dl = Join-Path $Root 'download\appkatalog-windows-amd64.msi'
 	New-Item -ItemType Directory -Force (Split-Path $dl) | Out-Null
 	Copy-Item -LiteralPath (Join-Path $Root 'site\appkatalog-windows-amd64.msi') -Destination $dl
-	Set-Content -LiteralPath $dl -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3`r`nHostUrl=https://appkatalog.net/appkatalog-windows-amd64.msi"
+	Set-Content -LiteralPath $dl -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3`r`nHostUrl=https://codemodify.net/appkatalog/appkatalog-windows-amd64.msi"
 	Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 	function UiTexts([string]$label) {
 		$root = [System.Windows.Automation.AutomationElement]::RootElement

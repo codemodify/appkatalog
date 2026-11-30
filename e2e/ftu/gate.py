@@ -12,8 +12,10 @@ a local registry signed with throwaway test keys, the VM offline.
 
 --out (default $FTU_OUT, else out/ftu in this repository) holds every
 result: build/ (logs), keys/ (throwaway keys, 0600, never committed),
-stage/<os>-<arch>/ (appkatalog's own downloads and registry from
-scripts/self-release.sh, and the suite registry, suite-v1/ and suite-v2/),
+stage/<os>-<arch>/ (appkatalog's downloads from scripts/self-release.sh,
+codemodify.net's registry with App Katalog and the suite's apps, suite-v1/
+and suite-v2/, and appkatalog.net's directory, directory/: the live
+layout of 2026-11-30),
 results/<system>-<method>.txt (a line per check: "ok", "FAIL", "note" or
 "notrun", step and app named), shots/<system>-<method>/ (screenshots) and
 summary.txt.
@@ -262,6 +264,11 @@ def stage(out, platforms, cef):
     make_keys(packager, keys / "appkatalog-net", None, "")
     report = []
     done_keys = set()
+    suite_keys = keys / "suite"
+    dir_keys = keys / "appkatalog-net"
+    # the layout (the owner, 2026-11-30), as the live site's: appkatalog.net is only the directory
+    # (site/registry/: its listing of codemodify.net's registry, no app); App Katalog's downloads at
+    # the site's root; codemodify.net's registry (site/suite/) holds App Katalog and the suite's apps
     for system, spec in SYSTEMS.items():
         if spec["platform"] not in platforms:
             continue
@@ -271,33 +278,40 @@ def stage(out, platforms, cef):
         done_keys.add(key)
         folder = out / "stage" / key
         base = site_url(system)
-        # appkatalog's own downloads and registry for this site
-        release = folder / "ak" / AK_VERSION
-        if not release.exists():
-            command = ["sh", str(REPO / "scripts/self-release.sh"), "--version", AK_VERSION, "--keys", str(keys / "appkatalog-net"), "--publisher-keys", str(keys / "suite"),
-                       "--out", str(folder / "ak"), "--platforms", spec["platform"], "--base-url", base]
-            if spec["platform"] == "linux/amd64" and cef:
-                command += ["--cef", str(cef)]
-            say(f"self-release.sh for {key}")
-            # (self-release.sh runs each build through capped.sh itself: it needs the user's bus, so not under env -i)
-            done = run(command, timeout=7200, cwd=str(REPO))
-            (out / "build" / f"self-release-{key}.log").write_text(done.stdout + done.stderr)
-            if done.returncode != 0:
-                report.append(f"FAIL stage appkatalog {key}: self-release.sh failed (build/self-release-{key}.log)")
-                shutil.rmtree(release, ignore_errors=True)
-            else:
-                report.append(f"ok   stage appkatalog {key} {AK_VERSION}")
-        # the suite registry, V1 then V1+V2 (kept when staged already: rm suite-v2 to make it again)
-        if (folder / "suite-v2").exists():
-            report.append(f"ok   stage suite registry {key}: kept (staged before)")
+        # kept when staged already: rm suite-v2 to make it again
+        if (folder / "suite-v2").exists() and (folder / "directory").exists():
+            report.append(f"ok   stage {key}: kept (staged before)")
             continue
-        registry = folder / "registry"
-        if registry.exists():
-            shutil.rmtree(registry)
-        suite_keys = keys / "suite"
-        pk(packager, "registry", "init", registry, "codemodify.net", "--url", base + "suite/", "--name", "codemodify (first-time-user gate)")
-        pk(packager, "registry", "keyring", registry, "--root", suite_keys / "root.key", "--index",
+        # codemodify.net's registry made first, its proof file naming it
+        pre = folder / "pre"
+        shutil.rmtree(pre, ignore_errors=True)
+        pk(packager, "registry", "init", pre / "registry", "codemodify.net", "--url", base + "suite/", "--name", "codemodify (first-time-user gate)")
+        pk(packager, "registry", "keyring", pre / "registry", "--root", suite_keys / "root.key", "--index",
            (suite_keys / "index.pub").read_text().strip(), "--approval", (suite_keys / "approval.pub").read_text().strip())
+        proof = folder / "suite-proof.json"
+        shutil.copy(suite_keys / "proof.json", proof)
+        pk(packager, "registry", "proof", pre / "registry", "--proof", proof)
+        # App Katalog into it: its downloads for the site's root, the directory baked in
+        release = folder / "ak" / AK_VERSION
+        shutil.rmtree(release, ignore_errors=True)
+        command = ["sh", str(REPO / "scripts/self-release.sh"), "--version", AK_VERSION, "--keys", str(suite_keys),
+                   "--from", str(pre), "--out", str(folder / "ak"), "--platforms", spec["platform"], "--base-url", base,
+                   "--registry-url", base + "suite/", "--directory-keys", str(dir_keys), "--directory-url", base + "registry/"]
+        if spec["platform"] == "linux/amd64" and cef:
+            command += ["--cef", str(cef)]
+        say(f"self-release.sh for {key}")
+        # (self-release.sh runs each build through capped.sh itself: it needs the user's bus, so not under env -i)
+        done = run(command, timeout=7200, cwd=str(REPO))
+        (out / "build" / f"self-release-{key}.log").write_text(done.stdout + done.stderr)
+        if done.returncode != 0:
+            report.append(f"FAIL stage appkatalog {key}: self-release.sh failed (build/self-release-{key}.log)")
+            shutil.rmtree(release, ignore_errors=True)
+            continue
+        report.append(f"ok   stage appkatalog {key} {AK_VERSION}")
+        # the suite's apps beside it, V1 then V1+V2
+        registry = folder / "registry"
+        shutil.rmtree(registry, ignore_errors=True)
+        shutil.copytree(release / "registry", registry)
         builds = folder / "builds"
         staged = []
         for app in APPS:
@@ -327,24 +341,16 @@ def stage(out, platforms, cef):
             if (folder / name).exists():
                 shutil.rmtree(folder / name)
             shutil.copytree(registry, folder / name)
-        report.append(f"ok   stage suite registry {key}: {len(staged)} apps at {V1} and {V2}: {' '.join(staged)}")
-    # appkatalog's registry (appkatalog.net's) lists the suite's (codemodify.net's) in its
-    # directory (spec 2.4): the suite's proof file names it, the listing checked from the staged copy
-    listed_keys = set()
-    for system, spec in SYSTEMS.items():
-        if spec["platform"] not in platforms or stage_key(system) in listed_keys:
-            continue
-        listed_keys.add(stage_key(system))
-        folder = out / "stage" / stage_key(system)
-        own = folder / "ak" / AK_VERSION / "registry"
-        if not own.exists() or not (folder / "suite-v1").exists():
-            continue
-        proof = folder / "suite-proof.json"
-        shutil.copy(keys / "suite" / "proof.json", proof)
-        pk(packager, "registry", "proof", folder / "registry", "--proof", proof)
-        pk(packager, "registry", "directory-add", own, site_url(system) + "suite/", "--proof", proof, "--from", "file://" + str(folder / "suite-v1") + "/")
-        pk(packager, "registry", "build", own, "--index-key", keys / "appkatalog-net" / "index.key")
-        report.append(f"ok   stage directory {stage_key(system)}: appkatalog's registry lists codemodify.net's")
+        report.append(f"ok   stage suite registry {key}: App Katalog and {len(staged)} apps at {V1} and {V2}: {' '.join(staged)}")
+        # appkatalog.net's directory: no app, its listing of codemodify.net's (spec 2.4)
+        directory = folder / "directory"
+        shutil.rmtree(directory, ignore_errors=True)
+        pk(packager, "registry", "init", directory, "appkatalog.net", "--url", base + "registry/", "--name", "appkatalog.net (first-time-user gate)")
+        pk(packager, "registry", "keyring", directory, "--root", dir_keys / "root.key", "--index",
+           (dir_keys / "index.pub").read_text().strip(), "--approval", (dir_keys / "approval.pub").read_text().strip())
+        pk(packager, "registry", "directory-add", directory, base + "suite/", "--proof", proof, "--from", "file://" + str(folder / "suite-v1") + "/")
+        pk(packager, "registry", "build", directory, "--index-key", dir_keys / "index.key")
+        report.append(f"ok   stage directory {key}: appkatalog.net's lists codemodify.net's")
     (out / "stage.txt").write_text("\n".join(report) + "\n")
     print("\n".join(report))
 
@@ -409,8 +415,7 @@ def bundle(out, system, apps):
         for suffix in ("", ".sha256", ".ed25519"):
             if (release / "downloads" / (name + suffix)).exists():
                 shutil.copy(release / "downloads" / (name + suffix), site / (name + suffix))
-    shutil.copytree(release / "registry", site / "registry")
-    shutil.copytree(release / "well-known", site / ".well-known")
+    shutil.copytree(folder / "directory", site / "registry")
     shutil.copytree(folder / "suite-v1", site / "suite")
     shutil.copytree(folder / "suite-v2", target / "suite-v2")
     staged = (out / "stage.txt").read_text() if (out / "stage.txt").exists() else ""

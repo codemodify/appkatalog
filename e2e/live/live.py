@@ -23,31 +23,41 @@ build: from the tested workspace code (go.work, GOPROXY=off; the owner,
   - the suite apps: gate.py's build (each app's build-all.sh for the seven
     platforms; --no-app-build keeps their dist/ as built) and the gate's
     helper ftu-run;
-  - App Katalog: scripts/self-release.sh --base-url https://appkatalog.net/
-    for every platform (the OS packages at the readme's names, dated copies,
-    appkatalog.sh and appkatalog.ps1, each with .sha256 and .ed25519; its
-    registry at https://appkatalog.net/registry/, baked into appkatalogd),
-    App Katalog codemodify.net/appkatalog, signed by the codemodify.net
-    publisher key (--publisher-keys; the owner, 2026-11-29: appkatalog.net
-    is the directory and marketplace, no publisher, and serves no proof);
-    --keys the appkatalog.net registry's own (root, index, approval);
+  The layout (the owner, 2026-11-30): appkatalog.net hosts nothing, it is
+  only the discovery index of the publishers; everything App Katalog ships
+  is its publisher's, codemodify.net's.
+    https://appkatalog.net/registry/              the directory registry alone:
+                                                  its keyring, index, listing of
+                                                  codemodify.net's registry; no app
+    https://codemodify.net/appkatalog/            App Katalog's downloads: the OS
+                                                  packages (latest and dated names),
+                                                  appkatalog.sh, appkatalog.ps1, each
+                                                  with .sha256 and .ed25519
+    https://codemodify.net/appkatalog/registry/   codemodify.net's registry: App
+                                                  Katalog (its self-update's) and
+                                                  every suite app
+    https://codemodify.net/.well-known/appkatalog.json   the one publisher proof
+  - codemodify.net's registry made first, its proof file finished (naming
+    the registry, listing the further place github.com/codemodify), and the
+    copy for the repository codemodify/wellknown in
+    OUT/github-codemodify-wellknown/appkatalog.json (the owner pushes it);
+  - App Katalog: scripts/self-release.sh for every platform, --from that
+    registry (App Katalog codemodify.net/appkatalog added to it, signed by
+    the codemodify.net publisher key), --base-url the downloads,
+    --directory-keys/--directory-url appkatalog.net's directory baked into
+    appkatalogd and added by the scripts (CEF's libraries stripped);
     --self-release-flag passes further flags on;
-  - the suite registry codemodify.net at https://codemodify.net/appkatalog/
-    (the readme's https://example.com/appkatalog/): every app at
-    --app-version (default 0.0.1, the gate's V1 and every app's own Version),
-    each on the platforms its manifest lists and its dist/ holds, signed by
-    the codemodify.net publisher key; the one proof file (naming the
-    registry, listing the further place github.com/codemodify) served at
-    https://codemodify.net/.well-known/appkatalog.json, and its copy for the
-    repository codemodify/wellknown in OUT/github-codemodify-wellknown/
-    appkatalog.json (the owner pushes it);
-  - appkatalog.net's registry lists codemodify.net's in its directory.
+  - every suite app at --app-version (default 0.0.1, the gate's V1 and every
+    app's own Version) added to codemodify.net's registry, on the platforms
+    its manifest lists and its dist/ holds;
+  - appkatalog.net's directory registry made with no app, listing
+    codemodify.net's (spec 2.4).
   Then: no file:// anywhere in the sites, no secret key's text in any file.
 
 upload: rsync over SSH to the host alias appkatalog-live (~/.ssh/config, the
 owner's; this tool never reads or prints the host behind it). Each site is
 mirrored into its web root, deleting only inside what the dry run owns
-(appkatalog.net: /appkatalog*, /registry/; codemodify.net: /appkatalog/,
+(appkatalog.net: /registry/; codemodify.net: /appkatalog/,
 /.well-known/appkatalog.json): anything else
 in a root is never changed or deleted. The changes are listed first (rsync
 --dry-run); --dry-run stops there; a terminal is asked before going on
@@ -58,10 +68,11 @@ after. --local takes the roots as folders on this machine (the test).
 unpublish: removes from the server exactly the files published.json lists
 (the last upload's), then the folders that are left empty; nothing else.
 
-check: gate.py run against the live URLs (--site-url https://appkatalog.net/
---suite-url https://codemodify.net/appkatalog/): the VMs online, each
-install from appkatalog.sh / appkatalog.ps1 or the OS package downloaded from
-https://appkatalog.net; the Mac by gate.py's Mac path (--systems mac --methods
+check: gate.py run against the live URLs (--site-url
+https://codemodify.net/appkatalog/ --suite-url
+https://codemodify.net/appkatalog/registry/): the VMs online, each install
+from appkatalog.sh / appkatalog.ps1 or the OS package downloaded from
+https://codemodify.net/appkatalog/; the Mac by gate.py's Mac path (--systems mac --methods
 pkg reads sudo's password from stdin). --local-https runs the same against
 this machine instead, before the upload works: the sites served by a local
 HTTPS server with a throwaway CA (out/testca), the VM offline, the CA
@@ -97,13 +108,17 @@ import gate  # noqa: E402  (e2e/ftu/gate.py: its build, keys, packager and run)
 
 HOST = "appkatalog-live"  # the SSH alias (the owner's ~/.ssh/config)
 AK_SITE, SUITE_SITE = "appkatalog.net", "codemodify.net"
-SITE_URL = f"https://{AK_SITE}/"
-SUITE_URL = f"https://{SUITE_SITE}/appkatalog/"
+# the owner, 2026-11-30: appkatalog.net hosts nothing, it is only the discovery index of the
+# publishers (its directory registry); everything App Katalog ships is its publisher's,
+# codemodify.net's: the downloads beside codemodify.net's registry, App Katalog's app in it
+DIRECTORY_URL = f"https://{AK_SITE}/registry/"
+SITE_URL = f"https://{SUITE_SITE}/appkatalog/"  # App Katalog's downloads: the installers, the scripts
+SUITE_URL = f"https://{SUITE_SITE}/appkatalog/registry/"  # codemodify.net's registry: App Katalog and the suite
 AK_VERSION = "2026.11.29"
 APP_VERSION = gate.V1
 # what the dry run owns in each web root: rsync filters, in order; only these are changed or deleted
 OWNED = {
-    AK_SITE: ["/registry/***", "/appkatalog*"],  # no proof: appkatalog.net is no publisher (the owner, 2026-11-29)
+    AK_SITE: ["/registry/***"],  # the directory only: no downloads, no proof (the owner, 2026-11-30)
     SUITE_SITE: ["/.well-known/", "/.well-known/appkatalog.json", "/appkatalog/***"],
 }
 ORDER = [SUITE_SITE, AK_SITE]  # the directory's target first
@@ -168,22 +183,22 @@ def build(out, args):
     (out / "tools/host/appkatalog-packager").unlink(missing_ok=True)
     packager = gate.packager_bin(out)
     keys = out / "keys"
-    # codemodify.net: the one publisher (App Katalog's and the suite's, the owner 2026-11-29) and the
-    # apps' registry; appkatalog.net: only its registry's keys (the directory), no publisher
+    # codemodify.net: the one publisher (App Katalog's and the suite's) and its registry;
+    # appkatalog.net: only its directory registry's keys, no publisher
     gate.make_keys(packager, keys / "suite", SUITE_SITE, "codemodify")
     registry_keys(packager, keys / "appkatalog")
     work = out / "work"
     work.mkdir(exist_ok=True)
     suite_keys = keys / "suite"
 
-    # the suite registry first: codemodify.net's proof file names it, and lists the further
-    # place github.com/codemodify; that proof is the one App Katalog's release carries too
-    registry = work / "suite"
+    # codemodify.net's registry made first (init, keyring): its proof file names it and lists the
+    # further place github.com/codemodify; that proof is the one every release here carries
+    pre = work / "pre"
     builds = work / "builds"
-    for folder in (registry, builds):
+    for folder in (pre, builds):
         shutil.rmtree(folder, ignore_errors=True)
-    gate.pk(packager, "registry", "init", registry, SUITE_SITE, "--url", SUITE_URL, "--name", "codemodify", "--home", f"https://{SUITE_SITE}")
-    gate.pk(packager, "registry", "keyring", registry, "--root", suite_keys / "root.key", "--index",
+    gate.pk(packager, "registry", "init", pre / "registry", SUITE_SITE, "--url", SUITE_URL, "--name", "codemodify", "--home", f"https://{SUITE_SITE}")
+    gate.pk(packager, "registry", "keyring", pre / "registry", "--root", suite_keys / "root.key", "--index",
             (suite_keys / "index.pub").read_text().strip(), "--approval", (suite_keys / "approval.pub").read_text().strip())
     publisher = keys / "publisher"  # self-release.sh's --publisher-keys
     shutil.rmtree(publisher, ignore_errors=True)
@@ -192,13 +207,17 @@ def build(out, args):
         shutil.copy2(suite_keys / name, publisher / name)
     proof = publisher / "proof.json"
     gate.pk(packager, "key", "proof", proof, "--also", ALSO)
-    gate.pk(packager, "registry", "proof", registry, "--proof", proof)
+    gate.pk(packager, "registry", "proof", pre / "registry", "--proof", proof)
 
-    # App Katalog: self-release.sh for every platform, its URLs the live ones
+    # App Katalog: self-release.sh for every platform into codemodify.net's registry (--from the
+    # one just made), its downloads for https://codemodify.net/appkatalog/, appkatalog.net's
+    # directory baked into appkatalogd and added by the scripts
     ak = work / "ak"
     shutil.rmtree(ak / args.ak_version, ignore_errors=True)
-    command = ["sh", str(REPO / "scripts/self-release.sh"), "--version", args.ak_version, "--keys", str(keys / "appkatalog"),
-               "--publisher-keys", str(publisher), "--out", str(ak), "--base-url", SITE_URL, *args.self_release_flag]
+    command = ["sh", str(REPO / "scripts/self-release.sh"), "--version", args.ak_version, "--keys", str(suite_keys),
+               "--publisher-keys", str(publisher), "--from", str(pre), "--out", str(ak), "--base-url", SITE_URL,
+               "--registry-url", SUITE_URL, "--directory-keys", str(keys / "appkatalog"), "--directory-url", DIRECTORY_URL,
+               *args.self_release_flag]
     if args.cef:
         command += ["--cef", str(Path(args.cef).resolve())]
     say(f"self-release.sh {args.ak_version} for every platform{' (the fat GUI on linux/amd64)' if args.cef else ' (no --cef: the thin GUI on linux)'}")
@@ -209,9 +228,12 @@ def build(out, args):
     release = ak / args.ak_version
     if (release / "well-known/appkatalog.json").read_bytes() != proof.read_bytes():
         fail("self-release.sh's proof file is not codemodify.net's")
-    report.append(f"ok   appkatalog {args.ak_version}: {len(list((release / 'downloads').iterdir()))} downloads")
+    report.append(f"ok   appkatalog {args.ak_version}: {len(list((release / 'downloads').iterdir()))} downloads, its app in codemodify.net's registry")
 
-    # every app at the version, each on the platforms it is built for
+    # every suite app at the version, each on the platforms it is built for, beside App Katalog
+    registry = work / "suite"
+    shutil.rmtree(registry, ignore_errors=True)
+    shutil.copytree(release / "registry", registry)
     published = {}
     for app in gate.APPS:
         if not (gate.SUITE / app / "build-all.sh").exists():
@@ -238,23 +260,30 @@ def build(out, args):
     gate.pk(packager, "registry", "build", registry, "--index-key", suite_keys / "index.key")
     gate.pk(packager, "registry", "check", registry, "--root", (suite_keys / "root.pub").read_text().strip())
 
-    # appkatalog.net's directory lists codemodify.net's registry (spec 2.4)
-    own = release / "registry"
-    gate.pk(packager, "registry", "directory-add", own, SUITE_URL, "--proof", proof, "--from", f"file://{registry}/")
-    gate.pk(packager, "registry", "build", own, "--index-key", keys / "appkatalog" / "index.key")
-    gate.pk(packager, "registry", "check", own, "--root", (keys / "appkatalog" / "root.pub").read_text().strip())
-    report.append("ok   appkatalog.net's registry lists codemodify.net's")
+    # appkatalog.net's directory registry: no app, only its listing of codemodify.net's (spec 2.4)
+    directory = work / "directory"
+    shutil.rmtree(directory, ignore_errors=True)
+    dir_keys = keys / "appkatalog"
+    gate.pk(packager, "registry", "init", directory, AK_SITE, "--url", DIRECTORY_URL, "--name", "appkatalog.net", "--home", f"https://{AK_SITE}")
+    gate.pk(packager, "registry", "keyring", directory, "--root", dir_keys / "root.key", "--index",
+            (dir_keys / "index.pub").read_text().strip(), "--approval", (dir_keys / "approval.pub").read_text().strip())
+    gate.pk(packager, "registry", "directory-add", directory, SUITE_URL, "--proof", proof, "--from", f"file://{registry}/")
+    gate.pk(packager, "registry", "build", directory, "--index-key", dir_keys / "index.key")
+    gate.pk(packager, "registry", "check", directory, "--root", (dir_keys / "root.pub").read_text().strip())
+    report.append("ok   appkatalog.net's directory registry lists codemodify.net's (no app of its own)")
 
-    # the two web roots; appkatalog.net is the directory and the downloads, no publisher: no proof
-    # file of its own (the owner, 2026-11-29); codemodify.net serves the one proof
+    # the two web roots: appkatalog.net the directory alone; codemodify.net App Katalog's downloads,
+    # its registry beside them, the one proof
     site = out / "site"
     shutil.rmtree(site, ignore_errors=True)
     ak_root, suite_root = site / AK_SITE, site / SUITE_SITE
-    shutil.copytree(release / "downloads", ak_root)
-    shutil.copytree(own, ak_root / "registry", ignore=LOCAL_ONLY)
-    shutil.copytree(registry, suite_root / "appkatalog", ignore=LOCAL_ONLY)
+    shutil.copytree(directory, ak_root / "registry", ignore=LOCAL_ONLY)
+    shutil.copytree(release / "downloads", suite_root / "appkatalog")
+    shutil.copytree(registry, suite_root / "appkatalog" / "registry", ignore=LOCAL_ONLY)
     (suite_root / ".well-known").mkdir()
     shutil.copy(proof, suite_root / ".well-known/appkatalog.json")
+    if any((ak_root / "registry").glob("files")) or any((ak_root / "registry" / "apps").glob("*")):
+        fail("appkatalog.net's directory carries apps or files")
     # the same proof for the further place, the repository codemodify/wellknown (the owner pushes it)
     wellknown = out / "github-codemodify-wellknown"
     shutil.rmtree(wellknown, ignore_errors=True)
@@ -275,10 +304,12 @@ def build(out, args):
             fail(f"{f.relative_to(site)} names a folder of this machine")
         if any(s and s in data for s in secrets):
             fail(f"{f.relative_to(site)} holds a secret key's text")
-    for name, want in (("appkatalog.sh", f"BASE_DEFAULT='{SITE_URL}'"), ("appkatalog.ps1", f"$BaseDefault = '{SITE_URL}'")):
-        if want not in (ak_root / name).read_text():
-            fail(f"{name} does not have {want}")
-    report.append("ok   no file:// URL and no secret key in the sites; the scripts point at " + SITE_URL)
+    for name, wants in (("appkatalog.sh", [f"BASE_DEFAULT='{SITE_URL}'", f"REGISTRY_DEFAULT='{DIRECTORY_URL}'"]),
+                        ("appkatalog.ps1", [f"$BaseDefault = '{SITE_URL}'", f"$RegistryDefault = '{DIRECTORY_URL}'"])):
+        for want in wants:
+            if want not in (suite_root / "appkatalog" / name).read_text():
+                fail(f"{name} does not have {want}")
+    report.append(f"ok   no file:// URL and no secret key in the sites; the scripts download from {SITE_URL} and add {DIRECTORY_URL}")
 
     (out / "site-apps.json").write_text(json.dumps({"version": args.app_version, "ak_version": args.ak_version,
                                                      "platforms": published}, indent=2) + "\n")
@@ -310,7 +341,7 @@ def write_manifest(out, args):
         for f in sorted(p for p in root.rglob("*") if p.is_file()):
             files.append({"site": name, "path": f.relative_to(root).as_posix(), "size": f.stat().st_size, "sha256": sha256(f)})
     manifest = {"made": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "ak_version": args.ak_version, "app_version": args.app_version,
-                "urls": {AK_SITE: SITE_URL, SUITE_SITE: SUITE_URL}, "files": files}
+                "urls": {"directory": DIRECTORY_URL, "downloads": SITE_URL, "registry": SUITE_URL}, "files": files}
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1) + "\n")
     (out / "manifest.txt").write_text("".join(f"{f['sha256']}  {f['size']:>11}  {f['site']}/{f['path']}\n" for f in files))
     return manifest
@@ -555,13 +586,13 @@ elif [ "$(uname)" = FreeBSD ]; then
 fi
 printf '127.0.0.1 %s %s\\n' appkatalog.net codemodify.net >>/etc/hosts
 """
-PROBE_UNIX = ("u=https://appkatalog.net/appkatalog.sh; v=https://codemodify.net/.well-known/appkatalog.json; "
+PROBE_UNIX = ("u=https://appkatalog.net/registry/index.json; v=https://codemodify.net/appkatalog/appkatalog.sh; "
               "if command -v curl >/dev/null 2>&1; then curl -fsS -o /dev/null $u && curl -fsS -o /dev/null $v; "
               "else fetch -q -o /dev/null $u && fetch -q -o /dev/null $v; fi")
 TRUST_WINDOWS = ("Import-Certificate -FilePath C:\\ak-live-ca.cer -CertStoreLocation Cert:\\LocalMachine\\Root | Out-Null; "
                  "Add-Content -Path C:\\Windows\\System32\\drivers\\etc\\hosts -Value \"`r`n127.0.0.1 appkatalog.net`r`n127.0.0.1 codemodify.net\"; "
                  "ipconfig /flushdns | Out-Null; 'trusted'")
-PROBE_WINDOWS = ("$ProgressPreference = 'SilentlyContinue'; foreach ($u in 'https://appkatalog.net/appkatalog.sh', "
+PROBE_WINDOWS = ("$ProgressPreference = 'SilentlyContinue'; foreach ($u in 'https://appkatalog.net/registry/index.json', "
                  "'https://codemodify.net/.well-known/appkatalog.json') { Invoke-WebRequest -UseBasicParsing -Uri $u | Out-Null }; 'probed'")
 
 
