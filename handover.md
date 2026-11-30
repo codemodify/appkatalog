@@ -1136,8 +1136,8 @@ the suite's registry and the one proof file.
   ~/.dbus/session-bus/<id>-61 after secretvault's open page (xdg-utils'
   dbus-send autolaunching a bus: system-open 72d33ce, checked here: gone);
   R421 (arch: ~/.local/share/applications/intent.cache stays,
-  system-desktop-entries/freedesktop.go:282 removes mimeinfo.cache only;
-  filed, goframework b217b9f). The fbsd prepare (`pkg fetch mpv`) did not
+  system-desktop-entries/freedesktop.go:282 removed mimeinfo.cache only;
+  filed b217b9f, fixed 20a6a7e, closed f0c283f). The fbsd prepare (`pkg fetch mpv`) did not
   time out in this pass (three runs, "yes" each time).
   The Mac: reachable again (macOS 15.8.1) but not run: its .pkg method
   needs sudo's password (the owner's, on stdin), and a local HTTPS run there
@@ -1150,14 +1150,18 @@ the suite's registry and the one proof file.
   |---|---|---|---|---|
   | desk | package | 223 | 0 | 0 |
   | desk | script | 222 | 0 | 0 |
-  | arch | package | 196 | 1 (R421) | 0 |
-  | arch | script | 195 | 1 (R421) | 0 |
+  | arch | package | 197 | 0 | 0 |
+  | arch | script | 196 | 0 | 0 |
   | fbsd | package | 196 | 0 | 0 |
   | fbsd | script | 195 | 0 | 0 |
   | w11 | package | 216 | 0 | 0 |
   | w11 | script | 218 | 0 | 0 |
   | mac | pkg | not run (sudo's password; no local HTTPS on the owner's Mac) | | |
 
+  arch rerun 2026-11-30 after R421's fix (system-desktop-entries 20a6a7e;
+  live2 rebuilt, every app and App Katalog): before it, 196 / 1 and 195 / 1,
+  ~/.local/share/applications/intent.cache left; R421 closed (goframework
+  f0c283f).
   Not run, said in the summary: linux/arm64, windows/arm64, darwin/arm64
   (no machine), Fedora's .rpm (no VM).
 - **Waiting on the owner:** the SSH alias `appkatalog-live` in
