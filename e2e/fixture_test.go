@@ -95,6 +95,11 @@ type app struct {
 	uis bool
 	// libraries are the release's system libraries (system_libraries).
 	libraries map[string]any
+	// runtime makes it a runtime (spec 2.5) whose link is this on linux:
+	// no commands, its folder a file runtime.txt saying its version.
+	runtime string
+	// requires are the release's requires (spec 2.5).
+	requires map[string]any
 }
 
 // release builds, signs and returns out/<version> for an app.
@@ -137,6 +142,11 @@ func (thisRef *world) release(a app) string {
 		if a.libraries != nil {
 			source["system_libraries"] = a.libraries
 		}
+		if a.runtime != "" {
+			source["runtime"] = map[string]any{"link": map[string]string{"linux": a.runtime}}
+			source["commands"] = []any{}
+			delete(source, "data")
+		}
 		if a.shots {
 			must(t, os.MkdirAll(filepath.Join(src, "art"), 0o755))
 			media, _ := source["media"].(map[string]any)
@@ -161,7 +171,25 @@ func (thisRef *world) release(a app) string {
 	if output == "" {
 		output = a.name + " " + a.version
 	}
+	if a.requires != nil || a.runtime == "" {
+		var source map[string]any
+		data, _ := os.ReadFile(filepath.Join(src, pack.SourceFile))
+		must(t, json.Unmarshal(data, &source))
+		if a.requires != nil {
+			source["requires"] = a.requires
+		} else {
+			delete(source, "requires")
+		}
+		data, _ = json.MarshalIndent(source, "", "\t")
+		must(t, os.WriteFile(filepath.Join(src, pack.SourceFile), data, 0o644))
+	}
 	for _, platform := range []string{"linux-amd64", "linux-arm64", "freebsd-amd64", "darwin-arm64"} {
+		if a.runtime != "" {
+			folder := filepath.Join(src, "dist", platform)
+			must(t, os.MkdirAll(folder, 0o755))
+			must(t, os.WriteFile(filepath.Join(folder, "runtime.txt"), []byte(a.name+" "+a.version+"\n"), 0o644))
+			continue
+		}
 		bin := filepath.Join(src, "dist", platform, "bin")
 		must(t, os.MkdirAll(bin, 0o755))
 		must(t, os.WriteFile(filepath.Join(bin, a.name), []byte("#!/bin/sh\necho \""+output+" $*\"\n"), 0o755))

@@ -32,6 +32,7 @@ func init() {
 		protocol.Method{Name: "ClearCache", Func: Katalog.ClearCache},
 		protocol.Method{Name: "Doctor", Func: Katalog.Doctor},
 		protocol.Method{Name: "EnableRegistry", Func: Katalog.EnableRegistry},
+		protocol.Method{Name: "EnsureEdition", Func: Katalog.EnsureEdition},
 		protocol.Method{Name: "Find", Func: Katalog.Find},
 		protocol.Method{Name: "Fleet", Func: Katalog.Fleet},
 		protocol.Method{Name: "FleetJoin", Func: Katalog.FleetJoin},
@@ -224,6 +225,12 @@ func (thisRef katalogStub) Unpin(ctx context.Context, in UnpinRequest) ([]Pin, e
 func (thisRef katalogStub) Storage(ctx context.Context) (Storage, error) {
 	var out Storage
 	err := thisRef.caller.Invoke(ctx, katalogAPI+".Storage", nil, &out)
+	return out, err
+}
+
+func (thisRef katalogStub) EnsureEdition(ctx context.Context) ([]Job, error) {
+	var out []Job
+	err := thisRef.caller.Invoke(ctx, katalogAPI+".EnsureEdition", nil, &out)
 	return out, err
 }
 

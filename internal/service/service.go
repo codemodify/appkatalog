@@ -89,6 +89,12 @@ type Options struct {
 	// SystemApps reads the machine's apps installed for everyone (a
 	// user's daemon: SystemApps of the system layout's state/everyone.json).
 	SystemApps func() map[string]EveryoneApp
+	// LibraryPlace is where runtimes' links go (spec 2.5): LibraryPlace(Home,
+	// System) by default.
+	LibraryPlace string
+	// EditionNeeds are the runtimes App Katalog's own desktop UI needs here
+	// (main.GUIRuntime, ParseNeeds): installed for it, kept while it is.
+	EditionNeeds []format.Requirement
 }
 
 // Service is appkatalogd's state and its work.
@@ -134,6 +140,8 @@ type Service struct {
 	// placesChecking are the publishers whose further places are being
 	// read (places.go); under lock.
 	placesChecking map[string]bool
+	// depLock lets one job at a time install what an app needs (spec 2.5).
+	depLock sync.Mutex
 	// libraryLook is the system libraries looked for (found or not),
 	// libraryLooked when: the rows' look, at most libraryLookAge old.
 	libraryLook   map[string]bool
@@ -162,6 +170,9 @@ func New(options Options) (*Service, error) {
 			return nil, err
 		}
 		options.Home = home
+	}
+	if options.LibraryPlace == "" {
+		options.LibraryPlace = LibraryPlace(options.Home, options.System)
 	}
 	if options.GOOS == "" {
 		options.GOOS, options.GOARCH = runtime.GOOS, runtime.GOARCH
@@ -275,6 +286,7 @@ func (thisRef *Service) RefreshLoop(ctx context.Context) {
 		thisRef.fleetSources(ctx)
 		thisRef.addDefault(ctx)
 		thisRef.refreshAll(ctx)
+		thisRef.ensureEditionQuietly(ctx)
 		thisRef.updating.Lock()
 		wait := thisRef.autoUpdate(ctx)
 		thisRef.selfUpdate(ctx)

@@ -246,6 +246,9 @@ func (thisRef *fakeKatalog) Storage(context.Context) (akapi.Storage, error) {
 	return akapi.Storage{Apps: 1_400_000_000, Old: 310_000_000, Cache: 412_000_000}, nil
 }
 
+func (thisRef *fakeKatalog) EnsureEdition(context.Context) ([]akapi.Job, error) {
+	return nil, nil
+}
 func (thisRef *fakeKatalog) ClearCache(context.Context) (akapi.Storage, error) {
 	thisRef.lock.Lock()
 	defer thisRef.lock.Unlock()

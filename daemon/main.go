@@ -64,6 +64,13 @@ var Version = "0.1.0"
 // registries are its config's).
 var DefaultRegistryURL, DefaultRegistryRoot string
 
+// GUIRuntime is the runtime the edition's desktop UI needs on this
+// platform, "<id>@<range>" ("codemodify.net/cef@>=156.0.28"), baked in by
+// scripts/self-release.sh where the GUI is fat and ships without CEF
+// (spec 2.5): the daemon installs it as soon as a registry lists it.
+// Empty: the GUI needs none (thin, or CEF beside it).
+var GUIRuntime string
+
 // Name is the application's name, which its runtime folder and lock are
 // named after.
 const Name = "appkatalog"
@@ -138,6 +145,9 @@ func main() {
 	options := service.Options{Version: Version, Brand: brand.Baked(), BrandLogo: brand.Logo() != nil, SelfApp: selfApp}
 	if options.Brand == nil && DefaultRegistryURL != "" {
 		options.Default = service.DefaultRegistry{URL: DefaultRegistryURL, Root: DefaultRegistryRoot}
+	}
+	if options.EditionNeeds, err = service.ParseNeeds(GUIRuntime); err != nil {
+		fail(fmt.Errorf("main.GUIRuntime %q: %w", GUIRuntime, err))
 	}
 	var listen string
 	if !system {

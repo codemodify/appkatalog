@@ -118,7 +118,27 @@ func badges(row akapi.Row) []badge {
 	if has("registry-expired") {
 		made = append(made, badge{text: "registry expired", warn: true})
 	}
+	if row.Runtime { // spec 2.5: apps need it, nobody runs it
+		made = append(made, badge{text: "Runtime"})
+		if len(row.NeededBy) > 0 {
+			made = append(made, badge{text: "Needed by " + strings.Join(row.NeededBy, ", ")})
+		}
+	}
 	return made
+}
+
+// requiresText is a runtime's or an app's line on its needs (spec 2.5),
+// the page's words; "" for an app needing none.
+func requiresText(row akapi.Row) string {
+	switch {
+	case row.Runtime && len(row.NeededBy) > 0:
+		return "A runtime: apps need it, nobody runs it. Needed by " + strings.Join(row.NeededBy, ", ") + ": it goes when they do."
+	case row.Runtime:
+		return "A runtime: apps need it, nobody runs it. Nothing installed needs it."
+	case len(row.Requires) > 0:
+		return "Needs " + strings.Join(row.Requires, ", ") + ", installed with it once for every app needing it."
+	}
+	return ""
 }
 
 // badge is a word on a row.
@@ -136,7 +156,7 @@ func required(row akapi.Row) bool {
 			return true
 		}
 	}
-	return false
+	return row.Runtime && len(row.NeededBy) > 0 // goes with the last app needing it (spec 2.5)
 }
 
 // dangerous says a version the user has was marked dangerous.

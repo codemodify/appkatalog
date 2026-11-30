@@ -100,6 +100,9 @@ export function badges(row: Row): Badge[] {
 	else if (row.policy === "hold" && row.hold) made.push({ text: "Held at " + row.hold });
 	if (has(row, "source-unavailable")) made.push({ text: "source unavailable" });
 	if (has(row, "registry-expired")) made.push({ text: "registry expired", warn: true });
+	// a runtime (spec 2.5): apps need it, nobody runs it
+	if (row.runtime) made.push({ text: "Runtime" });
+	if (row.runtime && row.needed_by?.length) made.push({ text: "Needed by " + row.needed_by.join(", ") });
 	return made;
 }
 
@@ -167,9 +170,10 @@ export function mainAction(row: Row, job: Job | undefined): "install" | "update"
 }
 
 // managed is whether the person may not remove or change the app: required
-// by the machine's fleet, or installed for everyone (an administrator's).
-export function managed(row: { marks?: string[] | null }): boolean {
-	return (row.marks ?? []).some((mark) => mark === "required" || mark === "system");
+// by the machine's fleet, installed for everyone (an administrator's), or
+// a runtime installed apps need (it goes with the last of them).
+export function managed(row: { marks?: string[] | null; runtime?: boolean; needed_by?: string[] | null }): boolean {
+	return (row.marks ?? []).some((mark) => mark === "required" || mark === "system") || (!!row.runtime && !!row.needed_by?.length);
 }
 
 // installTip is "Install Search CLI 1.4.0, download 3.1 MB, 9.4 MB on disk".

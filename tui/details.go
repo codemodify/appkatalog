@@ -49,6 +49,7 @@ type details struct {
 	shotIDs     []string
 	permissions *widgets.Label
 	needs       *widgets.Label // the system libraries missing, and the command (spec 5.1)
+	requires    *widgets.Label // a runtime's needers, an app's runtimes (spec 2.5)
 	needsBox    *ui.Flex
 	dataLabel   *widgets.Label
 	facts       *ui.Flex // the publisher, the app, the licence, the links, the registries
@@ -238,6 +239,7 @@ func (thisRef *details) buildOverview() ui.Widget {
 	thisRef.permissions = widgets.NewLabel("")
 	thisRef.permissions.SetWrap(true)
 	thisRef.needs = widgets.NewLabel("")
+	thisRef.requires = widgets.NewLabel("")
 	thisRef.needs.SetWrap(true)
 	thisRef.needs.SetTone(widgets.ToneWarning)
 	retry := widgets.NewButton("Retry", func() { // the install (or update) checks again
@@ -259,7 +261,7 @@ func (thisRef *details) buildOverview() ui.Widget {
 	thisRef.keyButtons = ui.Row(accept, keep)
 	thisRef.keyButtons.SetGap(2)
 	thisRef.keyButtons.SetHidden(true)
-	page := ui.Column(thisRef.summary, thisRef.needsBox, thisRef.description, thisRef.facts, thisRef.keyButtons, thisRef.permissions, thisRef.dataLabel, thisRef.shots)
+	page := ui.Column(thisRef.summary, thisRef.needsBox, thisRef.requires, thisRef.description, thisRef.facts, thisRef.keyButtons, thisRef.permissions, thisRef.dataLabel, thisRef.shots)
 	page.SetGap(1)
 	page.SetPadding(ui.Symmetric(1, 1))
 	scroll := widgets.NewScrollView(page)
@@ -281,6 +283,8 @@ func (thisRef *details) showOverview() {
 		thisRef.needs.SetText(data.Needs.Text)
 	}
 	thisRef.needsBox.SetHidden(data.Needs == nil)
+	thisRef.requires.SetText(requiresText(data.Row))
+	thisRef.requires.SetHidden(requiresText(data.Row) == "")
 	if len(data.Data) > 0 {
 		folders := make([]string, len(data.Data))
 		for index, folder := range data.Data {

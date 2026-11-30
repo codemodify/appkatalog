@@ -42,6 +42,11 @@ type installedApp struct {
 	Defaults  bool `json:"defaults,omitempty"`
 	Handlers  bool `json:"handlers,omitempty"`
 	Autostart bool `json:"autostart,omitempty"`
+	// Auto: a runtime installed for an app (or App Katalog), removed when
+	// nothing needs it (spec 2.5); Links are the links its active version
+	// is shown at.
+	Auto  bool     `json:"auto,omitempty"`
+	Links []string `json:"links,omitempty"`
 }
 
 type installedVersion struct {

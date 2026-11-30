@@ -111,10 +111,22 @@ func (thisRef *Service) switchTo(id, version string, hold bool) (bool, error) {
 		return false, fmt.Errorf("%s %s is not installed (installed: %s)", id, version, strings.Join(installedVersions(app), ", "))
 	}
 	previous := app.Active
+	if release := releaseOf(target); release.Runtime != nil {
+		if err := thisRef.checkRuntimeVersion(id, version, ""); err != nil {
+			return false, err
+		}
+	} else if err := thisRef.checkSwitchNeeds(id, release); err != nil {
+		return false, err
+	}
 	if err := thisRef.writeActive(id, version); err != nil {
 		return false, err
 	}
 	app.Active = version
+	if err := thisRef.linkRuntime(id, app); err != nil {
+		thisRef.writeActive(id, previous)
+		app.Active = previous
+		return false, err
+	}
 	held := false
 	if hold {
 		newest := true
@@ -151,6 +163,23 @@ func (thisRef *Service) Remove(_ context.Context, request akapi.RemoveRequest) (
 			return akapi.Job{}, fmt.Errorf("%s %s is not installed", request.ID, request.Version)
 		}
 	}
+	thisRef.lock.Lock()
+	if isRuntime(app) && request.Version == "" {
+		apps, edition := thisRef.needers(request.ID)
+		if len(apps) > 0 {
+			var titles []string
+			for _, other := range apps {
+				titles = append(titles, thisRef.titleOf(other))
+			}
+			thisRef.lock.Unlock()
+			return akapi.Job{}, refused("%s is needed by %s: it goes when they do", request.ID, strings.Join(titles, ", "))
+		}
+		if edition && !request.Leaving {
+			thisRef.lock.Unlock()
+			return akapi.Job{}, refused("%s is needed by App Katalog's desktop UI: it goes with App Katalog (appkatalog uninstall)", request.ID)
+		}
+	}
+	thisRef.lock.Unlock()
 	if rules := thisRef.machineRules(); rules != nil {
 		denied := rules.Denied(request.ID, request.Version, false) != ""
 		if !denied && (rules.IsRequired(request.ID) && (request.Version == "" || request.Version == app.Active) ||
@@ -165,6 +194,25 @@ func (thisRef *Service) Remove(_ context.Context, request akapi.RemoveRequest) (
 }
 
 func (thisRef *Service) remove(current *job, request akapi.RemoveRequest) error {
+	if err := thisRef.removeOne(current, request); err != nil || request.Version != "" {
+		return err
+	}
+	// the runtimes installed for others that nothing needs now (spec 2.5)
+	thisRef.lock.Lock()
+	unneeded := thisRef.unneededRuntimes()
+	thisRef.lock.Unlock()
+	var err error
+	for _, id := range unneeded {
+		if removeErr := thisRef.removeOne(current, akapi.RemoveRequest{ID: id}); removeErr != nil {
+			err = errors.Join(err, fmt.Errorf("%s, which nothing needs now: %w", id, removeErr))
+			continue
+		}
+		thisRef.jobs.note(current, "removed "+id+": nothing installed needs it now")
+	}
+	return err
+}
+
+func (thisRef *Service) removeOne(current *job, request akapi.RemoveRequest) error {
 	thisRef.lock.Lock()
 	defer thisRef.lock.Unlock()
 	app, ok := thisRef.installed.Apps[request.ID]
@@ -192,6 +240,9 @@ func (thisRef *Service) remove(current *job, request akapi.RemoveRequest) error 
 			app.Active = next
 			thisRef.jobs.note(current, fmt.Sprintf("%s %s is active now", request.ID, next))
 			thisRef.desktopFor(app)
+			if err := thisRef.linkRuntime(request.ID, app); err != nil {
+				thisRef.jobs.note(current, err.Error())
+			}
 		}
 		thisRef.stopApp(current, request.ID, thisRef.layout.Version(request.ID, version))
 		removed := app.Versions[version]
@@ -219,6 +270,7 @@ func (thisRef *Service) remove(current *job, request akapi.RemoveRequest) error 
 		thisRef.options.Desktop.Remove(app.Desktop)
 	}
 	app.Desktop = nil
+	thisRef.unlinkRuntime(app)
 	saved := app.Versions
 	app.Versions = map[string]*installedVersion{}
 	thisRef.pruneCommands(app)

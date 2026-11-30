@@ -135,6 +135,11 @@ func (thisRef *Service) resolve(ctx context.Context, request akapi.InstallReques
 		return chosen{}, errNothing
 	}
 	release := parsed.Releases[index]
+	if release.Runtime != nil {
+		if err := thisRef.checkRuntimeVersion(request.ID, release.Version, request.For); err != nil {
+			return chosen{}, err
+		}
+	}
 	build, err := thisRef.runsHere(release)
 	if err != nil {
 		return chosen{}, err
@@ -176,6 +181,10 @@ func (thisRef *Service) install(ctx context.Context, current *job, request akapi
 	}
 	id, release := request.ID, choice.release
 	thisRef.jobs.update(current, func(state *akapi.Job) { state.Version = release.Version }, true)
+	// what it needs first (spec 2.5): each runtime missing, a job of its own
+	if err := thisRef.ensureRequires(ctx, current, id, release); err != nil {
+		return err
+	}
 
 	thisRef.lock.Lock()
 	app := thisRef.installed.Apps[id]
@@ -412,7 +421,7 @@ func (thisRef *Service) record(id string, choice chosen, request akapi.InstallRe
 	app := thisRef.installed.Apps[id]
 	fresh := app == nil
 	if fresh {
-		app = &installedApp{ID: id, Policy: thisRef.settings.Policy, Versions: map[string]*installedVersion{}}
+		app = &installedApp{ID: id, Policy: thisRef.settings.Policy, Versions: map[string]*installedVersion{}, Auto: request.For != ""}
 		if choice.channel != "" && choice.channel != choice.app.Channels[0] {
 			app.Channel = choice.channel
 		}
@@ -452,12 +461,23 @@ func (thisRef *Service) record(id string, choice chosen, request akapi.InstallRe
 			thisRef.unlinkCommands(made)
 			return notes, err
 		}
+		if err := thisRef.linkRuntime(id, app); err != nil {
+			if previous.Active != "" {
+				thisRef.writeActive(id, previous.Active)
+			}
+			*app = previous
+			thisRef.unlinkCommands(made)
+			return notes, err
+		}
 		notes = thisRef.desktopFor(app)
 	}
 	thisRef.installed.Apps[id] = app
 	if err := thisRef.save("installed.json"); err != nil {
 		if previous.Active != "" {
 			thisRef.writeActive(id, previous.Active)
+			if isRuntime(&previous) {
+				thisRef.linkRuntime(id, &previous)
+			}
 		}
 		*app = previous
 		if fresh {

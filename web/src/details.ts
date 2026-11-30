@@ -218,6 +218,13 @@ function overview(body: HTMLElement, details: Details): void {
 			h("div", { class: "actions" },
 				button("Retry", () => (installed ? update(details.id) : install(details.id)), { id: "needs-retry" }))));
 	}
+	if (details.runtime) {
+		// a runtime (spec 2.5): what it is, and who needs it
+		body.append(h("p", { class: "muted", id: "runtime" }, "A runtime: apps need it, nobody runs it. " +
+			(details.needed_by?.length ? "Needed by " + details.needed_by.join(", ") + ": it goes when they do." : "Nothing installed needs it.")));
+	} else if (details.requires?.length) {
+		body.append(h("p", { class: "muted", id: "requires" }, "Needs " + details.requires.join(", ") + ", installed with it once for every app needing it."));
+	}
 	const about = panel("panel-description", h("p", { class: "summary" }, details.summary));
 	if (details.description_html) {
 		const description = h("div", { class: "description" });

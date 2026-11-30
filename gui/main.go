@@ -75,6 +75,10 @@ func run(args []string) int {
 			return 2
 		}
 	}
+	if err := ensureRuntime(); err != nil {
+		fmt.Fprintln(os.Stderr, "appkatalog-gui:", err)
+		return 1
+	}
 	if err := gui(startToTray); err != nil {
 		fmt.Fprintln(os.Stderr, "appkatalog-gui:", err)
 		return 1

@@ -91,6 +91,10 @@ type Katalog interface {
 	Unpin(ctx context.Context, request UnpinRequest) ([]Pin, error)
 	// Storage is the sizes of the apps and the cache.
 	Storage(ctx context.Context) (Storage, error)
+	// EnsureEdition starts the installs of what App Katalog itself needs
+	// here and has not (its desktop UI's runtime, spec 2.5), or gives the
+	// ones running; none when nothing is missing.
+	EnsureEdition(ctx context.Context) ([]Job, error)
 	// ClearCache empties the download and picture cache.
 	ClearCache(ctx context.Context) (Storage, error)
 	// Doctor checks the daemon's side of things.
@@ -303,6 +307,16 @@ type Row struct {
 	// Answers are what the person said at the first install, when
 	// installed.
 	Answers *Answers `json:"answers,omitempty"`
+	// Runtime says the entry is a runtime (spec 2.5): apps need it,
+	// nobody runs it.
+	Runtime bool `json:"runtime,omitempty"`
+	// NeededBy are, for a runtime, the installed apps that need it (their
+	// titles; "App Katalog" for its own desktop UI): it is not removed
+	// while any is there.
+	NeededBy []string `json:"needed_by,omitempty"`
+	// Requires are, for an app, the runtimes its active version (else
+	// the latest) needs here, in words: "CEF 156.0.28 or later".
+	Requires []string `json:"requires,omitempty"`
 }
 
 // UI is one of an app's user interfaces.
@@ -433,6 +447,10 @@ type InstallRequest struct {
 	Autostart bool `json:"autostart,omitempty"`
 	// TakeCommands lets the app take command names another app owns.
 	TakeCommands bool `json:"take_commands,omitempty"`
+	// For is the app a runtime is installed for (spec 2.5): it is then
+	// removed with the last app needing it. "" is the person's own
+	// install, kept until they remove it.
+	For string `json:"for,omitempty"`
 }
 
 // UpdateRequest asks for updates.
@@ -448,6 +466,9 @@ type RemoveRequest struct {
 	Version string `json:"version,omitempty"`
 	// Data also removes the app's data folders.
 	Data bool `json:"data,omitempty"`
+	// Leaving says App Katalog itself is being taken away (appkatalog
+	// uninstall): a runtime only App Katalog's own UI needs is removed.
+	Leaving bool `json:"leaving,omitempty"`
 }
 
 // SetActiveRequest switches the active version.

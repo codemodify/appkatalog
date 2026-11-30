@@ -133,6 +133,10 @@ func setup(inv *cliflags.Invocation) error {
 			return fmt.Errorf("installing the service: %v: %s", err, strings.TrimSpace(string(output)))
 		}
 		done = append(done, strings.TrimSpace(string(output)))
+		// what App Katalog's own desktop UI needs (spec 2.5: CEF where it is
+		// fat), fetched now so it starts at once; a registry listing it may
+		// come a moment after the daemon's first start
+		done = append(done, ensureEdition(2*time.Minute)...)
 	}
 	return out(map[string]any{"done": done}, func(w io.Writer) {
 		for _, each := range done {
@@ -268,5 +272,36 @@ func daemonService(what string) func(*cliflags.Invocation) error {
 		command := exec.CommandContext(context.Background(), beside("appkatalogd"), what)
 		command.Stdout, command.Stderr = current.stdout, current.stderr
 		return command.Run()
+	}
+}
+
+// ensureEdition asks the daemon for what App Katalog's own desktop UI
+// needs here and follows its installs, trying for up to wait while no
+// registry lists it yet; what it did, in words.
+func ensureEdition(wait time.Duration) []string {
+	api, err := katalog()
+	if err != nil {
+		return []string{"App Katalog's desktop UI's needs: the daemon could not be reached (" + err.Error() + "); it fetches them itself"}
+	}
+	deadline := time.Now().Add(wait)
+	for {
+		jobs, err := api.EnsureEdition(current.ctx)
+		if err == nil && len(jobs) == 0 {
+			return nil
+		}
+		if err == nil {
+			var names []string
+			for _, job := range jobs {
+				names = append(names, job.App+" "+job.Version)
+			}
+			if err := follow(jobs); err != nil {
+				return []string{strings.Join(names, ", ") + " for App Katalog's desktop UI NOT installed (" + err.Error() + "): the daemon tries again at its next refresh, the GUI at its start"}
+			}
+			return []string{"installed " + strings.Join(names, ", ") + " for App Katalog's desktop UI"}
+		}
+		if time.Now().After(deadline) || current.ctx.Err() != nil {
+			return []string{"App Katalog's desktop UI's needs are not installed yet (" + err.Error() + "): the daemon installs them as soon as a registry lists them"}
+		}
+		time.Sleep(3 * time.Second)
 	}
 }

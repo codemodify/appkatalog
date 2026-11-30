@@ -135,3 +135,12 @@ test("Run: the UIs' words, and what runs", () => {
 	assert.equal(canRun(row({ uis: [{ kind: "gui", command: "x" }] })), false); // not installed
 	assert.equal(mainAction(row({ ...installed, uis: [{ kind: "wui", command: "x-wui" }] }), undefined), "open");
 });
+
+test("a runtime (spec 2.5): its badges, not removable while needed, never run", () => {
+	const needed = row({ runtime: true, installed: ["156.0.28"], active: "156.0.28", needed_by: ["App Katalog", "Hello"] });
+	assert.deepEqual(badges(needed).map((b) => b.text), ["Runtime", "Needed by App Katalog, Hello"]);
+	assert.equal(managed(needed), true);
+	assert.equal(managed(row({ runtime: true, installed: ["156.0.28"], active: "156.0.28" })), false);
+	assert.equal(canRun(needed), false);
+	assert.equal(mainAction(needed, undefined), "");
+});

@@ -208,6 +208,12 @@ func (thisRef guarded) ClearCache(ctx context.Context) (akapi.Storage, error) {
 	}
 	return thisRef.Service.ClearCache(ctx)
 }
+func (thisRef guarded) EnsureEdition(ctx context.Context) ([]akapi.Job, error) {
+	if err := may(ctx); err != nil {
+		return nil, err
+	}
+	return thisRef.Service.EnsureEdition(ctx)
+}
 func (thisRef guarded) FleetJoin(context.Context, akapi.FleetJoinRequest) (akapi.FleetStatus, error) {
 	return akapi.FleetStatus{}, errLocal
 }

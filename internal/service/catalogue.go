@@ -125,6 +125,9 @@ func (thisRef *Service) latest(each listed, channel string) int {
 		if _, err := thisRef.runsHere(release); err != nil {
 			continue
 		}
+		if release.Runtime != nil && !servesAll(release.Version, thisRef.rangesOn(release.App, "")) {
+			continue // a version an installed app's need forbids (spec 2.5)
+		}
 		return i
 	}
 	return -1
@@ -243,6 +246,32 @@ func (thisRef *Service) row(id string) (akapi.Row, bool) {
 	if forEveryone && !installed {
 		everyoneRow(&row, everyone)
 	}
+	// runtimes and what an app needs (spec 2.5)
+	var shown *format.Release
+	if installed {
+		if active, ok := app.Versions[app.Active]; ok {
+			release := releaseOf(active)
+			shown = &release
+		}
+	}
+	if shown == nil {
+		if source, ok := thisRef.source(id); ok {
+			if i := thisRef.latest(source, channel); i >= 0 {
+				shown = &source.parsed.Releases[i]
+			} else if n := len(source.parsed.Releases); n > 0 {
+				shown = &source.parsed.Releases[n-1]
+			}
+		}
+	}
+	if shown != nil && shown.Runtime != nil {
+		row.Runtime = true
+		row.Command, row.Menu, row.UIs, row.Asks = "", false, nil, nil
+		if installed {
+			row.NeededBy = thisRef.neederTitles(id)
+		}
+	} else if shown != nil {
+		row.Requires = thisRef.requiresText(*shown)
+	}
 	row.Job = thisRef.jobs.current(id)
 	return row, true
 }
@@ -358,6 +387,9 @@ func (thisRef *Service) Catalogue(ctx context.Context, filter akapi.Filter) ([]a
 		if filter.Installed && len(row.Installed) == 0 || filter.Updates && !row.Update ||
 			filter.Registry != "" && !slices.Contains(row.Registries, filter.Registry) {
 			continue
+		}
+		if row.Runtime && len(row.Installed) == 0 && len(words) == 0 {
+			continue // a runtime comes with what needs it: listed when installed or searched for (spec 2.5)
 		}
 		text := strings.ToLower(row.ID + " " + row.Title + " " + row.Summary + " " + strings.Join(row.Tags, " "))
 		if !slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(text, word) }) {

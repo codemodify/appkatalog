@@ -45,11 +45,28 @@ func uninstall(inv *cliflags.Invocation) error {
 		if err != nil {
 			problems = append(problems, "the installed apps could not be read: "+err.Error())
 		}
+		// the apps first, then the runtimes left (spec 2.5: those installed
+		// for the apps go with them; the one App Katalog's UI needs, or one the
+		// person installed, here)
+		slices.SortStableFunc(rows, func(a, b akapi.Row) int {
+			if a.Runtime == b.Runtime {
+				return 0
+			}
+			if a.Runtime {
+				return 1
+			}
+			return -1
+		})
 		for _, row := range rows {
 			if row.Active == "" || slices.Contains(row.Marks, "system") || isSelf(row.ID) {
 				continue
 			}
-			job, err := api.Remove(current.ctx, akapi.RemoveRequest{ID: row.ID, Data: flags.Data})
+			if row.Runtime {
+				if left, err := api.App(current.ctx, row.ID); err != nil || len(left.Installed) == 0 {
+					continue // gone with the last app needing it
+				}
+			}
+			job, err := api.Remove(current.ctx, akapi.RemoveRequest{ID: row.ID, Data: flags.Data, Leaving: true})
 			if err == nil {
 				err = follow([]akapi.Job{job})
 			}

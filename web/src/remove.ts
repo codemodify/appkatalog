@@ -12,6 +12,11 @@ export async function openRemove(id: string, only?: string): Promise<void> {
 	if (!details) return;
 	const installed = (details.installed ?? []).slice().reverse();
 	if (!installed.length) return;
+	if (details.runtime && details.needed_by?.length) {
+		// a runtime goes with the last app needing it (spec 2.5)
+		toast(`${titleOf(details)} is needed by ${details.needed_by.join(", ")}: it goes when they do`);
+		return;
+	}
 	const title = titleOf(details);
 	const boxes = installed.map((version) => {
 		const box = h("input", { type: "checkbox", value: version, id: "remove-version-" + version.replace(/[^a-zA-Z0-9_-]/g, "_") }) as HTMLInputElement;

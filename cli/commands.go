@@ -342,7 +342,15 @@ func showRows(filter akapi.Filter) error {
 					installed += " (for everyone)"
 				}
 			}
-			lines = append(lines, []string{row.ID, orDash(row.Latest), installed, strings.Join(append(row.Registries, row.Marks...), " "), row.Title})
+			title := row.Title
+			if row.Runtime {
+				title += " (runtime"
+				if len(row.NeededBy) > 0 {
+					title += ", needed by " + strings.Join(row.NeededBy, ", ")
+				}
+				title += ")"
+			}
+			lines = append(lines, []string{row.ID, orDash(row.Latest), installed, strings.Join(append(row.Registries, row.Marks...), " "), title})
 		}
 		table(w, []string{"APP", "LATEST", "INSTALLED", "REGISTRIES", "TITLE"}, lines)
 	})
@@ -372,6 +380,12 @@ func info(inv *cliflags.Invocation) error {
 		fmt.Fprintf(w, "channel    %s  policy %s  registries %s\n", orDash(details.Channel), orDash(details.Policy), strings.Join(details.Registries, ", "))
 		if len(details.Marks) > 0 {
 			fmt.Fprintf(w, "marks      %s\n", strings.Join(details.Marks, ", "))
+		}
+		if details.Runtime {
+			fmt.Fprintf(w, "runtime    needed by %s\n", orDash(strings.Join(details.NeededBy, ", ")))
+		}
+		if len(details.Requires) > 0 {
+			fmt.Fprintf(w, "needs      %s (installed with it)\n", strings.Join(details.Requires, ", "))
 		}
 		if details.License != "" {
 			fmt.Fprintf(w, "license    %s\n", strings.TrimSpace(details.License+" "+details.LicenseURL))

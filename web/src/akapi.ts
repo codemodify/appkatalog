@@ -77,6 +77,9 @@ export interface Details {
 	publisher_name?: string;
 	asks?: Asks | null;
 	answers?: Answers | null;
+	runtime?: boolean;
+	needed_by?: string[] | null;
+	requires?: string[] | null;
 	description?: string;
 	license?: string;
 	license_url?: string;
@@ -146,6 +149,7 @@ export interface InstallRequest {
 	handlers?: boolean;
 	autostart?: boolean;
 	take_commands?: boolean;
+	for?: string;
 }
 
 export interface Job {
@@ -295,6 +299,7 @@ export interface RemoveRequest {
 	id: string;
 	version?: string;
 	data?: boolean;
+	leaving?: boolean;
 }
 
 export interface Row {
@@ -325,6 +330,9 @@ export interface Row {
 	publisher_name?: string;
 	asks?: Asks | null;
 	answers?: Answers | null;
+	runtime?: boolean;
+	needed_by?: string[] | null;
+	requires?: string[] | null;
 }
 
 export interface SetActiveRequest {
@@ -408,6 +416,7 @@ export interface Katalog {
 	ClearCache(options?: CallOptions): Promise<Storage>;
 	Doctor(options?: CallOptions): Promise<Doctor>;
 	EnableRegistry(input: EnableRequest, options?: CallOptions): Promise<Registry[] | null>;
+	EnsureEdition(options?: CallOptions): Promise<Job[] | null>;
 	Find(input: string, options?: CallOptions): Promise<string[] | null>;
 	Fleet(options?: CallOptions): Promise<FleetStatus>;
 	FleetJoin(input: FleetJoinRequest, options?: CallOptions): Promise<FleetStatus>;
@@ -453,6 +462,7 @@ export function newKatalog(caller: Caller): Katalog {
 		ClearCache: (options?: CallOptions) => caller.call(KatalogAPI + ".ClearCache", {}, "value", options) as Promise<Storage>,
 		Doctor: (options?: CallOptions) => caller.call(KatalogAPI + ".Doctor", {}, "value", options) as Promise<Doctor>,
 		EnableRegistry: (input: EnableRequest, options?: CallOptions) => caller.call(KatalogAPI + ".EnableRegistry", { value: input }, "value", options) as Promise<Registry[] | null>,
+		EnsureEdition: (options?: CallOptions) => caller.call(KatalogAPI + ".EnsureEdition", {}, "value", options) as Promise<Job[] | null>,
 		Find: (input: string, options?: CallOptions) => caller.call(KatalogAPI + ".Find", { value: input }, "value", options) as Promise<string[] | null>,
 		Fleet: (options?: CallOptions) => caller.call(KatalogAPI + ".Fleet", {}, "value", options) as Promise<FleetStatus>,
 		FleetJoin: (input: FleetJoinRequest, options?: CallOptions) => caller.call(KatalogAPI + ".FleetJoin", { value: input }, "value", options) as Promise<FleetStatus>,
@@ -514,6 +524,7 @@ export interface KatalogImplementation {
 	ClearCache(context: HandlerContext): Promise<Storage> | Storage;
 	Doctor(context: HandlerContext): Promise<Doctor> | Doctor;
 	EnableRegistry(input: EnableRequest, context: HandlerContext): Promise<Registry[] | null> | Registry[] | null;
+	EnsureEdition(context: HandlerContext): Promise<Job[] | null> | Job[] | null;
 	Find(input: string, context: HandlerContext): Promise<string[] | null> | string[] | null;
 	Fleet(context: HandlerContext): Promise<FleetStatus> | FleetStatus;
 	FleetJoin(input: FleetJoinRequest, context: HandlerContext): Promise<FleetStatus> | FleetStatus;
@@ -561,6 +572,7 @@ export function implementKatalog(implementation: KatalogImplementation): Impleme
 			ClearCache: { input: false, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.ClearCache(context) },
 			Doctor: { input: false, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.Doctor(context) },
 			EnableRegistry: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.EnableRegistry(input as EnableRequest, context) },
+			EnsureEdition: { input: false, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.EnsureEdition(context) },
 			Find: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.Find(input as string, context) },
 			Fleet: { input: false, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.Fleet(context) },
 			FleetJoin: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.FleetJoin(input as FleetJoinRequest, context) },
