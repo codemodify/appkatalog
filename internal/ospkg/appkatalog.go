@@ -59,6 +59,11 @@ type AppkatalogOptions struct {
 	// Runtime is the fat GUI's runtime folder (CEF's files and
 	// fat-native's): its entries go beside the GUI.
 	Runtime string
+	// Notices is the runtime's notices folder (CEF's LICENSE.txt and
+	// CREDITS.html: the BSD notices of CEF and Chromium, the third
+	// parties' credits): its files go to <share>/doc/<name>/cef/, with
+	// the runtime only.
+	Notices string
 	// Icons is a brand's icons folder (brand build's OUT/icons:
 	// hicolor/<n>x<n>/apps/appkatalog.png); default Programs/icons when
 	// it is there, else appkatalog's mark.
@@ -213,6 +218,24 @@ func Appkatalog(options AppkatalogOptions) (Package, error) {
 			if !branded {
 				add(File{Path: path.Join(at.bin, GUI), Kind: Symlink, Target: "../lib/" + options.Name + "/" + GUI})
 			}
+			if options.Notices != "" {
+				notices, err := os.ReadDir(options.Notices)
+				if err != nil {
+					return p, fmt.Errorf("the runtime's notices: %w", err)
+				}
+				for _, entry := range notices {
+					if !entry.Type().IsRegular() {
+						return p, fmt.Errorf("the runtime's notices %s: %s is not a file", options.Notices, entry.Name())
+					}
+					data, err := os.ReadFile(filepath.Join(options.Notices, entry.Name()))
+					if err != nil {
+						return p, err
+					}
+					add(File{Path: path.Join(at.share, "doc", options.Name, "cef", entry.Name()), Mode: 0o644, Data: data})
+				}
+			}
+		} else if options.Notices != "" {
+			return p, errors.New("the runtime's notices without the runtime")
 		}
 		exec := GUI
 		if branded {

@@ -73,8 +73,10 @@
 #                       registry only made (init, keyring) starts it
 #   --cef DIR           the fat GUI's runtime for linux/amd64 (CEF's files with
 #                       fat-native's libchromium_webview.so and cwv_helper, built
-#                       on the oldest system to run it: desk's); without it
-#                       linux has no GUI
+#                       on the oldest system to run it: desk's; and the CEF
+#                       distribution's LICENSE.txt and CREDITS.html, which the
+#                       packages carry in share/doc/<name>/cef/); without it
+#                       linux has the thin GUI
 #   --mac-team ID       the Developer ID team that signs the macOS packages: the
 #                       install script's pkgutil check (macOS without Homebrew's
 #                       OpenSSL) then requires it
@@ -261,6 +263,12 @@ for p in $PLATFORMS; do
 			gob "$os" "$arch" ./gui "$bin/appkatalog-gui" fat 1
 			[ -f "$CEF/libcef.so" ] && [ -f "$CEF/libchromium_webview.so" ] && [ -f "$CEF/cwv_helper" ] ||
 				fail "--cef $CEF: no libcef.so, libchromium_webview.so and cwv_helper there"
+			# CEF's notices ship with it: the BSD licenses of CEF and Chromium (LICENSE.txt) and the
+			# third parties' credits (CREDITS.html), from the distribution the runtime is made of
+			[ -f "$CEF/LICENSE.txt" ] && [ -f "$CEF/CREDITS.html" ] ||
+				fail "--cef $CEF: no LICENSE.txt and CREDITS.html (CEF's distribution's, the same version): they ship with CEF"
+			mkdir -p "$W/notices-$os-$arch"
+			cp "$CEF/LICENSE.txt" "$CEF/CREDITS.html" "$W/notices-$os-$arch/"
 			mkdir -p "$W/runtime-$os-$arch"
 			for f in "$CEF"/*; do
 				case $(basename "$f") in
@@ -389,7 +397,7 @@ if [ -n "$PACKAGES" ]; then
 		for f in appkatalogd appkatalog appkatalog-shim appkatalog-tui appkatalog-wui appkatalog-gui; do
 			[ ! -f "$SOURCE/dist/$os-$arch/bin/$f$e" ] || cp "$SOURCE/dist/$os-$arch/bin/$f$e" "$progs/"
 		done
-		[ ! -d "$W/runtime-$os-$arch" ] || runtime="--runtime $W/runtime-$os-$arch"
+		[ ! -d "$W/runtime-$os-$arch" ] || runtime="--runtime $W/runtime-$os-$arch --notices $W/notices-$os-$arch"
 		[ -z "$BRAND" ] || brand="--brand $BRAND"
 		[ ! -d "$W/brand/icons" ] || brand="$brand --icons $W/brand/icons" # a brand with no logo: appkatalog's mark
 		for f in $formats; do

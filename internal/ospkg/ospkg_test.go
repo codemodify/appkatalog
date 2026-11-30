@@ -564,3 +564,33 @@ func TestMSIDated(t *testing.T) {
 		}
 	}
 }
+
+// TestRuntimeNotices: CEF's notices go with its runtime, to
+// <share>/doc/<name>/cef/ (deb, rpm, pacman: /usr/share; FreeBSD
+// /usr/local/share), and only with the runtime.
+func TestRuntimeNotices(t *testing.T) {
+	notices := t.TempDir()
+	write(t, filepath.Join(notices, "LICENSE.txt"), []byte("CEF's BSD license"), 0o644)
+	write(t, filepath.Join(notices, "CREDITS.html"), []byte("<html>credits</html>"), 0o644)
+	programs, runtimeDir := buildFolder(t, false, true, true)
+	for _, format := range []string{Deb, RPM, Pacman} {
+		o := options(format, programs, runtimeDir)
+		o.Notices = notices
+		_, p := buildWith(t, o)
+		for name, want := range map[string]string{"LICENSE.txt": "CEF's BSD license", "CREDITS.html": "<html>credits</html>"} {
+			f := file(p, "/usr/share/doc/appkatalog/cef/"+name)
+			if f.Path == "" {
+				t.Fatalf("%s: no /usr/share/doc/appkatalog/cef/%s", format, name)
+			}
+			if got := content(t, f); got != want || f.Mode != 0o644 {
+				t.Errorf("%s: %s is %q, mode %o", format, name, got, f.Mode)
+			}
+		}
+	}
+	thin, _ := buildFolder(t, false, true, false)
+	o := options(Deb, thin, "")
+	o.Notices = notices
+	if _, err := Appkatalog(o); err == nil {
+		t.Error("notices without the runtime: no error")
+	}
+}
