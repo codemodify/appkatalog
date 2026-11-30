@@ -243,6 +243,45 @@ n.n.n only: it now takes up to four numbers (a missing one 0). An MSI's
 ProductVersion holds at most 255.255.65535: a dated version goes in as
 YYYY-2000.MM.DD*1000+N (2026.11.25.1 is 26.11.25001), in the same order.
 
+### 1.1b App Katalog's own GUI and the shared CEF (decision: the owner, 2026-11-30)
+
+The Linux GUI is desktop-web fat (CEF) and **ships without CEF**: CEF is
+the runtime `codemodify.net/cef` in codemodify.net's registry (2.5),
+installed once per user into `~/.appkatalog/apps/codemodify.net/cef/<version>/`
+and shown at `~/.local/lib/desktop-web/cef/<API>`, where every fat app finds
+it (goframework desktop-web, "A shared CEF"). The OS packages hold App
+Katalog's programs only (the .deb 189 MB with CEF before, a few MB now);
+they still depend on the system libraries CEF needs (nss, at-spi, cups,
+gbm...: read from the runtime's files at packaging, `os-package
+--shared-runtime`), so the runtime runs once fetched.
+
+**The bootstrap** (a fresh machine gets a working GUI, nothing by hand):
+the daemon knows what its GUI needs (`main.GUIRuntime`, baked in by
+self-release.sh where the GUI is fat) and installs it, marked for App
+Katalog, as soon as a registry lists it (its default registry, the
+directory, is followed at its first start). Three doors lead there, so
+whichever a person uses works:
+- `appkatalog setup` (the install scripts run it: `curl | sh`, `irm |
+  iex`) asks the daemon (`EnsureEdition`) and follows the install with its
+  progress line before it ends: the GUI starts at once afterwards;
+- the GUI's own start without CEF (an OS package installed by root, then
+  App Katalog from the menu: setup has not run) asks the daemon the same,
+  says so on its standard error ("getting its web engine (CEF), once for
+  every app needing it"), waits, and opens its window then;
+- the daemon itself, after each refresh, in the background.
+
+Why not an OS package of CEF the App Katalog package depends on: a
+`.deb` installed by `dpkg -i` or `apt install ./file.deb` cannot fetch a
+dependency from a site that is no package repository, so a person who
+downloaded the one package would have a broken GUI; and two installers
+(the system's and App Katalog's) would each think they own CEF, with no
+one counting the apps that need it. Through App Katalog it is one copy,
+updated and removed like any app, counted by the apps needing it, removed
+with the last (App Katalog's own uninstall included). Several people on one
+machine each get their own copy (per-user installs); the system daemon's
+installs (fleet) share one in /opt/appkatalog with `/usr/local/lib`'s link.
+The TUI, WUI and CLI need no CEF and never wait for it.
+
 ### 1.2 As built (M5, 2026-11-19)
 - **OS packages**: `appkatalog-packager os-package --format
   deb|rpm|freebsd --programs DIR [--runtime DIR] --version V --arch
@@ -743,6 +782,8 @@ URLs stay unsigned.
 | `media.screenshots[]` | `{file, caption}`: at most 10 |
 | `permissions` | from the fixed list below (decision: informational until sandboxing) |
 | `data` | the app's data folders (decision) per OS or `"*"`: paths starting with `{home}/` (below) |
+| `requires` | (the owner, 2026-11-30) the runtimes the release needs (2.5), per OS or platform (a platform's list in place of its OS's), 1 to 8 each: `{app, versions}`, `app` another entry's ID, `versions` a range (`>=156.0.28`, `>=156 <200`; empty: any) |
+| `runtime` | (the owner, 2026-11-30) the release is a runtime (2.5): `{link}`, `link` per OS or platform the path below the library place its active version is shown at (1 to 4 elements `^[a-z0-9][a-z0-9._-]{0,63}$`); then no `commands`, `data` or `requires` |
 | `system_libraries` | (the owner, 2026-11-26) the system's libraries the release needs and does not carry, per OS or platform (`linux`, `linux/arm64`: a platform's list in place of its OS's), 1 to 16 each: `{name, file, packages, folders}`. `name` the library in words (`libmpv`, `WebKitGTK 4.1`, at most 64); `file` the file the system's loader finds (`^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$`: a soname `libmpv.so.2`, a dylib `libmpv.2.dylib`, a DLL `libmpv-2.dll`; a file named so, or so followed by `.` and more, in the system's library folders is the library); `packages` the package bringing it per package manager, among `apt`, `dnf`, `pacman`, `apk`, `zypper`, `pkg` (FreeBSD), `pkg_add` (OpenBSD), `pkgin` (NetBSD), `brew`, `port` (MacPorts, 2026-11-27), `winget`, `choco` (`^[A-Za-z0-9][A-Za-z0-9._+@/:-]{0,127}$`); `folders` (optional, 2026-11-27) at most 8 more folders the file may be in, for a package that puts it on no loader's path (Windows' mpv.net: `%LOCALAPPDATA%\Programs\mpv.net`), each absolute or starting with an environment variable (`%NAME%` on Windows, `$NAME` or `${NAME}` elsewhere), at most 260, no `..` element; looked in only when every variable in it is set and it is absolute once they are filled in, never a relative or the current folder. Checked before an install (5.1); appkatalog never installs them |
 
 **The WUI standard** (the owner, 2026-11-26; every suite WUI): a `ui:
@@ -1377,6 +1418,86 @@ nothing of its apps moves to appkatalog.net.
   again (it is remembered as declined). A brand with `user_registries:
   false` and a fleet's registry rules apply as to any added registry.
 
+### 2.5 Runtimes and dependencies (decision: the owner, 2026-11-30)
+
+A **runtime** is a registry entry that apps depend on and nobody runs:
+CEF, the Chromium engine desktop-web's fat apps draw with, is the first.
+It is installed once on the machine (once per user, or once for everyone
+by the system daemon), shared by every app that needs it, installed with
+the first of them and removed with the last. A fat app ships without CEF
+(its archive about 190 MB smaller) and names the runtime it needs.
+
+- **A runtime's release** carries `runtime: {link}` (2.3) and nothing a
+  person runs: no `commands`, no `data`, no `requires`; its archive is the
+  runtime's folder. Every release of a manifest is a runtime, or none.
+  `link` says, per OS or platform (`linux/amd64` wins over `linux`), where
+  the active version's folder is shown below the machine's **library
+  place**, for the programs that look for it there: 1 to 4 `/`-separated
+  elements, each `^[a-z0-9][a-z0-9._-]{0,63}$`, no `.` or `..`. The
+  library place is the user's `~/.local/lib` (beside `~/.local/bin`, the
+  same name on every system: `%USERPROFILE%\.local\lib` on Windows), and
+  for the system daemon `/usr/local/lib` (`%ProgramFiles%\lib`). CEF's
+  link is `desktop-web/cef/<API>`, the place desktop-web looks in
+  (goframework desktop-web, guide.md "A shared CEF"; `<API>` is the CEF
+  wrapper's API version, the contract between desktop-web and the
+  runtime: 6 today), so `~/.local/lib/desktop-web/cef/6` points at
+  `~/.appkatalog/apps/codemodify.net/cef/156.0.28/`.
+- **An app's release** names what it needs in `requires`, per OS or
+  platform like `system_libraries` (a platform's list in place of its
+  OS's), 1 to 8 each: `{app, versions}`, `app` a runtime's ID, `versions`
+  a range: one or two comparisons (`>=`, `>`, `<=`, `<`, `=`) separated by
+  a space, each with a version (`>=156.0.28`, `>=156 <200`), or empty for
+  any. Versions compare part by part between dots, numbers as numbers,
+  other parts as text, a missing part as 0. Example:
+  `"requires": {"linux/amd64": [{"app": "codemodify.net/cef", "versions": ">=156.0.28"}]}`.
+- **Install** (5.1, before the download): each requirement for this
+  platform is met when the runtime is installed and its active version is
+  in the range. Otherwise the runtime is installed first, as a job of its
+  own ("for <app>"), and the app's job waits for it: the newest version of
+  the runtime, in any enabled registry listing it (the app's own first),
+  that is in this app's range and in every other installed app's range; it
+  becomes the active one. None: the install is refused, naming the ranges.
+  A runtime installed so is marked **for others**: it goes when nothing
+  needs it.
+- **The link:** made when a runtime's version becomes active (install,
+  update, switch), moved to the new version on an update (atomically: a
+  new link renamed over the old), taken away with the runtime. A running
+  program keeps the folder it started with. App Katalog never replaces
+  anything at a link's place but a link of its own (into its apps folder),
+  and two installed runtimes never share a link.
+- **Remove an app:** afterwards, every runtime marked for others that no
+  installed app (any version) and App Katalog itself needs any more is
+  removed in the same job, said in its notes. **Remove a runtime:**
+  refused while an installed app needs it (the reason names them) or App
+  Katalog's own desktop UI does (`appkatalog uninstall` takes it then,
+  with App Katalog). A runtime installed by the person (`appkatalog
+  install codemodify.net/cef`) stays until they remove it.
+- **Update:** a runtime updates only to the newest version every
+  installed app's range allows (an update a range forbids is not offered);
+  an app whose new version needs a newer runtime updates it first (as
+  Install). Switching an app to a version whose need the active runtime
+  does not meet is refused, saying what it needs.
+- **App Katalog's own need** (its edition's): its desktop UI is fat on
+  linux/amd64 and ships without CEF; the daemon knows the runtime its GUI
+  needs (`main.GUIRuntime`, baked in by self-release.sh: `codemodify.net/cef
+  >=156.0.28`) and installs it, marked for others, as soon as a registry
+  lists it, so the person never installs it by hand. `EnsureEdition`
+  (4.2) starts that job, or gives the running one; `appkatalog setup` and
+  the GUI's first start ask for it and wait (the GUI then starts).
+- **The UIs:** a runtime is never in Run's menu and has no Open; the list
+  shows an installed runtime with the badges "Runtime" and "Needed by
+  <apps>" (Remove is not offered while anything needs it), and hides
+  runtimes not installed unless searched for; an app's details say what it
+  needs ("Needs CEF 156.0.28 or later, installed with it"). The CLI's
+  `list` and `info` say the same in words.
+- **The packager:** `appkatalog-packager runtime cef --cef DIR --version
+  V OUT` makes a CEF runtime's source folder from CEF's Release
+  distribution and fat-native's wrapper and helper (stripped, RUNPATH
+  `$ORIGIN`, CEF's LICENSE.txt and CREDITS.html in it), ready for `build`;
+  `build --no-cef` leaves CEF's files out of a fat app's archive (the
+  "slim" fat app) and refuses a source that does not require a runtime on
+  the platforms it left them out of.
+
 ## 3. Identity and trust
 
 Three layers (decision): **checksums always; publisher signatures; optional
@@ -1871,6 +1992,7 @@ office-calculator's calcapi. Calls:
 | `Pins()`, `Pin(dir, id, version)`, `Unpin(dir, id)` | folder pins (4.6) |
 | `Storage()`, `ClearCache()` | sizes, the download and picture cache |
 | `Doctor()` | checks: PATH, service, registries, disk space, clock |
+| `EnsureEdition()` | (2026-11-30) starts the installs of what App Katalog's own desktop UI needs here and has not (its runtime, 2.5, 1.1b), or gives the ones running; none when nothing is missing. Rows carry `runtime`, `needed_by`, `requires`; `Install` takes `for` (a runtime installed for an app), `Remove` takes `leaving` (`appkatalog uninstall`) |
 | `Remote...`, `Fleet...` | 4.4, 4.7 |
 
 **Events** (app-spec notifications; the newest-state channel for
@@ -2842,6 +2964,9 @@ publish; filled in: `{file}` too).
 | `registry remove <DIR> <app>@<v> [--force]` | drops the version (the owner, 2026-11-23): its manifest entry, the registry's own copies of its files (`files/<publisher>/<name>/<v>/`, what `add --host` put there) and any yank or revocation record of it; the next `registry build` publishes the index with its serial one higher, as after `add`. Not a yank and not a revocation: the version is simply gone; a client holding it keeps it (shown from its own records, no Withdrawn mark) and is offered the newest seq left. Refuses the only release left in one of its channels unless `--force`; the app's last release with `--force` removes its manifest (the app is no longer listed). Nothing in the format depends on a release, so nothing else refuses |
 | `registry build <DIR> --index-key FILE [--expiry 168h]` | writes index.json, listing.json and hash-named manifests; signs the index; to be run again before `expires` (a cron job; filled in: `--keyring FILE` takes the root-signed keyring) |
 | `registry init <DIR> <ID> --url URL` | makes the registry folder: registry.json |
+| `runtime cef OUT --cef DIR --api N [--app ID] [--platform P] [--no-strip]` | (2026-11-30, 2.5) makes the CEF runtime's source folder from CEF's Release files and fat-native's wrapper and helper: copied (links followed, the headers and build files left out), the wrapper's and helper's RUNPATH `$ORIGIN`, the libraries stripped (`strip --strip-unneeded`), CEF's LICENSE.txt and CREDITS.html in it; its release a runtime linked at `desktop-web/cef/<N>`. Then `build`, `sign`, `registry add` as any app |
+| `build --no-cef` | (2026-11-30, 2.5) a fat app shipped slim: CEF's files beside the program (the folder holding libcef: `cefFiles`, its `locales/`) left out of the archives; refused where the source requires no runtime |
+| `os-package --shared-runtime DIR` | (2026-11-30, 1.1b) App Katalog's own Linux packages: the fat GUI without CEF, the packages depending on what CEF's files need of the system |
 | `registry keyring <DIR> --root FILE --index PUB --approval PUB` | makes the keyring (filled in) |
 | `registry check <DIR or URL>` | verifies a registry as a client would, every manifest and signature, optionally every file's checksum (`--files`) |
 | `brand init\|build\|sign-config` | 8.5 |

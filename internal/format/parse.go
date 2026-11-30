@@ -5,6 +5,7 @@ import (
 	json "encoding/json/v2"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -363,6 +364,9 @@ func ParseManifest(data []byte, id string) (Parsed, error) {
 				return parsed, err
 			}
 		}
+		if len(parsed.Releases) > 0 && (parsed.Releases[0].Runtime == nil) != (release.Runtime == nil) {
+			return parsed, invalid(field+".runtime", "every release of a manifest is a runtime, or none")
+		}
 		parsed.Releases = append(parsed.Releases, release)
 	}
 	return parsed, nil
@@ -535,10 +539,17 @@ func CheckRelease(release Release, app AppRecord) error {
 			return invalid(field+".min_os", "%q is not numbers and dots", build.MinOS)
 		}
 	}
-	if err := checkCommands(release); err != nil {
+	if release.Runtime != nil {
+		if err := checkRuntime(release); err != nil {
+			return err
+		}
+	} else if err := checkCommands(release); err != nil {
 		return err
 	}
 	if err := checkLibraries(release); err != nil {
+		return err
+	}
+	if err := checkRequires(release); err != nil {
 		return err
 	}
 	if release.Media.Icon != nil {
@@ -754,6 +765,79 @@ func checkLibraries(release Release) error {
 				if !packageRule.MatchString(name) {
 					return invalid(libraryField+".packages."+manager, "%q is not a package's name", name)
 				}
+			}
+		}
+	}
+	return nil
+}
+
+// checkRuntime checks a runtime's release (spec 2.5): its links, and
+// nothing a person runs.
+func checkRuntime(release Release) error {
+	if len(release.Commands) > 0 {
+		return invalid("release.commands", "a runtime has none")
+	}
+	if len(release.Data) > 0 {
+		return invalid("release.data", "a runtime has none")
+	}
+	if len(release.Requires) > 0 {
+		return invalid("release.requires", "a runtime needs no other")
+	}
+	for where, link := range release.Runtime.Link {
+		field := "release.runtime.link." + where
+		if !known(GOOSes, where) && CheckPlatform(field, where) != nil {
+			return invalid(field, "%q is not an OS or a platform", where)
+		}
+		if err := CheckLink(field, link); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckLink checks a runtime's link: 1 to 4 "/"-separated elements, each
+// ^[a-z0-9][a-z0-9._-]{0,63}$, none "." or "..".
+func CheckLink(field, link string) error {
+	elements := strings.Split(link, "/")
+	if link == "" || len(elements) > 4 {
+		return invalid(field, "%q: 1 to 4 elements separated by /", link)
+	}
+	for _, element := range elements {
+		if !linkRule.MatchString(element) || strings.Trim(element, ".") == "" || strings.Contains(element, "..") {
+			return invalid(field, "%q: each element ^[a-z0-9][a-z0-9._-]{0,63}$, no .. in it", link)
+		}
+	}
+	return nil
+}
+
+var linkRule = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+
+// checkRequires checks a release's requirements: per OS or platform, 1
+// to 8 each, another entry's ID and a version range.
+func checkRequires(release Release) error {
+	for where, requires := range release.Requires {
+		field := "release.requires." + where
+		if !known(GOOSes, where) && CheckPlatform(field, where) != nil {
+			return invalid(field, "%q is not an OS or a platform", where)
+		}
+		if len(requires) == 0 || len(requires) > 8 {
+			return invalid(field, "1 to 8 requirements")
+		}
+		seen := map[string]bool{}
+		for i, requirement := range requires {
+			each := fmt.Sprintf("%s[%d]", field, i)
+			if err := CheckAppID(requirement.App); err != nil {
+				return fmt.Errorf("%s.app: %w", each, err)
+			}
+			if requirement.App == release.App {
+				return invalid(each+".app", "the release's own app")
+			}
+			if seen[requirement.App] {
+				return invalid(each+".app", "%q twice", requirement.App)
+			}
+			seen[requirement.App] = true
+			if _, err := ParseRange(requirement.Versions); err != nil {
+				return fmt.Errorf("%s.versions: %w", each, err)
 			}
 		}
 	}

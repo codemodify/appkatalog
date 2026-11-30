@@ -285,6 +285,47 @@ type Release struct {
 	// before an install and shows the command that installs them (spec
 	// 2.3, 5.1), never installing them itself.
 	SystemLibraries map[string][]Library `json:"system_libraries,omitempty"`
+	// Requires are the runtimes the release needs (spec 2.5), per OS or
+	// platform as SystemLibraries: installed first when missing.
+	Requires map[string][]Requirement `json:"requires,omitempty"`
+	// Runtime makes the release a runtime (spec 2.5): no commands, no
+	// data, no requires; nil for an app.
+	Runtime *Runtime `json:"runtime,omitempty"`
+}
+
+// Requirement is a runtime a release needs: its ID and the range of its
+// versions that serve (VersionRange's syntax; "" any).
+type Requirement struct {
+	App      string `json:"app"`
+	Versions string `json:"versions,omitempty"`
+}
+
+// Runtime is what makes a release a runtime: Link, per OS or platform
+// (the platform's first), is the path below the library place
+// (~/.local/lib, /usr/local/lib) the active version's folder is shown at.
+type Runtime struct {
+	Link map[string]string `json:"link,omitempty"`
+}
+
+// RequiresFor is the runtimes the release needs on goos/goarch: the
+// platform's list first, then the OS's.
+func (thisRef Release) RequiresFor(goos, goarch string) []Requirement {
+	if requires, ok := thisRef.Requires[goos+"/"+goarch]; ok {
+		return requires
+	}
+	return thisRef.Requires[goos]
+}
+
+// LinkFor is a runtime's link on goos/goarch, "" when it has none there
+// (or the release is no runtime).
+func (thisRef Release) LinkFor(goos, goarch string) string {
+	if thisRef.Runtime == nil {
+		return ""
+	}
+	if link, ok := thisRef.Runtime.Link[goos+"/"+goarch]; ok {
+		return link
+	}
+	return thisRef.Runtime.Link[goos]
 }
 
 // LibrariesFor is the system libraries the release needs on goos/goarch:
