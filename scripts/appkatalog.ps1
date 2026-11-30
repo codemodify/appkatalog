@@ -1,7 +1,7 @@
 # appkatalog's installer for Windows (the owner, 2026-11-25; spec 1.1a;
 # the readme's names):
 #
-#   irm https://appkatalog.net/appkatalog.ps1 | iex
+#   irm https://codemodify.net/appkatalog/appkatalog.ps1 | iex
 #
 # (a brand's, NAME.ps1 from its own downloads site, installs the brand's
 # edition, its registry baked in and locked)
@@ -21,10 +21,11 @@
 # again, it upgrades or repairs.
 #
 # Variables (for tests, mirrors and offline installs):
-#   APPKATALOG_BASE       the downloads site or folder: the files at its root, the
-#                         registry at registry/ (file:///C:/... or https://;
-#                         http:// only for 127.0.0.1 or localhost; default below)
-#   APPKATALOG_REGISTRY   appkatalog's registry (default: BASE/registry/)
+#   APPKATALOG_BASE       the downloads site or folder, the files at its root
+#                         (file:///C:/... or https://; http:// only for
+#                         127.0.0.1 or localhost; default below)
+#   APPKATALOG_REGISTRY   the registry added (default below: the plain edition's
+#                         directory, appkatalog.net's)
 #   APPKATALOG_NO_SERVICE, APPKATALOG_NO_PATH   set: setup --no-service, --no-path
 #   APPKATALOG_ARCH       this processor as given, not as found (tests)
 #
@@ -32,7 +33,7 @@
 
 # ---- written by scripts/self-release.sh for each release ----------------
 $VersionDefault = '0.0.0'
-$BaseDefault = 'https://appkatalog.net/'
+$BaseDefault = 'https://codemodify.net/appkatalog/'
 $RegistryDefault = 'https://appkatalog.net/registry/'
 $RegistryKey = ''
 $Edition = 'appkatalog'
@@ -187,7 +188,6 @@ function Install-Appkatalog {
 	$registry = $RegistryDefault
 	if ($env:APPKATALOG_BASE) {
 		$dl = $env:APPKATALOG_BASE
-		$registry = $env:APPKATALOG_BASE.TrimEnd('/') + '/registry/'
 	}
 	if ($env:APPKATALOG_REGISTRY) { $registry = $env:APPKATALOG_REGISTRY }
 	$dl = $dl.TrimEnd('/') + '/'

@@ -2,7 +2,7 @@
 # appkatalog's installer for Linux, FreeBSD and macOS (the owner, 2026-11-25
 # and 2026-11-26; spec 1.1a):
 #
-#   curl -fsSL https://appkatalog.net/appkatalog.sh | sh
+#   curl -fsSL https://codemodify.net/appkatalog/appkatalog.sh | sh
 #
 # (a brand's, NAME.sh from its own downloads site, installs the brand's
 # edition, its registry baked in and locked)
@@ -33,10 +33,11 @@
 # again when it was not there before. Run again, it upgrades or repairs.
 #
 # Variables (for tests, mirrors and offline installs):
-#   APPKATALOG_BASE       the downloads site or folder: the files at its root, the
-#                         registry at registry/ (file:// or https://; http://
-#                         only for 127.0.0.1 or localhost; default below)
-#   APPKATALOG_REGISTRY   appkatalog's registry (default: BASE/registry/)
+#   APPKATALOG_BASE       the downloads site or folder, the files at its root
+#                         (file:// or https://; http:// only for 127.0.0.1 or
+#                         localhost; default below)
+#   APPKATALOG_REGISTRY   the registry added (default below: the plain edition's
+#                         directory, appkatalog.net's)
 #   APPKATALOG_FORMAT     deb, rpm or pacman: this Linux's package as given
 #   APPKATALOG_NO_DEPS    set: pacman installs without its dependencies (-dd: a
 #                         machine that has them another way, or an offline test)
@@ -51,7 +52,7 @@ set -eu
 
 # ---- written by scripts/self-release.sh for each release ----------------
 VERSION_DEFAULT='0.0.0'
-BASE_DEFAULT='https://appkatalog.net/'
+BASE_DEFAULT='https://codemodify.net/appkatalog/'
 REGISTRY_DEFAULT='https://appkatalog.net/registry/'
 REGISTRY_KEY=''
 EDITION='appkatalog'
@@ -237,7 +238,7 @@ main() {
 	os=${here%-*} arch=${here#*-}
 	dl=$BASE_DEFAULT registry=$REGISTRY_DEFAULT
 	if [ -n "${APPKATALOG_BASE:-}" ]; then
-		dl=$APPKATALOG_BASE registry=${APPKATALOG_BASE%/}/registry/
+		dl=$APPKATALOG_BASE
 	fi
 	registry=${APPKATALOG_REGISTRY:-$registry}
 	dl=${dl%/}/
