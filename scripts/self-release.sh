@@ -74,9 +74,16 @@
 #   --cef DIR           the fat GUI's runtime for linux/amd64 (CEF's files with
 #                       fat-native's libchromium_webview.so and cwv_helper, built
 #                       on the oldest system to run it: desk's; and the CEF
-#                       distribution's LICENSE.txt and CREDITS.html, which the
-#                       packages carry in share/doc/<name>/cef/); without it
-#                       linux has the thin GUI
+#                       distribution's LICENSE.txt and CREDITS.html); without it
+#                       linux has the thin GUI. The GUI ships without CEF (spec
+#                       2.5, the owner 2026-11-30): CEF is a runtime of its own in
+#                       the registry (CEF_APP, appkatalog-packager runtime cef,
+#                       with its licences), which the edition's app requires on
+#                       linux/amd64 and its daemon installs (main.GUIRuntime);
+#                       the OS packages depend on CEF's system libraries
+#   --cef-version V     the CEF runtime's version (default 156.0.28, CEF's own)
+#   --cef-api N         its wrapper's API version, its link desktop-web/cef/N
+#                       (default 6)
 #   --mac-team ID       the Developer ID team that signs the macOS packages: the
 #                       install script's pkgutil check (macOS without Homebrew's
 #                       OpenSSL) then requires it
@@ -100,7 +107,7 @@ REPO=$(cd "$(dirname "$0")/.." && pwd)
 CAP=${CAPPED:-$HOME/go/src/goframework.io/tools/capped.sh}
 VERSION= KEYS= PKEYS= NEWKEYS= OUT=$REPO/out/release FROM= CEF= PACKAGES=1 BRAND=
 PLATFORMS="linux/amd64 linux/arm64 freebsd/amd64 freebsd/arm64 openbsd/amd64 openbsd/arm64 netbsd/amd64 netbsd/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64"
-BASE_URL= REGISTRY_URL= MAC_TEAM= DKEYS= DIRECTORY_URL=https://appkatalog.net/registry/
+BASE_URL= REGISTRY_URL= MAC_TEAM= DKEYS= DIRECTORY_URL=https://appkatalog.net/registry/ CEF_VERSION=156.0.28 CEF_API=6
 while [ $# -gt 0 ]; do
 	case $1 in
 	--version) VERSION=$2; shift 2 ;;
@@ -116,6 +123,8 @@ while [ $# -gt 0 ]; do
 	--platforms) PLATFORMS=$(printf '%s' "$2" | tr ',' ' '); shift 2 ;;
 	--from) FROM=$2; shift 2 ;;
 	--cef) CEF=$2; shift 2 ;;
+	--cef-version) CEF_VERSION=$2; shift 2 ;;
+	--cef-api) CEF_API=$2; shift 2 ;;
 	--no-packages) PACKAGES=; shift ;;
 	--mac-team) MAC_TEAM=$2; shift 2 ;;
 	-h | --help) sed -n '2,/^set -eu/p' "$0" | sed '$d'; exit 0 ;;
@@ -234,6 +243,15 @@ if [ -n "$BRAND" ] && [ "$ROOT" != "$REGISTRY_ROOT" ]; then
 	fail "--brand: the config's registry root key is not KEYS' root.pub: the registry would not verify"
 fi
 
+# the CEF runtime (spec 2.5): the publisher's, in the edition's registry
+CEF_APP=$PUBLISHER_ID/cef
+if [ -n "$CEF" ]; then
+	CEF=$(cd "$CEF" && pwd)
+	for f in libcef.so libchromium_webview.so cwv_helper LICENSE.txt CREDITS.html; do
+		[ -f "$CEF/$f" ] || fail "--cef $CEF: no $f (CEF's files, fat-native's wrapper and helper, the distribution's LICENSE.txt and CREDITS.html: they ship with CEF)"
+	done
+fi
+
 # os_name: the readme's name of an os (macos for darwin)
 os_name() { if [ "$1" = darwin ]; then echo macos; else echo "$1"; fi; }
 
@@ -252,6 +270,8 @@ for p in $PLATFORMS; do
 		# the plain edition's daemon knows the directory and follows it (spec 2.4): App Katalog's
 		# own registry (codemodify.net's) is listed there, its self-update found through it
 		[ "${each%%:*}" != daemon ] || [ -n "$BRAND" ] || GOB_X="-X main.DefaultRegistryURL=$DEFAULT_URL -X main.DefaultRegistryRoot=$DEFAULT_ROOT"
+		# its desktop UI's runtime (spec 2.5): the daemon installs it where the GUI is fat
+		[ "${each%%:*}" != daemon ] || [ "$os/$arch" != linux/amd64 ] || [ -z "$CEF" ] || GOB_X="${GOB_X:-} -X main.GUIRuntime=$CEF_APP@>=$CEF_VERSION"
 		gob "$os" "$arch" "./${each%%:*}" "$bin/${each#*:}$e"
 	done
 	GOB_X=
@@ -260,59 +280,8 @@ for p in $PLATFORMS; do
 	linux/amd64)
 		if [ -n "$CEF" ]; then
 			[ "$(go env GOOS)/$(go env GOARCH)" = linux/amd64 ] || fail "the fat GUI (cgo) is built on linux/amd64"
+			# the fat GUI, slim: CEF is the shared runtime (spec 2.5), never beside it
 			gob "$os" "$arch" ./gui "$bin/appkatalog-gui" fat 1
-			[ -f "$CEF/libcef.so" ] && [ -f "$CEF/libchromium_webview.so" ] && [ -f "$CEF/cwv_helper" ] ||
-				fail "--cef $CEF: no libcef.so, libchromium_webview.so and cwv_helper there"
-			# CEF's notices ship with it: the BSD licenses of CEF and Chromium (LICENSE.txt) and the
-			# third parties' credits (CREDITS.html), from the distribution the runtime is made of
-			[ -f "$CEF/LICENSE.txt" ] && [ -f "$CEF/CREDITS.html" ] ||
-				fail "--cef $CEF: no LICENSE.txt and CREDITS.html (CEF's distribution's, the same version): they ship with CEF"
-			mkdir -p "$W/notices-$os-$arch"
-			cp "$CEF/LICENSE.txt" "$CEF/CREDITS.html" "$W/notices-$os-$arch/"
-			mkdir -p "$W/runtime-$os-$arch"
-			for f in "$CEF"/*; do
-				case $(basename "$f") in
-				include | libcef_dll | cmake | bazel | WORKSPACE | *.txt | *.html | *.bazel | *.bazelrc | .bazelversion | MODULE.bazel | tests | appk* | e2e | wlpointer) ;;
-				*) cp -RL "$f" "$W/runtime-$os-$arch/" ;;
-				esac
-			done
-			# fat-native's wrapper and helper find libcef.so beside them ($ORIGIN),
-			# not in the build machine's CEF folder their RUNPATH names (no patchelf
-			# needed: the string is rewritten in place, it only gets shorter)
-			for elf in libchromium_webview.so cwv_helper; do
-				python3 -I - "$W/runtime-$os-$arch/$elf" <<'PY' >>"$LOG" 2>&1 || fail "setting $elf's RUNPATH to \$ORIGIN (see $LOG)"
-import struct, sys
-path = sys.argv[1]
-data = bytearray(open(path, "rb").read())
-assert data[:4] == b"\x7fELF" and data[4] == 2 and data[5] == 1, "a 64-bit little-endian ELF"
-shoff, = struct.unpack_from("<Q", data, 0x28)
-shentsize, shnum, shstrndx = struct.unpack_from("<HHH", data, 0x3A)
-sections = [struct.unpack_from("<IIQQQQIIQQ", data, shoff + i * shentsize) for i in range(shnum)]
-dynamic = next(s for s in sections if s[1] == 6)  # SHT_DYNAMIC
-dynstr = sections[dynamic[6]]  # its sh_link
-done = 0
-for at in range(dynamic[4], dynamic[4] + dynamic[5], 16):
-    tag, value = struct.unpack_from("<qQ", data, at)
-    if tag in (15, 29):  # DT_RPATH, DT_RUNPATH
-        start = dynstr[4] + value
-        end = data.index(0, start)
-        assert end - start >= len("$ORIGIN"), "a RUNPATH shorter than $ORIGIN"
-        data[start:end] = b"$ORIGIN".ljust(end - start, b"\0")
-        done += 1
-open(path, "wb").write(data)
-print(path, "RUNPATH $ORIGIN" if done else "no RUNPATH")
-PY
-			done
-			# CEF's minimal Release distribution ships its libraries unstripped (libcef.so
-			# 1.48 GB with its debug information): stripped for shipping, as CEF leaves to
-			# the distributor; the dynamic symbols and the RUNPATH stay
-			command -v strip >/dev/null 2>&1 || fail "no strip (binutils): the CEF runtime is shipped stripped"
-			for elf in "$W/runtime-$os-$arch"/*.so "$W/runtime-$os-$arch"/*.so.* "$W/runtime-$os-$arch/cwv_helper" "$W/runtime-$os-$arch/chrome-sandbox"; do
-				[ -f "$elf" ] || continue
-				head -c 4 "$elf" | grep -q 'ELF' || continue
-				strip --strip-unneeded "$elf" >>"$LOG" 2>&1 || fail "strip $elf (see $LOG)"
-			done
-			cp -RL "$W/runtime-$os-$arch/." "$bin/"
 		else
 			say "linux/amd64: no --cef: the thin GUI (WebKitGTK)"
 			gob "$os" "$arch" ./gui "$bin/appkatalog-gui" thin
@@ -336,6 +305,8 @@ cmd() { # name main
 		"$1" "${2:+\"main\":true,}" "$1" "$1" "$1" "$1" "$1" "$1"
 }
 gui_cmd=1
+requires=
+[ -z "$CEF" ] || requires='"requires": {"linux/amd64": [{"app": "'$CEF_APP'", "versions": ">='$CEF_VERSION'"}]},'
 cat >"$SOURCE/appkatalog-app.json" <<EOF
 {
   "kind": "appkatalog/source",
@@ -352,6 +323,7 @@ cat >"$SOURCE/appkatalog-app.json" <<EOF
   "platforms": [$platforms_json],
   "dist": "dist/{os}-{arch}",
   "format": {"*": "tar.xz", "windows": "zip"},
+  $requires
   "commands": [$(cmd appkatalog main),$(cmd appk),$(cmd appkatalogd),$(cmd appkatalog-tui),$(cmd appkatalog-wui)${gui_cmd:+,$(cmd appkatalog-gui)}]
 }
 EOF
@@ -372,6 +344,25 @@ if [ -z "$FROM" ]; then
 		fail "registry init (see $LOG)"
 	"$K" registry keyring "$R/registry" --root "$KEYS/root.key" --index "$INDEX" ${APPROVAL:+--approval "$APPROVAL"} >>"$LOG" 2>&1 ||
 		fail "registry keyring (see $LOG)"
+fi
+# the CEF runtime beside it, once per version (a --from registry may have it)
+if [ -n "$CEF" ]; then
+	have=$(python3 -I -c 'import json,sys
+try: m=json.load(open(sys.argv[1]))
+except OSError: print(""); sys.exit()
+print(" ".join(v["release"]["version"] for v in m.get("versions", [])))' "$R/registry/apps/$PUBLISHER_ID/cef.json")
+	case " $have " in
+	*" $CEF_VERSION "*) say "registry: $CEF_APP $CEF_VERSION is there already" ;;
+	*)
+		CEF_SEQ="--seq 1"
+		[ -z "$have" ] || CEF_SEQ="--registry $R/registry"
+		("$K" runtime cef "$W/cef-src" --cef "$CEF" --api "$CEF_API" --app "$CEF_APP" --publisher "$PUBLISHER_NAME" &&
+			"$K" build --version "$CEF_VERSION" $CEF_SEQ "$W/cef-src" && "$K" sign --key "$PKEYS/publisher.key" "$W/cef-src/out/$CEF_VERSION" &&
+			"$K" verify "$W/cef-src/out/$CEF_VERSION" --proof "$PKEYS/proof.json" &&
+			"$K" registry add "$R/registry" "$W/cef-src/out/$CEF_VERSION" --proof "$PKEYS/proof.json" --host) >>"$LOG" 2>&1 ||
+			fail "the CEF runtime (see $LOG)"
+		say "registry: the CEF runtime $CEF_APP $CEF_VERSION (link desktop-web/cef/$CEF_API) added" ;;
+	esac
 fi
 ("$K" registry add "$R/registry" "$SOURCE/out/$VERSION" --proof "$PKEYS/proof.json" --host &&
 	"$K" registry build "$R/registry" --index-key "$KEYS/index.key" &&
@@ -397,7 +388,8 @@ if [ -n "$PACKAGES" ]; then
 		for f in appkatalogd appkatalog appkatalog-shim appkatalog-tui appkatalog-wui appkatalog-gui; do
 			[ ! -f "$SOURCE/dist/$os-$arch/bin/$f$e" ] || cp "$SOURCE/dist/$os-$arch/bin/$f$e" "$progs/"
 		done
-		[ ! -d "$W/runtime-$os-$arch" ] || runtime="--runtime $W/runtime-$os-$arch --notices $W/notices-$os-$arch"
+		# the fat GUI ships without CEF: the packages depend on what CEF needs of the system
+		[ "$os/$arch" != linux/amd64 ] || [ -z "$CEF" ] || runtime="--shared-runtime $CEF"
 		[ -z "$BRAND" ] || brand="--brand $BRAND"
 		[ ! -d "$W/brand/icons" ] || brand="$brand --icons $W/brand/icons" # a brand with no logo: appkatalog's mark
 		for f in $formats; do

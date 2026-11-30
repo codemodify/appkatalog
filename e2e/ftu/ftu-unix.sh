@@ -326,9 +326,10 @@ if [ "$METHOD" = package ]; then
 	if [ -n "$XDISPLAY" ] && [ $XWIN = 1 ] && [ -x "$prefix/bin/appkatalog-gui" ]; then
 		as "nohup appkatalog-gui >/tmp/ftu-akgui.log 2>&1 &"
 		i=0
-		while ! windows | grep -q 'App Katalog' && [ $i -lt 60 ]; do sleep 1; i=$((i + 1)); done
-		if windows | grep -q 'App Katalog'; then ok "install appkatalog: its first start (the GUI from the menu): the window App Katalog"; else
-			bad "install appkatalog: its first start: no App Katalog window in 60 s: $(windows | tr '\n' ' ' | cut -c1-200) $(tail -n 5 /tmp/ftu-akgui.log | tr '\n' ' ' | cut -c1-300)"
+		# the fat GUI's first start fetches its web engine first (spec 2.5: CEF, the shared runtime)
+		while ! windows | grep -q 'App Katalog' && [ $i -lt 600 ]; do sleep 1; i=$((i + 1)); done
+		if windows | grep -q 'App Katalog'; then ok "install appkatalog: its first start (the GUI from the menu): the window App Katalog after $i s$(grep -q 'getting its web engine' /tmp/ftu-akgui.log 2>/dev/null && echo ', its web engine (CEF) fetched first')"; else
+			bad "install appkatalog: its first start: no App Katalog window in 600 s: $(windows | tr '\n' ' ' | cut -c1-200) $(tail -n 5 /tmp/ftu-akgui.log | tr '\n' ' ' | cut -c1-300)"
 		fi
 		sleep 3
 		shot "appkatalog-first-start"
@@ -363,6 +364,77 @@ else
 	check "registry: the suite registry added by hand instead (as Settings' Add does)" as "appkatalog registry add $SUITE_URL/ --key $(cat "$ROOT/suite-root.pub")"
 fi
 check "registry: the suite's apps are found (appkatalog search hello world: the merged search)" as "appkatalog list | grep -q codemodify.net/"
+
+# ---- 1b. the shared CEF (spec 2.5): App Katalog's fat GUI ships without CEF, one CEF on the machine ----
+cefs() { # the CEF libraries on the machine, but the gate's own files
+	find / -xdev \( -path /proc -o -path "$ROOT" \) -prune -o -name libcef.so -print 2>/dev/null
+}
+maps_cef() { # pattern: a process of the person matching it maps the shared runtime's libcef.so
+	for p in $(upids "$1"); do grep -q "/\.appkatalog/apps/$CEF_APP/[^/]*/libcef\.so" "/proc/$p/maps" 2>/dev/null && return 0; done
+	return 1
+}
+if [ -f "$ROOT/fattest.txt" ]; then
+	FAT_APP=$(sed -n 1p "$ROOT/fattest.txt") CEF_APP=$(sed -n 2p "$ROOT/fattest.txt")
+	CEFPLACE=$UHOME/.local/lib/desktop-web/cef
+	i=0
+	until as "appkatalog list --installed" 2>/dev/null | grep -q "^$CEF_APP " || [ $i -ge 600 ]; do sleep 5; i=$((i + 5)); done
+	if as "appkatalog list --installed" 2>/dev/null | grep -q "^$CEF_APP "; then
+		ok "cef: the CEF runtime installed for App Katalog's GUI, nothing by hand ($(as "appkatalog list --installed" | grep "^$CEF_APP " | tr -s ' ' | cut -c1-160))"
+	else
+		bad "cef: no CEF runtime ($CEF_APP) installed in 10 minutes: $(as 'appkatalog list --installed' 2>&1 | tail -n 6 | tr '\n' ' ' | cut -c1-400)"
+	fi
+	api=$(ls "$CEFPLACE" 2>/dev/null | head -n 1)
+	target=$(readlink "$CEFPLACE/$api" 2>/dev/null)
+	case $target in
+	"$UHOME/.appkatalog/apps/$CEF_APP/"*) ok "cef: shown where fat apps look, ~/.local/lib/desktop-web/cef/$api -> ${target#$UHOME/}" ;;
+	*) bad "cef: ~/.local/lib/desktop-web/cef/${api:-?} is '${target:-nothing}', not the runtime's folder" ;;
+	esac
+	n=$(cefs | wc -l | tr -d ' ')
+	if [ "$n" = 1 ] && cefs | grep -q "^$UHOME/.appkatalog/apps/$CEF_APP/"; then ok "cef: one libcef.so on the machine, the runtime's (App Katalog's package carries none)"
+	else bad "cef: $n libcef.so on the machine: $(cefs | sed "s|^$UHOME|~|" | tr '\n' ' ' | cut -c1-300)"; fi
+	if [ -n "$XDISPLAY" ] && [ $XWIN = 1 ]; then
+		if ! windows | grep -q 'App Katalog'; then
+			as "nohup appkatalog-gui >/tmp/ftu-akgui.log 2>&1 &"
+			i=0
+			while ! windows | grep -q 'App Katalog' && [ $i -lt 120 ]; do sleep 1; i=$((i + 1)); done
+		fi
+		i=0
+		while ! maps_cef appkatalog-gui && [ $i -lt 30 ]; do sleep 1; i=$((i + 1)); done
+		if windows | grep -q 'App Katalog' && maps_cef appkatalog-gui; then ok "cef: App Katalog's GUI runs on the shared CEF (its window; libcef.so mapped from ~/.appkatalog/apps/$CEF_APP/)"
+		else bad "cef: App Katalog's GUI does not run on the shared CEF: windows $(windows | tr '\n' ' ' | cut -c1-120), $(tail -n 4 /tmp/ftu-akgui.log 2>/dev/null | tr '\n' ' ' | cut -c1-300)"; fi
+	else
+		notrun "cef: App Katalog's GUI on the shared CEF: no display in this VM"
+	fi
+	check "cef: the second fat app's registry added (fat.test, the gate's own)" as "appkatalog registry add file://$ROOT/fattest/ --key $(cat "$ROOT/fattest-root.pub")"
+	jobs_before=$(as "appkatalog list --installed" 2>/dev/null | grep -c "^$CEF_APP ")
+	check "cef: $FAT_APP installed (a fat app shipped without CEF, needing it)" as "appkatalog install $FAT_APP"
+	n=$(cefs | wc -l | tr -d ' ')
+	if [ "$n" = 1 ] && [ "$jobs_before" = 1 ]; then ok "cef: $FAT_APP reuses it, no second copy (one libcef.so on the machine)"
+	else bad "cef: after $FAT_APP, $n libcef.so on the machine: $(cefs | sed "s|^$UHOME|~|" | tr '\n' ' ' | cut -c1-300)"; fi
+	if as "appkatalog info $FAT_APP" 2>/dev/null | grep -q "^needs .*CEF"; then ok "cef: $FAT_APP's details say what it needs ($(as "appkatalog info $FAT_APP" | grep '^needs' | cut -c1-120))"
+	else bad "cef: appkatalog info $FAT_APP says nothing of CEF"; fi
+	if [ -n "$XDISPLAY" ] && [ $XWIN = 1 ]; then
+		as "$ROOT/ftu-run $FAT_APP gui" >/dev/null 2>&1
+		i=0
+		while ! { windows | grep -q 'Fat Hello' && maps_cef fat-hello; } && [ $i -lt 60 ]; do sleep 1; i=$((i + 1)); done
+		if windows | grep -q 'Fat Hello' && maps_cef fat-hello; then ok "cef: $FAT_APP's window shows, on the same CEF (libcef.so mapped from ~/.appkatalog/apps/$CEF_APP/)"
+		else bad "cef: $FAT_APP: window $(windows | grep -c 'Fat Hello'), its CEF $(maps_cef fat-hello && echo shared || echo 'not the shared one')"; fi
+		shot "cef-fat-hello"
+		pkill -u "$U" -f fat-hello 2>/dev/null
+		sleep 2
+	else
+		notrun "cef: $FAT_APP's window: no display in this VM"
+	fi
+	check "cef: $FAT_APP removed" as "appkatalog remove $FAT_APP"
+	if as "appkatalog list --installed" 2>/dev/null | grep -q "^$CEF_APP .*needed by App Katalog" && [ -n "$(cefs)" ]; then
+		ok "cef: the runtime stays, App Katalog's GUI needs it ($(as "appkatalog list --installed" | grep "^$CEF_APP " | tr -s ' ' | cut -c1-160))"
+	else bad "cef: the runtime after $FAT_APP's removal: $(as "appkatalog list --installed" 2>&1 | grep "$CEF_APP" | cut -c1-200)"; fi
+	if out=$(as "appkatalog remove $CEF_APP" 2>&1); then bad "cef: removing the runtime App Katalog's GUI needs was not refused"
+	else ok "cef: removing it by hand is refused ($(echo "$out" | tail -n 1 | cut -c1-160))"; fi
+	as "appkatalog registry remove fat.test" >/dev/null 2>&1
+else
+	note "cef: no fat GUI on this system (thin): the shared CEF is Linux amd64's"
+fi
 
 # ---- 2. each app: install, Run (GUI and daemon), Terminal, Browser, system libraries ----
 app_step() { # id gui tui wui daemon libs
@@ -612,6 +684,10 @@ sleep 1
 check "uninstall appkatalog: appkatalog uninstall (the person's part: apps, service, PATH, folders)" as "appkatalog uninstall" ||
 	note "uninstall appkatalog: the CLI that ran: $(as 'command -v appkatalog; appkatalog --version; ls -l $(command -v appkatalog)' 2>&1 | tr '\n' ' ' | cut -c1-300); the edition's copies: $(ls -d $UHOME/.appkatalog/apps/*/* 2>/dev/null | tr '\n' ' ' | cut -c1-200)"
 check "uninstall appkatalog: the OS package removed ($PM$([ "$METHOD" = script ] && echo '; the script installed it'))" remove_package
+if [ -f "$ROOT/fattest.txt" ]; then
+	if [ ! -e "$UHOME/.local/lib/desktop-web" ] && [ -z "$(cefs)" ]; then ok "uninstall appkatalog: the CEF runtime gone with the last app needing it, App Katalog (no libcef.so, no ~/.local/lib/desktop-web)"
+	else bad "uninstall appkatalog: the CEF runtime left: $(cefs | sed "s|^$UHOME|~|" | tr '\n' ' ') $(ls -d "$UHOME/.local/lib/desktop-web" 2>/dev/null)"; fi
+fi
 sleep 2
 for p in Xvfb openbox; do pkill -u "$U" -x $p 2>/dev/null; done
 sleep 1

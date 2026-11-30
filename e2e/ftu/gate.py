@@ -241,6 +241,62 @@ def make_keys(packager, keys, publisher, name):
         (keys / f"{each}.pub").write_text(made.splitlines()[0] + "\n")
 
 
+# the second fat app (spec 2.5): fat.test/fat-hello, desktop-web fat shipped
+# without CEF (build --no-cef), needing codemodify.net/cef, in a registry of
+# its own (fat.test, throwaway keys) the VM reads from ROOT/fattest/: test
+# tooling, never on a site
+FAT_APP, FAT_REGISTRY, CEF_APP, CEF_RANGE = "fat.test/fat-hello", "fat.test", "codemodify.net/cef", ">=156.0.28"
+FAT_PLATFORM = "linux/amd64"
+
+
+def fat_registry(out):
+    """The fat test app's registry, made once (out/fattest/registry)."""
+    target = out / "fattest" / "registry"
+    if (target / "index.json").exists():
+        return target
+    packager = packager_bin(out)
+    keys = out / "keys" / "fattest"
+    make_keys(packager, keys, FAT_REGISTRY, "Fat test")
+    src = out / "fattest" / "src"
+    shutil.rmtree(src, ignore_errors=True)
+    bin_dir = src / "dist" / "linux-amd64" / "bin"
+    bin_dir.mkdir(parents=True)
+    done = run([str(CAPPED), *go_env({"GOOS": "linux", "GOARCH": "amd64", "CGO_ENABLED": "1"}), "go", "build", "-trimpath", "-tags", "fat",
+                "-ldflags", "-s -w", "-o", str(bin_dir / "fat-hello"), "./e2e/ftu/fathello"], cwd=str(REPO), timeout=1800)
+    if done.returncode != 0:
+        raise RuntimeError(f"fat-hello: {done.stderr[-400:]}")
+    # a fat build's CEF beside it, as a developer's dist/ has it: build --no-cef leaves it out
+    (bin_dir / "libcef.so").write_bytes(b"not CEF: left out by build --no-cef\n")
+    (bin_dir / "locales").mkdir()
+    (bin_dir / "locales" / "en-US.pak").write_bytes(b"left out\n")
+    source = {"kind": "appkatalog/source", "schema": 1, "app": FAT_APP,
+              "publisher": {"name": {"en": "Fat test"}, "url": f"https://{FAT_REGISTRY}"},
+              "title": {"en": "Fat Hello"}, "summary": {"en": "A fat desktop-web app needing the shared CEF (the gate's)"},
+              "channels": ["stable"], "platforms": [FAT_PLATFORM], "dist": "dist/{os}-{arch}", "format": {"*": "tar.xz"},
+              "commands": [{"name": "fat-hello", "main": True, "ui": "gui", "path": {"linux": "bin/fat-hello"}}],
+              "requires": {FAT_PLATFORM: [{"app": CEF_APP, "versions": CEF_RANGE}]}}
+    (src / "appkatalog-app.json").write_text(json.dumps(source, indent=1))
+    pk(packager, "build", "--version", V1, "--seq", 1, "--no-cef", src)
+    pk(packager, "sign", "--key", keys / "publisher.key", src / "out" / V1)
+    url = f"file://{SYSTEMS['desk']['root']}/fattest/"
+    shutil.rmtree(target, ignore_errors=True)
+    pk(packager, "registry", "init", target, FAT_REGISTRY, "--url", url, "--name", "Fat test")
+    pk(packager, "registry", "keyring", target, "--root", keys / "root.key", "--index", (keys / "index.pub").read_text().strip(),
+       "--approval", (keys / "approval.pub").read_text().strip())
+    pk(packager, "registry", "add", target, src / "out" / V1, "--proof", keys / "proof.json", "--host")
+    pk(packager, "registry", "build", target, "--index-key", keys / "index.key")
+    return target
+
+
+def fat_bundle(out, system, target):
+    """The fat test registry into a Linux amd64 system's bundle."""
+    if SYSTEMS[system]["platform"] != FAT_PLATFORM:
+        return
+    shutil.copytree(fat_registry(out), target / "fattest")
+    (target / "fattest-root.pub").write_text((out / "keys" / "fattest" / "root.pub").read_text())
+    (target / "fattest.txt").write_text(f"{FAT_APP}\n{CEF_APP}\n")
+
+
 def site_url(system):
     spec = SYSTEMS[system]
     if spec["unix"]:
@@ -434,6 +490,7 @@ def bundle(out, system, apps):
     shutil.copy(tool, target / tool.name)
     shutil.copy(HERE / "xwd2png.py", target / "xwd2png.py")
     shutil.copy(HERE / ("ftu-unix.sh" if spec["unix"] else "ftu-windows.ps1"), target)
+    fat_bundle(out, system, target)
     return pack_bundle(out, system, target), staged
 
 
@@ -470,6 +527,7 @@ def live_bundle(out, system, apps):
     shutil.copy(tool, target / tool.name)
     shutil.copy(HERE / "xwd2png.py", target / "xwd2png.py")
     shutil.copy(HERE / ("ftu-unix.sh" if spec["unix"] else "ftu-windows.ps1"), target)
+    fat_bundle(out, system, target)
     return pack_bundle(out, system, target), ""
 
 

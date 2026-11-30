@@ -1268,6 +1268,50 @@ upload (the clients don't cache). After the first upload check with
 - **The w11 3-hour hang (2026-11-29), found and fixed:** the CLI's `follow` (cli/jobs.go) polled a dead daemon connection forever, ignoring errors, when the link to appkatalogd ended mid-job (daemon restart or crash, or 10 s of missed pings, likely a VM stall under host load). 26bbf4d: follow reconnects (3 tries), follows a job still running to its end, else exits 1 with the reason; each poll capped at 30 s; setup/uninstall's daemon calls capped at 2 min; `link.Done/Err`. Reproduced deterministically by e2e/follow_unix_test.go (FIFO-held download, daemon SIGSTOP 12 s or killed); both pass with the fix. 0ad3142: gate.py's Windows watchdog saves jobs, processes and logs to shots/<system>-<method>/stall/ after 30 min with no step ended. w11 package x2 with the fix: 215 ok, 1 FAIL (R420, secretvault's Browser).
 - **secretvault Run (Browser) (2026-11-29):** framework R420 (webui opens its sign-in page by the .html association, not the browser; w11 shows "Open with" once office-documents registers .html; BSD /tmp runtime folder unchecked). Gate checks the local page strictly (c96ad9f). Being fixed in the framework.
 
+## The shared CEF (the owner, 2026-11-30: CEF an independent package through App Katalog)
+Design: docs/spec.md 2.5 (runtimes and dependencies) and 1.1b (App
+Katalog's own GUI, the bootstrap); framework: goframework R422
+(desktop-web 7e5e3af, f10b8a0: guide.md "A shared CEF").
+- **Places** (desktop-web looks there when a fat program carries no CEF
+  and says nothing of its own): `<library place>/desktop-web/cef/<API>`,
+  `<API>` the wrapper's API version (6), the user's `~/.local/lib` first
+  (`%USERPROFILE%\.local\lib`), then `/usr/local/lib`, `/usr/lib`
+  (`%ProgramFiles%\lib`). App Katalog installs a runtime like an app into
+  `~/.appkatalog/apps/codemodify.net/cef/<version>/` and links the active
+  version there (the system daemon: /opt/appkatalog and /usr/local/lib).
+- **Format:** release `runtime: {link: {<os|platform>: path}}` (no
+  commands, data or requires; a manifest all runtimes or none); release
+  `requires: {<os|platform>: [{app, versions}]}`, ranges `>=156.0.28`,
+  `>=1 <2` (internal/format/versions.go). Daemon: internal/service/runtimes.go
+  (install first as a job of its own, auto-marked; removed with the last
+  app needing it; refused while needed; updates only within every range;
+  the link renamed over atomically, never over anything not ours);
+  `EnsureEdition` and main.GUIRuntime (`codemodify.net/cef@>=156.0.28`,
+  self-release.sh); Row `runtime`, `needed_by`, `requires`; InstallRequest
+  `for`, RemoveRequest `leaving` (uninstall). UIs: badges "Runtime",
+  "Needed by ..." (page, TUI), Remove not offered while needed, runtimes not
+  installed listed only when searched for, details "Needs CEF 156.0.28 or
+  later, installed with it ...". CLI list/info say the same.
+- **Packager:** `runtime cef OUT --cef DIR --api 6` (stripped, RUNPATH
+  $ORIGIN, LICENSE.txt and CREDITS.html in it), `build --no-cef`,
+  `os-package --shared-runtime DIR` (the packages depend on CEF's system
+  libraries, carry none of it). self-release.sh `--cef DIR [--cef-version
+  156.0.28] [--cef-api 6]`: the GUI slim, `codemodify.net/cef` built and
+  added to the edition's registry once per version, App Katalog's release
+  requiring it on linux/amd64, the daemon baked with GUIRuntime.
+- **Bootstrap:** setup (the install scripts) waits for the runtime; the
+  GUI's start without CEF asks the daemon and waits (standard error says
+  so); the daemon fetches it after each refresh. Why not an OS package of
+  CEF: spec 1.1b.
+- **Gate:** e2e/ftu `1b. the shared CEF` (Linux amd64 systems): the
+  runtime installed for App Katalog with nothing by hand, its link, one
+  libcef.so on the machine, App Katalog's GUI mapping it, a second fat app
+  (e2e/ftu/fathello, `fat.test/fat-hello` from the gate's own registry
+  fat.test, built `--no-cef`) installed with no second copy, its window on
+  the same CEF, removed with the runtime kept (App Katalog needs it),
+  removing the runtime by hand refused; after `appkatalog uninstall` no
+  libcef.so and no ~/.local/lib/desktop-web.
+
 ## Next steps
 0. For the next release (the owner, 2026-11-21): system requirements
    declared in the manifest (media-player-video's daemon needs libmpv on
