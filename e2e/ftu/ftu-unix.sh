@@ -246,11 +246,11 @@ for other in $(ls /home 2>/dev/null); do
 		note "setup: $other (an earlier round's user) ended for this round" ;;
 	esac
 done
-packages() { # the system's installed packages, a name a line
+packages() { # the system's installed packages, "name version" a line (a package upgraded counts as changed)
 	case $PM in
-	dpkg) dpkg-query -W -f '${Package}\n' ;;
-	pacman) pacman -Qq ;;
-	pkg) pkg query %n ;;
+	dpkg) dpkg-query -W -f '${Package} ${Version}\n' ;;
+	pacman) pacman -Q ;;
+	pkg) pkg query '%n %v' ;;
 	esac 2>/dev/null | sort
 }
 package_files() { # name: its files
@@ -272,12 +272,14 @@ if [ "$U" = root ]; then
 fi
 newuser
 # the person's web browser is the stand-in: webui's open page goes to the https handler (system-open's
-# WebPage, R420: the x-scheme-handler/https desktop entry, else $BROWSER), never through xdg-open
-mkdir -p "$UHOME/.local/share/applications" "$UHOME/.config"
+# WebPage, R420: the x-scheme-handler/https desktop entry, else $BROWSER), never through xdg-open; its
+# entry in the system's folder (XDG_DATA_DIRS' /usr/local/share), so that the person's applications
+# folder stays App Katalog's alone (a mimeinfo.cache made for the stand-in would stay after it)
+mkdir -p /usr/local/share/applications "$UHOME/.config"
 printf '[Desktop Entry]\nType=Application\nName=ftu browser\nExec=%s %%u\nMimeType=x-scheme-handler/http;x-scheme-handler/https;\n' \
-	"$STANDIN/xdg-open" >"$UHOME/.local/share/applications/ftu-browser.desktop"
+	"$STANDIN/xdg-open" >/usr/local/share/applications/ftu-browser.desktop
 printf '[Default Applications]\nx-scheme-handler/http=ftu-browser.desktop\nx-scheme-handler/https=ftu-browser.desktop\n' >"$UHOME/.config/mimeapps.list"
-[ "$U" = root ] || chown -R "$U" "$UHOME/.local" "$UHOME/.config"
+[ "$U" = root ] || chown -R "$U" "$UHOME/.config"
 packages >"$ROOT/packages-before.txt"
 scan "$ROOT/base.txt"
 
@@ -619,9 +621,18 @@ scan "$ROOT/after.txt"
 # (~/.local/share/applications, the icon theme's) are said as a note
 # the system packages the person installed on App Katalog's word (libmpv's) are theirs, not App Katalog's
 packages | comm -13 "$ROOT/packages-before.txt" - >"$ROOT/packages-new.txt"
-[ ! -s "$ROOT/packages-new.txt" ] || note "uninstall appkatalog: system packages the person installed during the round (kept, theirs): $(tr '\n' ' ' <"$ROOT/packages-new.txt" | cut -c1-200)"
-while read -r p; do package_files "$p"; done <"$ROOT/packages-new.txt" | sed 's|/$||' | sort -u >"$ROOT/packages-new-files.txt"
+[ ! -s "$ROOT/packages-new.txt" ] || note "uninstall appkatalog: system packages the person installed or upgraded during the round (kept, theirs; Arch's libmpv a partial upgrade): $(cut -d' ' -f1 "$ROOT/packages-new.txt" | tr '\n' ' ' | cut -c1-200)"
+while read -r p v; do package_files "$p"; done <"$ROOT/packages-new.txt" | sed 's|/$||' | sort -u >"$ROOT/packages-new-files.txt"
 comm -13 "$ROOT/base.txt" "$ROOT/after.txt" | comm -23 - "$ROOT/packages-new-files.txt" | grep -v "^/usr/lib/python3/dist-packages/.*__pycache__\|\.pyc$" | grep -v "^$UHOME/\.cache\|^$UHOME/\.lesshst\|^$UHOME/\.local/state\|^$UHOME/\.Xauthority\|^/etc/sudoers.d/$U\|^$UHOME/\.config/chromium\|^$UHOME/\.config/pulse\|^$UHOME/\.pki\|^$UHOME/\.config/xdg-terminals\.list$" >"$ROOT/left-all.txt"
+# what the packages the person installed wrote by their install hooks, outside any home (owned by no
+# package: shared-mime-info's database, fontconfig's links, desktop-file-utils' system caches,
+# ldconfig's links): the person's install, not App Katalog's; said as a note
+if [ -s "$ROOT/packages-new.txt" ]; then
+	hooks="^/usr/share/mime/\|^/usr/local/share/mime/\|^/etc/fonts/conf\.d/\|^/usr\(/local\)\?/share/applications/\(mimeinfo\|intent\)\.cache$\|^/usr/lib/lib[^/]*\.so[.0-9]*$"
+	n=$(grep -c "$hooks" "$ROOT/left-all.txt")
+	[ "$n" = 0 ] || note "uninstall appkatalog: $n paths the person's system packages' install hooks wrote (system MIME database, fontconfig, desktop caches), theirs"
+	grep -v "$hooks" "$ROOT/left-all.txt" >"$ROOT/left-hooks.txt"; mv "$ROOT/left-hooks.txt" "$ROOT/left-all.txt"
+fi
 : >"$ROOT/left.txt"
 : >"$ROOT/left-empty.txt"
 while IFS= read -r path; do

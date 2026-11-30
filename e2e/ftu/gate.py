@@ -488,7 +488,7 @@ def site_hook(system):
 # Katalog gives installs offline
 PREPARE = {
     "desk": "export DEBIAN_FRONTEND=noninteractive; apt-get update -q >/dev/null 2>&1; apt-get install -y -q --reinstall --download-only libmpv2 >/dev/null 2>&1; apt-get install -y -q --download-only yt-dlp >/dev/null 2>&1; ls /var/cache/apt/archives/libmpv2_*.deb",
-    "arch": "pacman -Sw --noconfirm mpv >/dev/null 2>&1; ls /var/cache/pacman/pkg/mpv-*.pkg.tar.zst",
+    "arch": "pacman -Syw --noconfirm mpv >/dev/null 2>&1; ls /var/cache/pacman/pkg/mpv-*.pkg.tar.zst",
     "fbsd": "env ASSUME_ALWAYS_YES=yes pkg fetch -y -d mpv >/dev/null 2>&1; ls /var/cache/pkg/mpv-*.pkg",
 }
 
