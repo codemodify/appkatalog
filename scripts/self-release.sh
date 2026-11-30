@@ -10,7 +10,8 @@
 #
 # writes OUT/<version>/ (OUT: out/release by default):
 #   downloads/   what the downloads site serves at its root (appkatalog's:
-#                https://appkatalog.net/; a brand's: --base-url), the owner's
+#                https://codemodify.net/appkatalog/, its publisher's site;
+#                a brand's: --base-url), the owner's
 #                names (2026-11-26): NAME-<os>-<arch>.<ext>, the latest version at
 #                that fixed name (a plain copy: any static host), and its dated
 #                copy NAME-<version>-<os>-<arch>.<ext> beside it; NAME is
@@ -24,10 +25,10 @@
 #                                      matching OS package
 #                each with FILE.sha256 and FILE.ed25519 (the publisher key's
 #                signature: appkatalog-packager download-verify checks it)
-#   registry/    what BASE/registry/ serves: the edition's registry with its
-#                own app (codemodify.net/appkatalog: App Katalog is
-#                published by codemodify.net; appkatalog.net only lists and
-#                hosts; a brand's self_app) at
+#   registry/    what BASE/registry/ serves: the publisher's registry with
+#                the edition's own app (codemodify.net/appkatalog in
+#                codemodify.net's registry, which the suite's apps join; a
+#                brand's self_app in the brand's), its self-update's, at
 #                <version> (and every earlier version of --from's), signed;
 #                the registry's files keep their versioned names
 #   well-known/appkatalog.json   the publisher's proof file (appkatalog's:
@@ -39,9 +40,13 @@
 # kept offline), index.key, index.pub, approval.key, approval.pub. The
 # publisher's keys, publisher.key (it signs the releases and the
 # downloads), publisher.pub and proof.json (its proof file), are in
-# --publisher-keys (default KEYS): for appkatalog's own edition
-# make-real-keys.sh's codemodify.net/ folder, KEYS its appkatalog.net/
-# (the owner, 2026-11-29: appkatalog.net publishes nothing). --new-keys
+# --publisher-keys (default KEYS): for appkatalog's own edition both are
+# make-real-keys.sh's codemodify.net/ folder. The directory (the plain
+# edition: appkatalog.net's registry, only the discovery index of the
+# publishers, hosting nothing; the owner, 2026-11-30) is baked into
+# appkatalogd as its default registry and added by the install scripts:
+# --directory-keys gives its root.pub (make-real-keys.sh's appkatalog.net/);
+# without it the edition's own registry is baked instead. --new-keys
 # makes throwaway ones in both first; the real keys are the owner's to make
 # (README.txt has the commands). No key's secret part is ever printed.
 #
@@ -53,14 +58,19 @@
 #   --brand DIR         a brand folder (appkatalog-packager brand init/sign-config):
 #                       its edition, its self_app, its locked registry (the
 #                       signed config's first; its root key KEYS' root.pub)
-#   --base-url URL      the downloads site (default https://appkatalog.net/;
+#   --base-url URL      the downloads site (default https://codemodify.net/appkatalog/;
 #                       required with --brand); the scripts pull from it
-#   --registry-url URL  default BASE/registry/ (a brand: its config's)
+#   --registry-url URL  the publisher's registry, the edition's own app in it
+#                       (default BASE/registry/; a brand: its config's)
+#   --directory-keys DIR  the plain edition's directory registry's keys (its
+#                       root.pub): baked in and added by the scripts
+#   --directory-url URL   its URL (default https://appkatalog.net/registry/)
 #   --out DIR           default out/release
 #   --platforms LIST    os/arch,... (default the 12: linux, freebsd, openbsd,
 #                       netbsd, darwin, windows on amd64 and arm64)
 #   --from DIR          an earlier OUT/<version>: its registry continues
-#                       (its versions kept, this one added, seq the next)
+#                       (its versions kept, this one added, seq the next); a
+#                       registry only made (init, keyring) starts it
 #   --cef DIR           the fat GUI's runtime for linux/amd64 (CEF's files with
 #                       fat-native's libchromium_webview.so and cwv_helper, built
 #                       on the oldest system to run it: desk's); without it
@@ -88,7 +98,7 @@ REPO=$(cd "$(dirname "$0")/.." && pwd)
 CAP=${CAPPED:-$HOME/go/src/goframework.io/tools/capped.sh}
 VERSION= KEYS= PKEYS= NEWKEYS= OUT=$REPO/out/release FROM= CEF= PACKAGES=1 BRAND=
 PLATFORMS="linux/amd64 linux/arm64 freebsd/amd64 freebsd/arm64 openbsd/amd64 openbsd/arm64 netbsd/amd64 netbsd/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64"
-BASE_URL= REGISTRY_URL= MAC_TEAM=
+BASE_URL= REGISTRY_URL= MAC_TEAM= DKEYS= DIRECTORY_URL=https://appkatalog.net/registry/
 while [ $# -gt 0 ]; do
 	case $1 in
 	--version) VERSION=$2; shift 2 ;;
@@ -98,6 +108,8 @@ while [ $# -gt 0 ]; do
 	--brand) BRAND=$2; shift 2 ;;
 	--base-url) BASE_URL=$2; shift 2 ;;
 	--registry-url) REGISTRY_URL=$2; shift 2 ;;
+	--directory-keys) DKEYS=$2; shift 2 ;;
+	--directory-url) DIRECTORY_URL=$2; shift 2 ;;
 	--out) OUT=$2; shift 2 ;;
 	--platforms) PLATFORMS=$(printf '%s' "$2" | tr ',' ' '); shift 2 ;;
 	--from) FROM=$2; shift 2 ;;
@@ -117,7 +129,7 @@ if [ -n "$BRAND" ]; then
 	[ -f "$BRAND/brand.json" ] && [ -f "$BRAND/config.signed.json" ] || fail "--brand $BRAND: no brand.json and config.signed.json (appkatalog-packager brand init, sign-config)"
 	[ -n "$BASE_URL" ] || fail "--brand: give --base-url, the brand's downloads site"
 fi
-BASE_URL=${BASE_URL:-https://appkatalog.net/}
+BASE_URL=${BASE_URL:-https://codemodify.net/appkatalog/}
 case $BASE_URL in */) ;; *) BASE_URL=$BASE_URL/ ;; esac
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
@@ -169,11 +181,13 @@ if [ -n "$BRAND" ]; then
 	gob "$(go env GOOS)" "$(go env GOARCH)" ./packager "$W/appkatalog-packager-branded"
 	K=$W/appkatalog-packager-branded
 else
-	# App Katalog is published by codemodify.net, like the suite's apps;
-	# appkatalog.net only lists and hosts (the owner, 2026-11-29)
-	BRAND_ID= APP=codemodify.net/appkatalog EDITION=appkatalog REGISTRY_ID=appkatalog.net REGISTRY_ROOT=
-	PUBLISHER_NAME=codemodify REGISTRY_HOME=https://appkatalog.net
+	# App Katalog is published by codemodify.net, like the suite's apps, in
+	# codemodify.net's registry; appkatalog.net is only the directory, the
+	# discovery index of publishers, hosting nothing (the owner, 2026-11-30)
+	BRAND_ID= APP=codemodify.net/appkatalog EDITION=appkatalog REGISTRY_ID=codemodify.net REGISTRY_ROOT=
+	PUBLISHER_NAME=codemodify REGISTRY_HOME=https://codemodify.net
 	REGISTRY_URL=${REGISTRY_URL:-${BASE_URL}registry/}
+	[ -z "$DKEYS" ] || { [ -f "$DKEYS/root.pub" ] || fail "--directory-keys $DKEYS: no root.pub"; }
 fi
 case $REGISTRY_URL in */) ;; *) REGISTRY_URL=$REGISTRY_URL/ ;; esac
 PUBLISHER_ID=${APP%%/*}
@@ -207,6 +221,13 @@ PUBLISHER=$(head -n 1 "$PKEYS/publisher.pub")
 ROOT=$(head -n 1 "$KEYS/root.pub")
 INDEX=$(head -n 1 "$KEYS/index.pub")
 APPROVAL=$(head -n 1 "$KEYS/approval.pub" 2>/dev/null || true)
+# the registry baked into the plain edition's daemon and added by its install scripts: the
+# directory where --directory-keys gives it, else the edition's own registry
+DEFAULT_URL=$REGISTRY_URL DEFAULT_ROOT=$ROOT
+if [ -n "$DKEYS" ] && [ -z "$BRAND" ]; then
+	case $DIRECTORY_URL in */) ;; *) DIRECTORY_URL=$DIRECTORY_URL/ ;; esac
+	DEFAULT_URL=$DIRECTORY_URL DEFAULT_ROOT=$(head -n 1 "$DKEYS/root.pub")
+fi
 if [ -n "$BRAND" ] && [ "$ROOT" != "$REGISTRY_ROOT" ]; then
 	fail "--brand: the config's registry root key is not KEYS' root.pub: the registry would not verify"
 fi
@@ -226,8 +247,9 @@ for p in $PLATFORMS; do
 	say "building for $os/$arch"
 	for each in daemon:appkatalogd cli:appkatalog shim:appkatalog-shim tui:appkatalog-tui wui:appkatalog-wui; do
 		GOB_X=
-		# the plain edition's daemon knows its own registry and follows its directory (spec 2.4)
-		[ "${each%%:*}" != daemon ] || [ -n "$BRAND" ] || GOB_X="-X main.DefaultRegistryURL=$REGISTRY_URL -X main.DefaultRegistryRoot=$ROOT"
+		# the plain edition's daemon knows the directory and follows it (spec 2.4): App Katalog's
+		# own registry (codemodify.net's) is listed there, its self-update found through it
+		[ "${each%%:*}" != daemon ] || [ -n "$BRAND" ] || GOB_X="-X main.DefaultRegistryURL=$DEFAULT_URL -X main.DefaultRegistryRoot=$DEFAULT_ROOT"
 		gob "$os" "$arch" "./${each%%:*}" "$bin/${each#*:}$e"
 	done
 	GOB_X=
@@ -272,6 +294,15 @@ for at in range(dynamic[4], dynamic[4] + dynamic[5], 16):
 open(path, "wb").write(data)
 print(path, "RUNPATH $ORIGIN" if done else "no RUNPATH")
 PY
+			done
+			# CEF's minimal Release distribution ships its libraries unstripped (libcef.so
+			# 1.48 GB with its debug information): stripped for shipping, as CEF leaves to
+			# the distributor; the dynamic symbols and the RUNPATH stay
+			command -v strip >/dev/null 2>&1 || fail "no strip (binutils): the CEF runtime is shipped stripped"
+			for elf in "$W/runtime-$os-$arch"/*.so "$W/runtime-$os-$arch"/*.so.* "$W/runtime-$os-$arch/cwv_helper" "$W/runtime-$os-$arch/chrome-sandbox"; do
+				[ -f "$elf" ] || continue
+				head -c 4 "$elf" | grep -q 'ELF' || continue
+				strip --strip-unneeded "$elf" >>"$LOG" 2>&1 || fail "strip $elf (see $LOG)"
 			done
 			cp -RL "$W/runtime-$os-$arch/." "$bin/"
 		else
@@ -377,16 +408,16 @@ fi
 
 # ---- the install scripts, the version, URLs and keys written in ---------------------
 PEM=$("$K" key pem --key "$PKEYS/publisher.key")
-REGISTRY_KEY=$ROOT
+REGISTRY_KEY=$DEFAULT_ROOT
 [ -z "$BRAND" ] || REGISTRY_KEY= # a brand's registry is baked in, locked: not added
 sed -e "s|^VERSION_DEFAULT=.*|VERSION_DEFAULT='$VERSION'|" -e "s|^BASE_DEFAULT=.*|BASE_DEFAULT='$BASE_URL'|" \
-	-e "s|^REGISTRY_DEFAULT=.*|REGISTRY_DEFAULT='$REGISTRY_URL'|" -e "s|^REGISTRY_KEY=.*|REGISTRY_KEY='$REGISTRY_KEY'|" \
+	-e "s|^REGISTRY_DEFAULT=.*|REGISTRY_DEFAULT='$DEFAULT_URL'|" -e "s|^REGISTRY_KEY=.*|REGISTRY_KEY='$REGISTRY_KEY'|" \
 	-e "s|^EDITION=.*|EDITION='$EDITION'|" -e "s|^NAME=.*|NAME='$NAME'|" \
 	-e "s|^PUBLISHER_ID=.*|PUBLISHER_ID='$PUBLISHER_ID'|" -e "s|^PUBLISHER_KEY=.*|PUBLISHER_KEY='$PUBLISHER'|" \
 	-e "s|^MAC_TEAM=''|MAC_TEAM='$MAC_TEAM'|" "$REPO/scripts/appkatalog.sh" |
 	PEM=$PEM awk '/^PUBLISHER_PEM=/ { printf "PUBLISHER_PEM='"'"'%s'"'"'\n", ENVIRON["PEM"]; skip = 1; next } skip && /^-----END/ { skip = 0; next } !skip' >"$D/$NAME.sh"
 sed -e "s|^\$VersionDefault = .*|\$VersionDefault = '$VERSION'|" -e "s|^\$BaseDefault = .*|\$BaseDefault = '$BASE_URL'|" \
-	-e "s|^\$RegistryDefault = .*|\$RegistryDefault = '$REGISTRY_URL'|" -e "s|^\$RegistryKey = .*|\$RegistryKey = '$REGISTRY_KEY'|" \
+	-e "s|^\$RegistryDefault = .*|\$RegistryDefault = '$DEFAULT_URL'|" -e "s|^\$RegistryKey = .*|\$RegistryKey = '$REGISTRY_KEY'|" \
 	-e "s|^\$Edition = .*|\$Edition = '$EDITION'|" -e "s|^\$PackageName = .*|\$PackageName = '$NAME'|" \
 	-e "s|^\$PublisherId = .*|\$PublisherId = '$PUBLISHER_ID'|" -e "s|^\$PublisherKey = .*|\$PublisherKey = '$PUBLISHER'|" "$REPO/scripts/appkatalog.ps1" >"$D/$NAME.ps1"
 chmod 755 "$D/$NAME.sh"
@@ -417,8 +448,11 @@ Check a download (the publisher key $PUBLISHER_ID $PUBLISHER):
   appkatalog-packager download-verify FILE --key $PUBLISHER
   (or: sha256sum -c FILE.sha256, and openssl as $NAME.sh does)
 
-The registry: $REGISTRY_ID, root key $ROOT
+The registry: $REGISTRY_ID, root key $ROOT, the edition's own app in it (its self-update's)
   appkatalog registry add $REGISTRY_URL --key $ROOT   (a brand's edition has it baked in)
+The registry baked into appkatalogd and added by the scripts: $DEFAULT_URL, root key $DEFAULT_ROOT
+  (the plain edition: the directory, which lists $REGISTRY_ID's registry; publish $REGISTRY_ID's
+  proof file naming it, and list it there: appkatalog-packager registry directory-add)
 
 The keys used: the registry's $KEYS, the publisher's $PKEYS (throwaway unless
 the owner's; scripts/make-real-keys.sh makes the real ones). Made once on an
