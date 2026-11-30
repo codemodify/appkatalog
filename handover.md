@@ -1118,6 +1118,48 @@ the suite's registry and the one proof file.
   Fixed by it: 8839517 (FreeBSD's curl reads only /etc/ssl/certs: the test
   CA by its hash). Not run: desk (the install-gate agent's), the Mac (no
   local HTTPS there: against the live site only), the live site itself.
+- **The full local HTTPS pass (2026-11-29/30, all apps, both methods):** a
+  clean `live.py build` (OUT live2) at appkatalog 588099d's code (with
+  26bbf4d, 0ad3142, c96ad9f) and the workspace with R420 (system-open
+  752be57, app-plugin 1182866, vfs-source-disk 563d57c) and system-open
+  72d33ce (the D-Bus autolaunch); w11 from the pass before, at 909de50 (the
+  fixes since are Unix-only). The table: see "Final table" below.
+  Fixed on the way (gate only): b244e95 (the stand-in is the person's web
+  browser: R420's WebPage runs the x-scheme-handler/https entry, else
+  $BROWSER, never xdg-open; dpkg's lock waited for around libmpv on desk),
+  588099d (Arch's `pacman -Sw mpv` failed online: the image's sync
+  databases are of 11-14/15 and the mirrors no longer have those files:
+  `-Syw` in the snapshot; packages compared by name and version; the
+  person's packages' install hooks outside the home a note; the stand-in's
+  entry in /usr/local/share/applications, as its mimeinfo.cache stayed in
+  the person's folder on fbsd). Found for the framework: fbsd's
+  ~/.dbus/session-bus/<id>-61 after secretvault's open page (xdg-utils'
+  dbus-send autolaunching a bus: system-open 72d33ce, checked here: gone);
+  R421 (arch: ~/.local/share/applications/intent.cache stays,
+  system-desktop-entries/freedesktop.go:282 removes mimeinfo.cache only;
+  filed, goframework b217b9f). The fbsd prepare (`pkg fetch mpv`) did not
+  time out in this pass (three runs, "yes" each time).
+  The Mac: reachable again (macOS 15.8.1) but not run: its .pkg method
+  needs sudo's password (the owner's, on stdin), and a local HTTPS run there
+  would trust a test CA in the System keychain and change /etc/hosts on the
+  owner's Mac (Go verifies through the keychain there; no per-process way):
+  the Mac is checked against the live site.
+  **Final table** (OUT live2/summary.txt holds only this pass):
+
+  | system | method | ok | FAIL | notrun |
+  |---|---|---|---|---|
+  | desk | package | 223 | 0 | 0 |
+  | desk | script | 222 | 0 | 0 |
+  | arch | package | 196 | 1 (R421) | 0 |
+  | arch | script | 195 | 1 (R421) | 0 |
+  | fbsd | package | 196 | 0 | 0 |
+  | fbsd | script | 195 | 0 | 0 |
+  | w11 | package | 216 | 0 | 0 |
+  | w11 | script | 218 | 0 | 0 |
+  | mac | pkg | not run (sudo's password; no local HTTPS on the owner's Mac) | | |
+
+  Not run, said in the summary: linux/arm64, windows/arm64, darwin/arm64
+  (no machine), Fedora's .rpm (no VM).
 - **Waiting on the owner:** the SSH alias `appkatalog-live` in
   ~/.ssh/config (key-based, BatchMode), rsync on the server, the two web
   roots (passed as arguments until given), HTTPS for appkatalog.net and
