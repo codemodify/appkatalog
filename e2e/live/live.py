@@ -11,7 +11,9 @@ the files replaced at the same version, and the run repeated until clean.
 
 --out (default $LIVE_OUT, else out/live in this repository; a scratch
 folder, never committed) holds: keys/ (THROWAWAY keys, 0600: the real ones
-come for the final build; never printed), work/ (self-release.sh's staging,
+come for the final build; never printed; kept across builds, and with them
+the proof file the owner publishes: only --new-keys makes new ones, the old
+moved aside to keys.old-<time>), work/ (self-release.sh's staging,
 the suite registry, the apps' builds), site/appkatalog.net/ and
 site/codemodify.net/ (what each web root serves), manifest.json and
 manifest.txt (every file: site, path, size, sha256), site-apps.json (the apps
@@ -183,6 +185,10 @@ def build(out, args):
     (out / "tools/host/appkatalog-packager").unlink(missing_ok=True)
     packager = gate.packager_bin(out)
     keys = out / "keys"
+    if args.new_keys and keys.exists():
+        aside = out / f"keys.old-{time.strftime('%Y%m%d-%H%M%S')}"
+        keys.rename(aside)
+        say(f"--new-keys: the old throwaway keys moved aside to {aside.name}; new ones made")
     # codemodify.net: the one publisher (App Katalog's and the suite's) and its registry;
     # appkatalog.net: only its directory registry's keys, no publisher
     gate.make_keys(packager, keys / "suite", SUITE_SITE, "codemodify")
@@ -200,14 +206,29 @@ def build(out, args):
     gate.pk(packager, "registry", "init", pre / "registry", SUITE_SITE, "--url", SUITE_URL, "--name", "codemodify", "--home", f"https://{SUITE_SITE}")
     gate.pk(packager, "registry", "keyring", pre / "registry", "--root", suite_keys / "root.key", "--index",
             (suite_keys / "index.pub").read_text().strip(), "--approval", (suite_keys / "approval.pub").read_text().strip())
+    # the finished proof is made once and kept: it is published (codemodify.net, and the owner's
+    # copy in github.com/codemodify/wellknown), so a rebuild never changes it; it is made again
+    # only with the keys (--new-keys), and a build that would make another one stops
     publisher = keys / "publisher"  # self-release.sh's --publisher-keys
-    shutil.rmtree(publisher, ignore_errors=True)
-    publisher.mkdir(mode=0o700)
-    for name in ("publisher.key", "publisher.pub", "proof.json"):
-        shutil.copy2(suite_keys / name, publisher / name)
+    fresh = work / "proof-fresh"
+    shutil.rmtree(fresh, ignore_errors=True)
+    fresh.mkdir(mode=0o700)
+    shutil.copy2(suite_keys / "proof.json", fresh / "proof.json")
+    gate.pk(packager, "key", "proof", fresh / "proof.json", "--also", ALSO)
+    gate.pk(packager, "registry", "proof", pre / "registry", "--proof", fresh / "proof.json")
+    if not (publisher / "proof.json").exists():
+        publisher.mkdir(mode=0o700, exist_ok=True)
+        for name in ("publisher.key", "publisher.pub"):
+            shutil.copy2(suite_keys / name, publisher / name)
+        shutil.copy2(fresh / "proof.json", publisher / "proof.json")
+        report.append("ok   the proof file made (kept from now on; --new-keys makes another)")
+    elif (publisher / "proof.json").read_bytes() != (fresh / "proof.json").read_bytes():
+        fail("the proof file this build would make differs from the kept one (keys/publisher/proof.json, "
+             "the published one): the registry's URL or root changed? build with --new-keys to make and publish a new one")
+    else:
+        report.append("ok   the proof file kept (byte for byte the published one)")
+    shutil.rmtree(fresh)
     proof = publisher / "proof.json"
-    gate.pk(packager, "key", "proof", proof, "--also", ALSO)
-    gate.pk(packager, "registry", "proof", pre / "registry", "--proof", proof)
 
     # App Katalog: self-release.sh for every platform into codemodify.net's registry (--from the
     # one just made), its downloads for https://codemodify.net/appkatalog/, appkatalog.net's
@@ -656,6 +677,7 @@ def main():
     parser.add_argument("--cef", help="build: the fat GUI's relocatable runtime for linux/amd64 (self-release.sh --cef)")
     parser.add_argument("--no-app-build", action="store_true", help="build: keep the suite apps' dist/ as built")
     parser.add_argument("--native", action="store_true", help="build: media-player-video's daemon on each system (gate.py --native)")
+    parser.add_argument("--new-keys", action="store_true", help="build: new throwaway keys (the old ones moved aside): a new proof to publish")
     parser.add_argument("--ak-version", default=AK_VERSION)
     parser.add_argument("--app-version", default=APP_VERSION)
     parser.add_argument("--self-release-flag", action="append", default=[], help="build: passed on to self-release.sh (repeated)")
