@@ -36,7 +36,7 @@ type prepared struct {
 }
 
 // prepare reads everything the source names, as Check and Build both do.
-func prepare(ctx context.Context, dir string, platforms []string) (prepared, error) {
+func prepare(ctx context.Context, dir string, platforms []string, noCEF bool) (prepared, error) {
 	var result prepared
 	source, err := ReadSource(dir)
 	if err != nil {
@@ -95,6 +95,17 @@ func prepare(ctx context.Context, dir string, platforms []string) (prepared, err
 		if err != nil {
 			return result, fmt.Errorf("%s (%s): %w", source.DistFolder(platform), platform, err)
 		}
+		if noCEF {
+			slim, left := withoutCEF(content)
+			if left > 0 {
+				goos, goarch, _ := strings.Cut(platform, "/")
+				release := format.Release{Requires: source.Requires}
+				if len(release.RequiresFor(goos, goarch)) == 0 {
+					return result, refuse("requires", "%s: CEF's files left out (--no-cef) but no runtime required there: the app would find no CEF", platform)
+				}
+			}
+			content = slim
+		}
 		if err := checkCommands(source.Commands, platform, content); err != nil {
 			return result, err
 		}
@@ -114,7 +125,7 @@ func Check(dir string) error {
 	if err != nil {
 		return err
 	}
-	made, err := prepare(ctx, dir, source.Platforms)
+	made, err := prepare(ctx, dir, source.Platforms, false)
 	if err != nil {
 		return err
 	}
@@ -170,6 +181,10 @@ type BuildOptions struct {
 	// Published defaults to now (UTC, to the second); it is also the
 	// archives' file time.
 	Published time.Time
+	// NoCEF leaves CEF's files out of the archives (a fat app shipped
+	// slim, spec 2.5): those of the folder holding libcef and its
+	// locales/; the source must require a runtime where it left them out.
+	NoCEF bool
 }
 
 // Built is a build's result.
@@ -235,7 +250,7 @@ func Build(ctx context.Context, options BuildOptions) (Built, error) {
 	if err != nil {
 		return built, err
 	}
-	made, err := prepare(ctx, options.Dir, platforms)
+	made, err := prepare(ctx, options.Dir, platforms, options.NoCEF)
 	if err != nil {
 		return built, err
 	}

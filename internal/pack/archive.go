@@ -352,3 +352,53 @@ func checkCommands(commands []format.Command, platform string, content tree) err
 	}
 	return nil
 }
+
+// cefFiles are the files of a CEF runtime beside a fat program (CEF's
+// Release distribution's and fat-native's), on Linux and Windows.
+var cefFiles = []string{
+	"libcef.so", "libchromium_webview.so", "cwv_helper", "chrome-sandbox", "libEGL.so", "libGLESv2.so",
+	"libvk_swiftshader.so", "libvulkan.so.1", "vk_swiftshader_icd.json",
+	"libcef.dll", "chromium_webview.dll", "cwv_helper.exe", "chrome_elf.dll", "d3dcompiler_47.dll", "dxcompiler.dll",
+	"dxil.dll", "libEGL.dll", "libGLESv2.dll", "vk_swiftshader.dll", "vulkan-1.dll", "bootstrap.exe", "bootstrapc.exe",
+	"icudtl.dat", "resources.pak", "chrome_100_percent.pak", "chrome_200_percent.pak",
+	"v8_context_snapshot.bin", "snapshot_blob.bin",
+}
+
+// withoutCEF is a dist tree without CEF's files: in each folder holding
+// libcef.so or libcef.dll, the files cefFiles names and its locales/
+// folder; the count left out.
+func withoutCEF(content tree) (tree, int) {
+	folders := map[string]bool{}
+	for _, one := range content.items {
+		if base := path.Base(one.path); one.kind == vfs.FileKind && (base == "libcef.so" || base == "libcef.dll") {
+			folders[path.Dir(one.path)] = true
+		}
+	}
+	if len(folders) == 0 {
+		return content, 0
+	}
+	var kept tree
+	left := 0
+	for _, one := range content.items {
+		dir := path.Dir(one.path)
+		cef := folders[dir] && slices.Contains(cefFiles, path.Base(one.path))
+		for folder := range folders {
+			locales := path.Join(folder, "locales")
+			if folder == "." {
+				locales = "locales"
+			}
+			if one.path == locales || strings.HasPrefix(one.path, locales+"/") {
+				cef = true
+			}
+		}
+		if cef {
+			left++
+			continue
+		}
+		kept.items = append(kept.items, one)
+		if one.kind == vfs.FileKind {
+			kept.unpacked += one.size
+		}
+	}
+	return kept, left
+}

@@ -33,6 +33,7 @@ type buildFlags struct {
 	Registry  string `flagName:"registry" flagDescription:"a registry folder whose manifest of the app gives the sequence number"`
 	Out       string `flagName:"out" flagDescription:"the output folder (default DIR/out)"`
 	Platforms string `flagName:"platforms" flagDescription:"the platforms to build, repeated or comma-separated (default the source's)"`
+	NoCEF     bool   `flagName:"no-cef" flagDescription:"a fat app shipped slim: CEF's files left out (the folder holding libcef, its locales/); the source requires the CEF runtime there (spec 2.5)"`
 	Dir       string `argName:"dir" flagDefault:"." flagDescription:"the developer's folder"`
 }
 
@@ -253,7 +254,17 @@ var lists = map[string][]string{
 }
 
 // parents are the commands that only hold others.
-var parents = map[string]bool{"key": true, "registry": true, "store": true, "brand": true}
+var parents = map[string]bool{"key": true, "registry": true, "store": true, "brand": true, "runtime": true}
+
+type runtimeCEFFlags struct {
+	CEF       string `flagName:"cef" flagRequired:"true" flagDescription:"CEF's Release files (resources beside libcef), fat-native's wrapper and cwv_helper built against them, LICENSE.txt and CREDITS.html"`
+	API       int    `flagName:"api" flagRequired:"true" flagDescription:"the wrapper's API version (cwv_api_version): the link desktop-web/cef/<API>"`
+	App       string `flagName:"app" flagDefault:"codemodify.net/cef" flagDescription:"the runtime's ID"`
+	Publisher string `flagName:"publisher" flagDescription:"the publisher's name (default its ID)"`
+	Platform  string `flagName:"platform" flagDefault:"linux/amd64" flagDescription:"the platform the files are for"`
+	NoStrip   bool   `flagName:"no-strip" flagDescription:"keep the libraries' debug information"`
+	Out       string `argName:"out" flagRequired:"true" flagDescription:"the source folder to make (empty or new)"`
+}
 
 // newCLI is the command tree; handlers write to out.
 func newCLI(out io.Writer) (*cliflags.Command, error) {
@@ -406,7 +417,22 @@ func newCLI(out io.Writer) (*cliflags.Command, error) {
 	); err != nil {
 		return nil, err
 	}
-	if err := root.AddGroup("Keys and registries", key, reg, storeGroup, brandGroup); err != nil {
+	runtimeGroup := &cliflags.Command{Name: "runtime", Description: "Make a runtime's source folder (spec 2.5): what apps need and nobody runs"}
+	if err := runtimeGroup.AddCommand(
+		command("cef", "Make the CEF runtime's source folder: CEF and fat-native's wrapper, stripped, RUNPATH $ORIGIN, its licences; then build, sign and add it as any app (OUT --cef DIR --api N)",
+			runtimeCEFFlags{}, func(flags any) error {
+				f := flags.(runtimeCEFFlags)
+				if err := pack.CEFRuntime(pack.CEFRuntimeOptions{CEF: f.CEF, Out: f.Out, App: f.App, Publisher: f.Publisher, API: f.API, Platform: f.Platform, NoStrip: f.NoStrip}); err != nil {
+					return err
+				}
+				fmt.Fprintf(out, "%s: the runtime %s (link desktop-web/cef/%d), next: %s build --version <CEF's version> %s\n", f.Out, f.App, f.API, name, f.Out)
+				return nil
+			},
+			name+" runtime cef cef-src --cef /opt/gfcef/run --api 6 && "+name+" build --version 156.0.28 cef-src"),
+	); err != nil {
+		return nil, err
+	}
+	if err := root.AddGroup("Keys and registries", key, reg, storeGroup, brandGroup, runtimeGroup); err != nil {
 		return nil, err
 	}
 	if err := root.AddGroup("appkatalog itself", osPackageCommand(out)); err != nil {
@@ -518,7 +544,9 @@ func buildOptions(dir, version, channel, platforms, out, registryDir string, seq
 }
 
 func buildApp(ctx context.Context, out io.Writer, flags buildFlags) error {
-	built, err := pack.Build(ctx, buildOptions(flags.Dir, flags.Version, flags.Channel, flags.Platforms, flags.Out, flags.Registry, flags.Seq))
+	options := buildOptions(flags.Dir, flags.Version, flags.Channel, flags.Platforms, flags.Out, flags.Registry, flags.Seq)
+	options.NoCEF = flags.NoCEF
+	built, err := pack.Build(ctx, options)
 	if err != nil {
 		return err
 	}

@@ -594,3 +594,40 @@ func TestRuntimeNotices(t *testing.T) {
 		t.Error("notices without the runtime: no error")
 	}
 }
+
+// The fat GUI shipped slim (spec 2.5): nothing of the shared runtime is
+// packed, its libraries' system needs are the package's dependencies, the
+// GUI with the other programs.
+func TestSharedRuntime(t *testing.T) {
+	programs, runtimeDir := buildFolder(t, false, true, true)
+	for _, format := range []string{Deb, RPM, Pacman} {
+		o := options(format, programs, "")
+		o.SharedRuntime = runtimeDir
+		_, p := buildWith(t, o)
+		for _, each := range p.Files {
+			if strings.Contains(each.Path, "libcef") || strings.Contains(each.Path, "locales") || strings.Contains(each.Path, "cwv_helper") {
+				t.Fatalf("%s: %s packed: the shared runtime is never packed", format, each.Path)
+			}
+		}
+		if file(p, "/usr/bin/"+GUI).Path == "" {
+			t.Fatalf("%s: no /usr/bin/%s", format, GUI)
+		}
+		deps := strings.Join(append(p.Depends, p.Requires...), " ")
+		if strings.Contains(string(fixture(t)), "ELF") && !strings.Contains(deps, "libc") {
+			t.Fatalf("%s: the runtime's needs are not the package's: %q", format, deps)
+		}
+		if strings.Contains(deps, "webkit") {
+			t.Fatalf("%s: the thin GUI's dependency for the fat one: %q", format, deps)
+		}
+	}
+	o := options(Deb, programs, runtimeDir)
+	o.SharedRuntime = runtimeDir
+	if _, err := Appkatalog(o); err == nil {
+		t.Error("--runtime and --shared-runtime together: no error")
+	}
+	o = options(FreeBSD, programs, "")
+	o.SharedRuntime = runtimeDir
+	if _, err := Appkatalog(o); err == nil {
+		t.Error("--shared-runtime on FreeBSD: no error")
+	}
+}

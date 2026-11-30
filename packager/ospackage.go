@@ -17,17 +17,18 @@ import (
 // folder of its programs.
 
 type osPackageFlags struct {
-	Format     string `flagName:"format" flagRequired:"true" flagDescription:"deb, rpm, pacman (Arch), freebsd, msi (Windows) or macos (a macOS installer package)"`
-	Programs   string `flagName:"programs" flagRequired:"true" flagDescription:"the built programs: appkatalogd, appkatalog, appkatalog-shim, appkatalog-tui, appkatalog-wui, optionally appkatalog-gui (and brand build's appk and icons/); nothing else"`
-	Runtime    string `flagName:"runtime" flagDescription:"the fat GUI's runtime folder (CEF's and fat-native's files), put beside appkatalog-gui (Linux)"`
-	Notices    string `flagName:"notices" flagDescription:"the runtime's notices (CEF's LICENSE.txt, CREDITS.html), put in share/doc/<name>/cef/; with --runtime"`
-	Brand      string `flagName:"brand" flagDescription:"a brand folder: the package is the edition's (its ID the name, its name the menu's title), beside appkatalog's"`
-	Version    string `flagName:"version" flagRequired:"true" flagDescription:"the version"`
-	Arch       string `flagName:"arch" flagRequired:"true" flagDescription:"amd64 or arm64"`
-	Out        string `flagName:"out" flagRequired:"true" flagDescription:"the folder the package goes in"`
-	Icons      string `flagName:"icons" flagDescription:"a brand's icons (brand build's OUT/icons; default PROGRAMS/icons, else appkatalog's mark)"`
-	Name       string `flagName:"name" flagDescription:"the package's name (default the brand's ID, else appkatalog)"`
-	Maintainer string `flagName:"maintainer" flagDefault:"appkatalog <packages@appkatalog.com>" flagDescription:"the maintainer, Name <email>"`
+	Format        string `flagName:"format" flagRequired:"true" flagDescription:"deb, rpm, pacman (Arch), freebsd, msi (Windows) or macos (a macOS installer package)"`
+	Programs      string `flagName:"programs" flagRequired:"true" flagDescription:"the built programs: appkatalogd, appkatalog, appkatalog-shim, appkatalog-tui, appkatalog-wui, optionally appkatalog-gui (and brand build's appk and icons/); nothing else"`
+	Runtime       string `flagName:"runtime" flagDescription:"the fat GUI's runtime folder (CEF's and fat-native's files), put beside appkatalog-gui (Linux)"`
+	SharedRuntime string `flagName:"shared-runtime" flagDescription:"the fat GUI's CEF runtime as App Katalog installs it once for every fat app (spec 2.5): not packed; its system libraries become the package's dependencies (Linux)"`
+	Notices       string `flagName:"notices" flagDescription:"the runtime's notices (CEF's LICENSE.txt, CREDITS.html), put in share/doc/<name>/cef/; with --runtime"`
+	Brand         string `flagName:"brand" flagDescription:"a brand folder: the package is the edition's (its ID the name, its name the menu's title), beside appkatalog's"`
+	Version       string `flagName:"version" flagRequired:"true" flagDescription:"the version"`
+	Arch          string `flagName:"arch" flagRequired:"true" flagDescription:"amd64 or arm64"`
+	Out           string `flagName:"out" flagRequired:"true" flagDescription:"the folder the package goes in"`
+	Icons         string `flagName:"icons" flagDescription:"a brand's icons (brand build's OUT/icons; default PROGRAMS/icons, else appkatalog's mark)"`
+	Name          string `flagName:"name" flagDescription:"the package's name (default the brand's ID, else appkatalog)"`
+	Maintainer    string `flagName:"maintainer" flagDefault:"appkatalog <packages@appkatalog.com>" flagDescription:"the maintainer, Name <email>"`
 }
 
 // osPackageCommand is the os-package command, for newCLI.
@@ -61,7 +62,7 @@ func osPackage(out io.Writer, flags osPackageFlags) error {
 	if err != nil {
 		return err
 	}
-	p, err := ospkg.Appkatalog(ospkg.AppkatalogOptions{Format: flags.Format, Programs: flags.Programs, Runtime: flags.Runtime, Notices: flags.Notices, Icons: flags.Icons, Brand: flags.Brand,
+	p, err := ospkg.Appkatalog(ospkg.AppkatalogOptions{Format: flags.Format, Programs: flags.Programs, Runtime: flags.Runtime, SharedRuntime: flags.SharedRuntime, Notices: flags.Notices, Icons: flags.Icons, Brand: flags.Brand,
 		Name: flags.Name, Version: flags.Version, Arch: flags.Arch, Maintainer: flags.Maintainer, Time: at})
 	if err != nil {
 		return err

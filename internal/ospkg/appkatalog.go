@@ -59,6 +59,11 @@ type AppkatalogOptions struct {
 	// Runtime is the fat GUI's runtime folder (CEF's files and
 	// fat-native's): its entries go beside the GUI.
 	Runtime string
+	// SharedRuntime is the fat GUI's runtime as App Katalog installs it
+	// once for every fat app (spec 2.5): never packed, the GUI ships
+	// without it; its libraries' system needs become the package's
+	// dependencies, so the runtime runs once installed.
+	SharedRuntime string
 	// Notices is the runtime's notices folder (CEF's LICENSE.txt and
 	// CREDITS.html: the BSD notices of CEF and Chromium, the third
 	// parties' credits): its files go to <share>/doc/<name>/cef/, with
@@ -158,6 +163,10 @@ func Appkatalog(options AppkatalogOptions) (Package, error) {
 	}
 	gui, fat := present[GUI], options.Runtime != ""
 	switch {
+	case fat && options.SharedRuntime != "":
+		return p, errors.New("--runtime and --shared-runtime: the runtime is packed beside the GUI, or shared, not both")
+	case options.SharedRuntime != "" && (!gui || options.Format == FreeBSD || options.Format == MSI || options.Format == MacOS):
+		return p, fmt.Errorf("--shared-runtime: with %s on Linux only (the fat GUI)", GUI)
 	case fat && !gui:
 		return p, fmt.Errorf("--runtime without %s in %s", GUI, options.Programs)
 	case fat && options.Format == FreeBSD:
@@ -251,7 +260,18 @@ func Appkatalog(options AppkatalogOptions) (Package, error) {
 				add(File{Path: path.Join(at.share, "icons", "hicolor", fmt.Sprintf("%dx%d", size, size), "apps", options.Name+".png"), Mode: 0o644, Data: data})
 			}
 		}
-		if err := guiDependencies(&p, options.Format, fat, lib); err != nil {
+		if options.SharedRuntime != "" {
+			// the shared runtime's needs, as if it were packed: analysed, never added
+			analysed := p
+			analysed.Files = slices.Clone(p.Files)
+			if err := addTree(&analysed, options.SharedRuntime, lib+"/cef"); err != nil {
+				return p, fmt.Errorf("--shared-runtime: %w", err)
+			}
+			if err := guiDependencies(&analysed, options.Format, true, lib); err != nil {
+				return p, err
+			}
+			p.Depends, p.Requires = analysed.Depends, analysed.Requires
+		} else if err := guiDependencies(&p, options.Format, fat, lib); err != nil {
 			return p, err
 		}
 	}

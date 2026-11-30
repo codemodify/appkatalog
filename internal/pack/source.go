@@ -66,6 +66,10 @@ type Source struct {
 	// SystemLibraries are the system libraries the app needs, per OS or
 	// platform, as the release record carries them (spec 2.3).
 	SystemLibraries map[string][]format.Library `json:"system_libraries,omitempty"`
+	// Requires are the runtimes the app needs, per OS or platform (spec
+	// 2.5); Runtime makes the source a runtime's (no commands).
+	Requires map[string][]format.Requirement `json:"requires,omitempty"`
+	Runtime  *format.Runtime                 `json:"runtime,omitempty"`
 }
 
 // SourcePublisher is the publisher's display name and home page; its ID is
@@ -371,6 +375,8 @@ func (thisRef Source) release(app format.AppRecord, version string, seq int64, c
 		Data:        thisRef.Data,
 
 		SystemLibraries: thisRef.SystemLibraries,
+		Requires:        thisRef.Requires,
+		Runtime:         thisRef.Runtime,
 	}
 }
 
