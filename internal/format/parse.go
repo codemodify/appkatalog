@@ -736,8 +736,8 @@ func checkLibraries(release Release) error {
 		if !known(GOOSes, where) && CheckPlatform(field, where) != nil {
 			return invalid(field, "%q is not an OS or a platform", where)
 		}
-		if len(libraries) == 0 || len(libraries) > 16 {
-			return invalid(field, "1 to 16 libraries")
+		if len(libraries) == 0 || len(libraries) > 32 {
+			return invalid(field, "1 to 32 libraries")
 		}
 		for i, library := range libraries {
 			libraryField := fmt.Sprintf("%s[%d]", field, i)

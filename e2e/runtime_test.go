@@ -3,7 +3,6 @@ package e2e
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +10,7 @@ import (
 	"github.com/codemodify/appkatalog/akapi"
 	"github.com/codemodify/appkatalog/internal/format"
 	"github.com/codemodify/appkatalog/internal/service"
+	"github.com/codemodify/appkatalog/internal/syslib"
 )
 
 // runtimeLink is where the fixture runtime's link goes below a home.
@@ -43,9 +43,6 @@ func needsCEF(versions string) map[string]any {
 // the next, shown at its link, updated only within every app's range,
 // removed with the last app needing it, never removed under one.
 func TestRuntimeSharedByApps(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("links need a privilege on Windows")
-	}
 	w := newWorld(t)
 	w.publish(w.release(app{name: "cef", version: "1.0", seq: 1, runtime: "desktop-web/cef/6"}),
 		w.release(app{name: "fatone", version: "1.0", seq: 1, requires: needsCEF(">=1.0")}),
@@ -158,9 +155,6 @@ func TestRuntimeSharedByApps(t *testing.T) {
 // Katalog's own UI needs is installed by EnsureEdition and goes only with
 // App Katalog; nothing not App Katalog's at the link is ever replaced.
 func TestRuntimeOwnersAndEdition(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("links need a privilege on Windows")
-	}
 	w := newWorld(t)
 	w.publish(w.release(app{name: "cef", version: "1.0", seq: 1, runtime: "desktop-web/cef/6"}),
 		w.release(app{name: "fatone", version: "1.0", seq: 1, requires: needsCEF(">=1.0")}))
@@ -239,4 +233,30 @@ func TestRuntimeFormat(t *testing.T) {
 		}
 	}
 	must(t, format.CheckLink("link", "desktop-web/cef/6"))
+}
+
+// A runtime's system libraries (the CEF runtime's: nss, gbm...) missing:
+// the app needing it is refused with the command that installs them, and
+// installs once they are there (Retry).
+func TestRuntimeSystemLibraries(t *testing.T) {
+	w := newWorld(t)
+	nss := map[string]any{"name": "libnss3", "file": "libnss3.so", "packages": map[string]string{"apt": "libnss3", "dnf": "nss", "pacman": "nss"}}
+	w.publish(w.release(app{name: "cef", version: "1.0", seq: 1, runtime: "desktop-web/cef/6", libraries: map[string]any{"linux": []any{nss}}}),
+		w.release(app{name: "fatone", version: "1.0", seq: 1, requires: needsCEF(">=1.0")}))
+	folder := t.TempDir()
+	d := newDaemonWith(t, nil, func(options *service.Options) {
+		options.Libraries = func() syslib.System {
+			return syslib.System{GOOS: "linux", Folders: []string{folder}, Managers: []string{"apt"}}
+		}
+	})
+	d.join(w, true)
+	refusedWith(t, d.install(akapi.InstallRequest{ID: "example.com/fatone"}), "sudo apt install libnss3")
+	if _, err := os.Stat(d.layout.App("example.com/fatone")); err == nil {
+		t.Fatal("the app was installed without its runtime's libraries")
+	}
+	must(t, os.WriteFile(filepath.Join(folder, "libnss3.so"), []byte("nss"), 0o644))
+	done(t, d.install(akapi.InstallRequest{ID: "example.com/fatone"}))
+	if got := linkedVersion(t, d.home); got != "1.0" {
+		t.Fatalf("the link shows %q after the libraries came", got)
+	}
 }

@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/codemodify/appkatalog/internal/format"
+	"github.com/codemodify/appkatalog/internal/ospkg"
 )
 
 // CEFRuntimeOptions are CEFRuntime's.
@@ -115,6 +116,14 @@ func CEFRuntime(options CEFRuntimeOptions) error {
 			}
 		}
 	}
+	// what CEF needs of the system (spec 2.5): an app needing it on a system
+	// without them is refused with the command that installs them
+	var libraries []format.Library
+	if goos == "linux" {
+		if libraries, err = ospkg.RuntimeLibraries(dist); err != nil {
+			return err
+		}
+	}
 	link := fmt.Sprintf("desktop-web/cef/%d", options.API)
 	publisher := options.Publisher
 	if publisher == "" {
@@ -135,6 +144,9 @@ func CEFRuntime(options CEFRuntimeOptions) error {
 		"dist": DefaultDist, "format": map[string]string{"*": format.TarXz},
 		"commands": []any{},
 		"runtime":  map[string]any{"link": map[string]string{options.Platform: link}},
+	}
+	if len(libraries) > 0 {
+		source["system_libraries"] = map[string]any{options.Platform: libraries}
 	}
 	data, err := json.MarshalIndent(source, "", "\t")
 	if err != nil {
