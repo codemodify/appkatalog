@@ -162,8 +162,12 @@ say "staging $VERSION in $R (log: $LOG)"
 
 SRC=$REPO
 gob() { # os arch package out [tags [cgo]]: cgo only for the fat GUI, built for this machine
+	# FreeBSD and NetBSD: system-native-dl's dl_std and -std, so a GUI there loads the GPU's
+	# libraries without cgo (goframework R426; the owner, 2026-12-01)
+	gtags=$5 gcf=
+	case $1 in freebsd | netbsd) gtags=${gtags:+$gtags,}dl_std gcf=-gcflags=goframework.io/system-native-dl=-std ;; esac
 	(cd "$SRC" && "$CAP" env -i HOME="$HOME" PATH="$PATH" GOPROXY=off GOMEMLIMIT=2GiB GOFLAGS=-p=4 \
-		GOOS="$1" GOARCH="$2" CGO_ENABLED="${6:-0}" go build -trimpath ${5:+-tags "$5"} \
+		GOOS="$1" GOARCH="$2" CGO_ENABLED="${6:-0}" go build -trimpath ${gtags:+-tags "$gtags"} $gcf \
 		-ldflags "-s -w -X main.Version=$VERSION ${GOB_X:-}" -o "$4" "$3") >>"$LOG" 2>&1 || fail "building $3 for $1/$2 (see $LOG)"
 }
 
