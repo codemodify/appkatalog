@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/codemodify/appkatalog/akapi"
 	"github.com/codemodify/appkatalog/internal/brand"
@@ -92,7 +93,13 @@ func uninstall(inv *cliflags.Invocation) error {
 		done = append(done, "no start at login for the tray")
 	}
 	// the programs still running from App Katalog's folders, and its own
-	stopped := stopOurs(layout.Root)
+	// the GUI's folders: the processes using them (its browser engine's: WebView2's msedgewebview2,
+	// CEF's helpers, which outlive the GUI a moment and hold its profile) stopped with ours
+	var guiFolders []string
+	if places, err := disk.UserPlaces(guiFolderName()); err == nil {
+		guiFolders = append(guiFolders, places.Data, places.Config)
+	}
+	stopped := stopOurs(layout.Root, guiFolders...)
 	if stopped > 0 {
 		done = append(done, fmt.Sprintf("stopped %d running program(s)", stopped))
 	}
@@ -112,14 +119,12 @@ func uninstall(inv *cliflags.Invocation) error {
 	if places, err := disk.UserPlaces("appkatalog"); err == nil {
 		folders = append(folders, places.Config, places.Data)
 	}
-	if places, err := disk.UserPlaces(guiFolderName()); err == nil {
-		folders = append(folders, places.Data, places.Config)
-	}
+	folders = append(folders, guiFolders...)
 	for _, folder := range uniqueFolders(folders) {
 		if _, err := os.Lstat(folder); errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		if err := os.RemoveAll(folder); err != nil {
+		if err := removeAllSoon(folder); err != nil {
 			problems = append(problems, err.Error())
 			continue
 		}
@@ -175,10 +180,24 @@ func uniqueFolders(folders []string) []string {
 // ourPrograms are App Katalog's programs, by name.
 var ourPrograms = []string{"appkatalogd", "appkatalog-gui", "appkatalog-wui", "appkatalog-tui"}
 
+// removeAllSoon is os.RemoveAll, tried again for up to 10 s: a process just
+// stopped (a browser engine's child) may hold a file of the folder a moment
+// longer (Windows refuses to delete an open file).
+func removeAllSoon(folder string) error {
+	err := os.RemoveAll(folder)
+	for tries := 0; err != nil && tries < 20; tries++ {
+		time.Sleep(500 * time.Millisecond)
+		err = os.RemoveAll(folder)
+	}
+	return err
+}
+
 // stopOurs stops this user's processes running a program from root (the
 // apps', the self-updated App Katalog's) or one of ourPrograms beside this
-// CLI, never this process; the count stopped.
-func stopOurs(root string) int {
+// CLI, and those whose command line names one of the using folders (the
+// GUI's browser engine, its profile there), never this process; the count
+// stopped.
+func stopOurs(root string, using ...string) int {
 	list, err := processes.List()
 	if err != nil {
 		return 0
@@ -210,7 +229,7 @@ func stopOurs(root string) int {
 		// or a second home's would be
 		under := program != "" && strings.HasPrefix(samePath(program), samePath(prefix))
 		ours := slices.Contains(ourPrograms, name) && program != "" && samePath(filepath.Dir(program)) == samePath(filepath.Dir(beside("appkatalog")))
-		if !under && !ours {
+		if !under && !ours && !namesFolder(info.Args, using) {
 			continue
 		}
 		if process.Stop() == nil {
@@ -218,6 +237,23 @@ func stopOurs(root string) int {
 		}
 	}
 	return count
+}
+
+// namesFolder says whether a command line names one of folders (an
+// argument holding its path, as --user-data-dir=<folder>\webview2 does).
+func namesFolder(args []string, folders []string) bool {
+	for _, folder := range folders {
+		if folder == "" {
+			continue
+		}
+		folder = samePath(filepath.Clean(folder))
+		for _, arg := range args {
+			if strings.Contains(samePath(arg), folder) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func samePath(path string) string {

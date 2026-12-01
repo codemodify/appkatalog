@@ -75,6 +75,7 @@ func run(args []string) int {
 			return 2
 		}
 	}
+	firstStartSetup()
 	if err := ensureRuntime(); err != nil {
 		fmt.Fprintln(os.Stderr, "appkatalog-gui:", err)
 		return 1
