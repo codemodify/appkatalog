@@ -378,7 +378,26 @@ maps_cef() { # pattern: a process of the person matching it maps the shared runt
 	for p in $(upids "$1"); do grep -q "/\.appkatalog/apps/$CEF_APP/[^/]*/libcef\.so" "/proc/$p/maps" 2>/dev/null && return 0; done
 	return 1
 }
-if [ -f "$ROOT/fattest.txt" ]; then
+if [ -f "$ROOT/fattest.txt" ] && [ -n "${APPKATALOG_NO_DEPS:-}" ]; then
+	# the package installed without its dependencies (Arch here: pacman -dd, this minimal VM has no
+	# display and no GUI libraries): CEF's system libraries are not on the system, so App Katalog
+	# installs no runtime and a fat app is refused with the command that installs them (spec 2.5)
+	FAT_APP=$(sed -n 1p "$ROOT/fattest.txt") CEF_APP=$(sed -n 2p "$ROOT/fattest.txt")
+	want="sudo apt install"
+	case $PM in pacman) want="sudo pacman -S" ;; pkg) want="sudo pkg install" ;; esac
+	if as "appkatalog list --installed" 2>/dev/null | grep -q "^$CEF_APP "; then bad "cef: the CEF runtime installed though its system libraries are missing"
+	else ok "cef: no CEF runtime installed: its system libraries are not on this system (the package installed without its dependencies)"; fi
+	as "appkatalog registry add file://$ROOT/fattest/ --key $(cat "$ROOT/fattest-root.pub")" >/dev/null 2>&1
+	if out=$(as "appkatalog install $FAT_APP" 2>&1); then bad "cef: $FAT_APP installed without CEF's system libraries"
+	else
+		case $out in
+		*"$want "*) ok "cef: $FAT_APP refused, the command that installs CEF's libraries named ($(echo "$out" | grep -o "$want [^.]*" | head -n 1 | cut -c1-120)...)" ;;
+		*) bad "cef: $FAT_APP refused without '$want': $(echo "$out" | tail -n 3 | tr '\n' ' ' | cut -c1-500)" ;;
+		esac
+	fi
+	as "appkatalog registry remove fat.test" >/dev/null 2>&1
+	notrun "cef: the shared runtime's steps: CEF's system libraries are not on this system (no display, the package's dependencies left out)"
+elif [ -f "$ROOT/fattest.txt" ]; then
 	FAT_APP=$(sed -n 1p "$ROOT/fattest.txt") CEF_APP=$(sed -n 2p "$ROOT/fattest.txt")
 	CEFPLACE=$UHOME/.local/lib/desktop-web/cef
 	i=0
