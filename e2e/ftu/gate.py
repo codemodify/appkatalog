@@ -65,6 +65,7 @@ Nothing here prints key material, host names or user names.
 
 import argparse
 import base64
+import fcntl
 import json
 import os
 import shutil
@@ -252,8 +253,15 @@ FAT_PLATFORM = "linux/amd64"
 def fat_registry(out):
     """The fat test app's registry, made once (out/fattest/registry)."""
     target = out / "fattest" / "registry"
-    if (target / "index.json").exists():
-        return target
+    (out / "fattest").mkdir(parents=True, exist_ok=True)
+    with open(out / "fattest" / "make.lock", "w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)  # gates run side by side (one per system) make it once
+        if not (target / "index.json").exists():
+            make_fat_registry(out, target)
+    return target
+
+
+def make_fat_registry(out, target):
     packager = packager_bin(out)
     keys = out / "keys" / "fattest"
     make_keys(packager, keys, FAT_REGISTRY, "Fat test")
@@ -285,7 +293,6 @@ def fat_registry(out):
        "--approval", (keys / "approval.pub").read_text().strip())
     pk(packager, "registry", "add", target, src / "out" / V1, "--proof", keys / "proof.json", "--host")
     pk(packager, "registry", "build", target, "--index-key", keys / "index.key")
-    return target
 
 
 def fat_bundle(out, system, target):
