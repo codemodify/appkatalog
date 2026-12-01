@@ -1333,6 +1333,34 @@ Katalog's own GUI, the bootstrap); framework: goframework R422
   the same CEF, removed with the runtime kept (App Katalog needs it),
   removing the runtime by hand refused; after `appkatalog uninstall` no
   libcef.so and no ~/.local/lib/desktop-web.
+- **Sizes (live3 build, 2026-11-30):** App Katalog's packages before ->
+  after: .deb 188.6 -> 25.6 MB, .rpm 188.7 -> 25.6 MB, .pkg.tar.zst 169.9 ->
+  24.0 MB (the deb still Depends on CEF's system libraries: libnss3,
+  libgbm1, libcups2...); App Katalog's linux/amd64 archive in the registry
+  154.5 -> 24.5 MB; the CEF runtime codemodify.net/cef 156.0.28 once,
+  130.2 MB tar.xz (364 MB unpacked, stripped); fat.test/fat-hello 3.2 MB
+  (built --no-cef).
+- **Local HTTPS gate (live.py check --local-https, OUT scratchpad live3):**
+  arch package 208 ok / 0 FAIL / 2 notrun, script 207 / 0 / 2 (the GUIs'
+  windows: no display); fbsd package 196 / 0, script 195 / 0 (no CEF:
+  thin). desk package 232 / 4, script 231 / 4 before the gate's fixes
+  23fbb5a, 6df1ada, 13f5bf2 (the 4 the gate's: desk's image keeps the framework's development
+  CEF in /opt/gfcef and /var/tmp/gfdwfat, now a baseline; fat-hello
+  declared no data, its desktop-web profile stayed: now declared, removed
+  --data); every CEF step passed there: the runtime installed for App
+  Katalog with nothing by hand, its link, the GUI's window on it, fat-hello's
+  window on the same libcef.so, the runtime kept after it, its removal
+  refused, gone after uninstall. **To do:** desk both methods again with
+  the fixes, w11 both methods (no CEF there; the daemon and format changes
+  only): `LIVE_OUT=<scratch>/live3 python3 e2e/live/live.py check
+  --local-https --systems desk,w11 --methods package,script` (one VM at a
+  time while the coordinator's live checks run).
+- **Not done / open:** Windows' runtime link is a symlink (os.Symlink: needs
+  Developer Mode or the privilege; no Windows runtime is published, the
+  GUI is thin there); the CEF runtime declares no system_libraries (the OS
+  packages' dependencies cover App Katalog's own GUI; a fat app installed
+  where App Katalog came by script only on a minimal system would miss
+  them); macOS keeps CEF in the bundle.
 
 ## Next steps
 0. For the next release (the owner, 2026-11-21): system requirements
