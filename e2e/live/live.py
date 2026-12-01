@@ -332,8 +332,10 @@ def build(out, args):
                 fail(f"{name} does not have {want}")
     report.append(f"ok   no file:// URL and no secret key in the sites; the scripts download from {SITE_URL} and add {DIRECTORY_URL}")
 
+    # the shared CEF runtime (codemodify.net/cef) where the build carries one: the gate's CEF steps then
+    cef = (registry / "apps" / "codemodify.net" / "cef.json").exists()
     (out / "site-apps.json").write_text(json.dumps({"version": args.app_version, "ak_version": args.ak_version,
-                                                     "platforms": published}, indent=2) + "\n")
+                                                     "platforms": published, "cef": cef}, indent=2) + "\n")
     manifest = write_manifest(out, args)
     (out / "live-build.txt").write_text("\n".join(report) + "\n")
     print("\n".join(report))

@@ -22,7 +22,9 @@ with only the VM's platform (desk
 linux/amd64 with the fat GUI, fbsd freebsd/amd64, w11 windows/amd64); and two
 bad copies of A's package (one byte changed; signed by another key).
 
-In each VM, for each edition: A's site pushed; the install phase (a fresh
+Each VM runs inside a qemu-img snapshot of its overlay (made before,
+restored and dropped after, under its lock), so it is left as found. In
+each VM, for each edition: A's site pushed; the install phase (a fresh
 install as curl | sh or irm | iex would run it: the OS package, then setup;
 the programs, the service, PATH, the registry, the GUI; the bad copies
 refused, nothing installed; a repair); B's site in its place; the update phase (the daemon updates itself
@@ -333,8 +335,51 @@ def prepare(target, out, packager, editions, cef, other_key):
         shutil.copy(HERE / "ed25519-test.ps1", out / "bundles" / target)
 
 
+VM_CACHE = Path.home() / ".cache/goframework-vm"
+
+
+def vm_snapshot(target, action):
+    """qemu-img snapshot "release-check" of target's overlay (the VM stopped):
+    made before the phases, restored and dropped after, so that nothing this
+    check does stays in the VM (a Windows profile's App Katalog state, its
+    registries file:///C:/ak-release, leaked into later gates once)."""
+    flag = {"make": "-c", "restore": "-a", "drop": "-d"}[action]
+    done = run(["qemu-img", "snapshot", flag, "release-check", str(VM_CACHE / "instances" / target / "overlay.qcow2")], timeout=1800)
+    if done.returncode != 0 and action != "drop":
+        raise RuntimeError(f"qemu-img snapshot {flag} {target}: {done.stderr.strip()[-300:]}")
+
+
+def vm_running(target):
+    for line in run([sys.executable, str(VM), "list"], timeout=120).stdout.splitlines():
+        parts = line.split("\t")
+        if parts and parts[0] == target:
+            return len(parts) > 3 and parts[3] == "running"
+    return False
+
+
 def inside(target, out, editions):
-    """Under the VM's lock, the VM offline: push and run the phases."""
+    """Under the VM's lock (vm.py lock --no-start): the VM stopped, its overlay
+    snapshotted, started offline for the phases, then stopped and the snapshot
+    restored and dropped; left as found."""
+    was = vm_running(target)
+    if was:
+        run([sys.executable, str(VM), "stop", target], timeout=900)
+    vm_snapshot(target, "make")
+    try:
+        done = run([str(CAPPED), "-m", "8G", sys.executable, str(VM), "start", target, "--offline"], timeout=1200)
+        if done.returncode != 0:
+            raise RuntimeError(f"vm.py start {target} --offline: {(done.stdout + done.stderr).strip()[-300:]}")
+        phases(target, out, editions)
+    finally:
+        run([sys.executable, str(VM), "stop", target], timeout=900)
+        vm_snapshot(target, "restore")
+        vm_snapshot(target, "drop")
+        if was:
+            run([str(CAPPED), "-m", "8G", sys.executable, str(VM), "start", target], timeout=1200)
+
+
+def phases(target, out, editions):
+    """The VM offline: push and run the phases."""
     spec = TARGETS[target]
     root = spec["root"]
     bundles = out / "bundles" / target
@@ -411,7 +456,7 @@ def main():
         try:
             prepare(target, out, packager, editions, args.cef, other / "other.key")
             say(f"{target}: offline, under its lock")
-            lock = [sys.executable, str(VM), "lock", "--offline", "--wait", "3600", target, "--", sys.executable,
+            lock = [sys.executable, str(VM), "lock", "--no-start", "--wait", "3600", target, "--", sys.executable,
                     str(Path(__file__).resolve()), "--inside", target, "--out", str(out), "--editions", args.editions]
             done = subprocess.run([str(CAPPED), "-m", "10G", *lock], timeout=10800)
             for edition in editions:

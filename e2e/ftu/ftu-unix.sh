@@ -705,7 +705,12 @@ scan "$ROOT/after.txt"
 packages | comm -13 "$ROOT/packages-before.txt" - >"$ROOT/packages-new.txt"
 [ ! -s "$ROOT/packages-new.txt" ] || note "uninstall appkatalog: system packages the person installed or upgraded during the round (kept, theirs; Arch's libmpv a partial upgrade): $(cut -d' ' -f1 "$ROOT/packages-new.txt" | tr '\n' ' ' | cut -c1-200)"
 while read -r p v; do package_files "$p"; done <"$ROOT/packages-new.txt" | sed 's|/$||' | sort -u >"$ROOT/packages-new-files.txt"
-comm -13 "$ROOT/base.txt" "$ROOT/after.txt" | comm -23 - "$ROOT/packages-new-files.txt" | grep -v "^/usr/lib/python3/dist-packages/.*__pycache__\|\.pyc$" | grep -v "^$UHOME/\.cache\|^$UHOME/\.lesshst\|^$UHOME/\.local/state\|^$UHOME/\.Xauthority\|^/etc/sudoers.d/$U\|^$UHOME/\.config/chromium\|^$UHOME/\.config/pulse\|^$UHOME/\.pki\|^$UHOME/\.config/xdg-terminals\.list$" >"$ROOT/left-all.txt"
+comm -13 "$ROOT/base.txt" "$ROOT/after.txt" | comm -23 - "$ROOT/packages-new-files.txt" | grep -v "^/usr/lib/python3/dist-packages/.*__pycache__\|\.pyc$" | grep -v "^$UHOME/\.cache\|^$UHOME/\.lesshst\|^$UHOME/\.local/state\|^$UHOME/\.Xauthority\|^/etc/sudoers.d/$U\|^$UHOME/\.config/chromium\|^$UHOME/\.config/pulse\|^$UHOME/\.pki\|^$UHOME/\.local/share/pki\|^$UHOME/\.config/xdg-terminals\.list$" >"$ROOT/left-all.txt"
+# the person's NSS certificate database (~/.local/share/pki/nssdb, Chromium's and CEF's since they keep it
+# under XDG_DATA_HOME; ~/.pki/nssdb before): one store for every NSS program of the person, certificates
+# they import in it; never App Katalog's to delete, whoever made it first: said when made in the round
+comm -13 "$ROOT/base.txt" "$ROOT/after.txt" | grep -q "^$UHOME/\.local/share/pki/nssdb/" &&
+	note "uninstall appkatalog: the person's NSS certificate database (~/.local/share/pki/nssdb) made in the round (CEF, Chromium) stays: shared by every NSS program, not App Katalog's"
 # what the packages the person installed wrote by their install hooks, outside any home (owned by no
 # package: shared-mime-info's database, fontconfig's links, desktop-file-utils' system caches,
 # ldconfig's links): the person's install, not App Katalog's; said as a note

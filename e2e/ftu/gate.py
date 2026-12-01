@@ -535,7 +535,9 @@ def live_bundle(out, system, apps):
     shutil.copy(tool, target / tool.name)
     shutil.copy(HERE / "xwd2png.py", target / "xwd2png.py")
     shutil.copy(HERE / ("ftu-unix.sh" if spec["unix"] else "ftu-windows.ps1"), target)
-    fat_bundle(out, system, target)
+    # the shared CEF's steps (the fat test app) only where the site carries the CEF runtime
+    if published.get("cef"):
+        fat_bundle(out, system, target)
     return pack_bundle(out, system, target), ""
 
 

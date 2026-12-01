@@ -118,6 +118,21 @@ function Scan {
 	$lines += Get-ChildItem 'HKCU:\Software\Classes' -ErrorAction SilentlyContinue | ForEach-Object { "class: $($_.PSChildName)" }
 	return $lines | Sort-Object -Unique
 }
+# a fresh person: nothing of an earlier App Katalog in this user's profile (another tool's run in this
+# VM outside a snapshot left e2e/release/check.py's state here once: its registries file:///C:/ak-release);
+# taken away and said, so that the baseline and every step start from a first-time user
+$earlier = @("$Home_\.appkatalog", "$Home_\.data\appkatalog", "$Home_\.config\appkatalog", (Join-Path $env:LOCALAPPDATA 'Programs\appkatalog')) | Where-Object { Test-Path -LiteralPath $_ }
+$runValue = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name appkatalogd -ErrorAction SilentlyContinue
+$pathOld = ([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') | Where-Object { $_ -like '*\.appkatalog\bin' -or $_ -like '*\Programs\appkatalog\bin' }
+if ($earlier -or $runValue -or $pathOld) {
+	Get-Process appkatalog* -ErrorAction SilentlyContinue | Stop-Process -Force
+	Start-Sleep -Seconds 2
+	foreach ($e in $earlier) { Remove-Item -LiteralPath $e -Recurse -Force -ErrorAction SilentlyContinue }
+	Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name appkatalogd -ErrorAction SilentlyContinue
+	$keep = ([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') | Where-Object { $_ -and $pathOld -notcontains $_ }
+	[Environment]::SetEnvironmentVariable('Path', ($keep -join ';'), 'User')
+	Note "setup: an earlier App Katalog's state in this user's profile taken away ($((@($earlier) + @($(if ($runValue) { 'the Run value' })) + @($pathOld)) -join ', ')): not a first-time user before"
+}
 $Base = Scan
 
 # ---- 1. App Katalog the way a person installs it ----
@@ -176,11 +191,13 @@ if ($Method -eq 'package') {
 } elseif ($Live) {
 	$out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm '$Site/appkatalog.ps1' | iex; exit `$LASTEXITCODE" 2>&1 | Out-String
 	Set-Content -Path (Join-Path $Root 'script-output.txt') -Value $out
-	Check "install appkatalog: irm $Site/appkatalog.ps1 | iex" { $out -match 'is installed' }
+	if ($out -match 'is installed') { Ok "install appkatalog: irm $Site/appkatalog.ps1 | iex" }
+	else { Bad "install appkatalog: irm $Site/appkatalog.ps1 | iex: $(Cut $out 600)" }
 } else {
 	$out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "`$env:APPKATALOG_BASE = '$Site/'; Get-Content '$Root\site\appkatalog.ps1' -Raw | iex; exit `$LASTEXITCODE" 2>&1 | Out-String
 	Set-Content -Path (Join-Path $Root 'script-output.txt') -Value $out
-	Check "install appkatalog: Get-Content appkatalog.ps1 | iex (as irm | iex), pointed at the local site" { $out -match 'is installed' }
+	if ($out -match 'is installed') { Ok 'install appkatalog: Get-Content appkatalog.ps1 | iex (as irm | iex), pointed at the local site' }
+	else { Bad "install appkatalog: Get-Content appkatalog.ps1 | iex (as irm | iex), pointed at the local site: $(Cut $out 600)" }
 }
 Check 'install appkatalog: appkatalog --version' { (Ak @('--version')).Code -eq 0 }
 Check "install appkatalog: a new session finds appkatalog.exe on Path" { $env:Path = FreshPath; [bool](Get-Command appkatalog.exe -ErrorAction SilentlyContinue) }
