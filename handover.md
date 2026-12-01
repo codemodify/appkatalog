@@ -1208,6 +1208,28 @@ directory), and the one proof file.
   .well-known/appkatalog.json). Packages with CEF (linux/amd64), before ->
   after stripping: .deb 411.2 -> 188.6 MB, .rpm 411.3 -> 188.7 MB,
   .pkg.tar.zst 356.4 -> 169.9 MB; every other package unchanged (no CEF).
+- **2026-11-30, after the layout:** CEF's notices ship with it (79aa1ef:
+  `os-package --notices`, self-release.sh takes LICENSE.txt and
+  CREDITS.html from `--cef`'s folder, which must hold them: the
+  cef_binary_156.0.28 linux64 minimal distribution's): the .deb, .rpm and
+  .pkg.tar.zst carry /usr/share/doc/appkatalog/cef/{LICENSE.txt,CREDITS.html}
+  (checked in the rebuilt packages; .deb 189.3 MB, .rpm 189.3, .pkg.tar.zst
+  170.1). live.py keeps the throwaway keys and the finished proof across
+  builds (0171070: a build that would make another proof stops; only
+  `--new-keys` makes new keys, the old moved aside); two rebuilds kept
+  OUT/github-codemodify-wellknown/appkatalog.json byte for byte (the copy
+  the owner pushed to codemodify/wellknown). e2e/release/check.py in the
+  new layout (b0d29b5: keys-plain codemodify.net's, keys-directory
+  appkatalog.net's registry keys only, site/directory/ the directory baked
+  in): desk, fbsd, w11, plain and brand, install, self-update A to B,
+  remove: 162 ok, 0 FAIL (the plain daemon updated itself through the
+  directory on each).
+- **The server (the coordinator, 2026-11-30):** the SSH alias is
+  `www-static` (`--host www-static`), the roots /var/www/sites/codemodify.net
+  and /var/www/sites/appkatalog.net; both hold the owner's own files
+  (index.html, codemodify.net's archive/), outside the paths upload owns.
+  rsync is being installed there; the coordinator starts `upload --dry-run`
+  after checking with the owner.
 - **Waiting on the owner:** the SSH alias `appkatalog-live` in
   ~/.ssh/config (key-based, BatchMode), rsync on the server, the two web
   roots (passed as arguments until given), HTTPS for appkatalog.net and
