@@ -282,6 +282,7 @@ def make_fat_registry(out, target):
               "title": {"en": "Fat Hello"}, "summary": {"en": "A fat desktop-web app needing the shared CEF (the gate's)"},
               "channels": ["stable"], "platforms": [FAT_PLATFORM], "dist": "dist/{os}-{arch}", "format": {"*": "tar.xz"},
               "commands": [{"name": "fat-hello", "main": True, "ui": "gui", "path": {"linux": "bin/fat-hello"}}],
+              "data": {"*": ["{home}/.data/test.fat.hello"]},  # desktop-web's profile of its AppID
               "requires": {FAT_PLATFORM: [{"app": CEF_APP, "versions": CEF_RANGE}]}}
     (src / "appkatalog-app.json").write_text(json.dumps(source, indent=1))
     pk(packager, "build", "--version", V1, "--seq", 1, "--no-cef", src)

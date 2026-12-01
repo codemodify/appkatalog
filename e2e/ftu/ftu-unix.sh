@@ -366,9 +366,13 @@ fi
 check "registry: the suite's apps are found (appkatalog search hello world: the merged search)" as "appkatalog list | grep -q codemodify.net/"
 
 # ---- 1b. the shared CEF (spec 2.5): App Katalog's fat GUI ships without CEF, one CEF on the machine ----
-cefs() { # the CEF libraries on the machine, but the gate's own files
-	find / -xdev \( -path /proc -o -path "$ROOT" \) -prune -o -name libcef.so -print 2>/dev/null
+cefs() { # the CEF libraries on the machine, but the gate's own files and those the system had before
+	# (desk's image keeps the framework's development CEF: /opt/gfcef, desktop-web-fat.py's run folder)
+	find / -xdev \( -path /proc -o -path "$ROOT" \) -prune -o -name libcef.so -print 2>/dev/null | grep -vxF -f "$ROOT/cefs-before.txt"
 }
+find / -xdev \( -path /proc -o -path "$ROOT" \) -prune -o -name libcef.so -print 2>/dev/null >"$ROOT/cefs-before.txt"
+[ ! -s "$ROOT/cefs-before.txt" ] || note "cef: the system had CEF before (not App Katalog's, left out of the counts): $(tr '\n' ' ' <"$ROOT/cefs-before.txt")"
+echo /nonexistent >>"$ROOT/cefs-before.txt"
 maps_cef() { # pattern: a process of the person matching it maps the shared runtime's libcef.so
 	for p in $(upids "$1"); do grep -q "/\.appkatalog/apps/$CEF_APP/[^/]*/libcef\.so" "/proc/$p/maps" 2>/dev/null && return 0; done
 	return 1
@@ -425,7 +429,7 @@ if [ -f "$ROOT/fattest.txt" ]; then
 	else
 		notrun "cef: $FAT_APP's window: no display in this VM"
 	fi
-	check "cef: $FAT_APP removed" as "appkatalog remove $FAT_APP"
+	check "cef: $FAT_APP removed (with its data: its desktop-web profile)" as "appkatalog remove $FAT_APP --data"
 	if as "appkatalog list --installed" 2>/dev/null | grep -q "^$CEF_APP .*needed by App Katalog" && [ -n "$(cefs)" ]; then
 		ok "cef: the runtime stays, App Katalog's GUI needs it ($(as "appkatalog list --installed" | grep "^$CEF_APP " | tr -s ' ' | cut -c1-160))"
 	else bad "cef: the runtime after $FAT_APP's removal: $(as "appkatalog list --installed" 2>&1 | grep "$CEF_APP" | cut -c1-200)"; fi
