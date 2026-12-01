@@ -283,6 +283,10 @@ printf '[Default Applications]\nx-scheme-handler/http=ftu-browser.desktop\nx-sch
 [ "$U" = root ] || chown -R "$U" "$UHOME/.config"
 packages >"$ROOT/packages-before.txt"
 scan "$ROOT/base.txt"
+# the CEF the system has before App Katalog (desk's image keeps the framework's development CEF)
+find / -xdev \( -path /proc -o -path "$ROOT" \) -prune -o -name libcef.so -print 2>/dev/null >"$ROOT/cefs-before.txt"
+[ ! -s "$ROOT/cefs-before.txt" ] || note "cef: the system had CEF before (not App Katalog's, left out of the counts): $(tr '\n' ' ' <"$ROOT/cefs-before.txt")"
+echo /nonexistent >>"$ROOT/cefs-before.txt"
 
 # a display where the VM has one (desk: Xvfb, openbox)
 XWIN=0
@@ -370,9 +374,6 @@ cefs() { # the CEF libraries on the machine, but the gate's own files and those 
 	# (desk's image keeps the framework's development CEF: /opt/gfcef, desktop-web-fat.py's run folder)
 	find / -xdev \( -path /proc -o -path "$ROOT" \) -prune -o -name libcef.so -print 2>/dev/null | grep -vxF -f "$ROOT/cefs-before.txt"
 }
-find / -xdev \( -path /proc -o -path "$ROOT" \) -prune -o -name libcef.so -print 2>/dev/null >"$ROOT/cefs-before.txt"
-[ ! -s "$ROOT/cefs-before.txt" ] || note "cef: the system had CEF before (not App Katalog's, left out of the counts): $(tr '\n' ' ' <"$ROOT/cefs-before.txt")"
-echo /nonexistent >>"$ROOT/cefs-before.txt"
 maps_cef() { # pattern: a process of the person matching it maps the shared runtime's libcef.so
 	for p in $(upids "$1"); do grep -q "/\.appkatalog/apps/$CEF_APP/[^/]*/libcef\.so" "/proc/$p/maps" 2>/dev/null && return 0; done
 	return 1
