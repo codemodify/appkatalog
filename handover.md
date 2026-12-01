@@ -1340,27 +1340,29 @@ Katalog's own GUI, the bootstrap); framework: goframework R422
   154.5 -> 24.5 MB; the CEF runtime codemodify.net/cef 156.0.28 once,
   130.2 MB tar.xz (364 MB unpacked, stripped); fat.test/fat-hello 3.2 MB
   (built --no-cef).
-- **Local HTTPS gate (live.py check --local-https, OUT scratchpad live3):**
-  arch package 208 ok / 0 FAIL / 2 notrun, script 207 / 0 / 2 (the GUIs'
-  windows: no display); fbsd package 196 / 0, script 195 / 0 (no CEF:
-  thin). desk package 232 / 4, script 231 / 4 before the gate's fixes
-  23fbb5a, 6df1ada, 13f5bf2 (the 4 the gate's: desk's image keeps the framework's development
-  CEF in /opt/gfcef and /var/tmp/gfdwfat, now a baseline; fat-hello
-  declared no data, its desktop-web profile stayed: now declared, removed
-  --data); every CEF step passed there: the runtime installed for App
+- **Local HTTPS gate (live.py check --local-https, OUT scratchpad live3,
+  with the gate's fixes 23fbb5a, 6df1ada, 13f5bf2):** desk package 236 ok /
+  0 FAIL, script 235 / 0 (every CEF step: the runtime installed for App
   Katalog with nothing by hand, its link, the GUI's window on it, fat-hello's
-  window on the same libcef.so, the runtime kept after it, its removal
-  refused, gone after uninstall. **To do:** desk both methods again with
-  the fixes, w11 both methods (no CEF there; the daemon and format changes
-  only): `LIVE_OUT=<scratch>/live3 python3 e2e/live/live.py check
-  --local-https --systems desk,w11 --methods package,script` (one VM at a
-  time while the coordinator's live checks run).
-- **Not done / open:** Windows' runtime link is a symlink (os.Symlink: needs
-  Developer Mode or the privilege; no Windows runtime is published, the
-  GUI is thin there); the CEF runtime declares no system_libraries (the OS
-  packages' dependencies cover App Katalog's own GUI; a fat app installed
-  where App Katalog came by script only on a minimal system would miss
-  them); macOS keeps CEF in the bundle.
+  window on the same libcef.so with no second copy, the runtime kept after
+  it, its removal refused, gone after uninstall); arch package 208 / 0 / 2
+  notrun, script 207 / 0 / 2 (no display: the windows); fbsd 196 / 0, 195 /
+  0 (thin, no CEF); w11 script 218 / 0, package 214 / 7: the 7 the
+  first-time-user bug the live-track agent found the same day (no setup
+  after the per-user MSI: nothing on Path, then secretvault not found, a
+  stall), fixed in 9866917 after live3 was built; not this work's (no CEF
+  on Windows). In w11 too: TestJunction and the e2e TestRuntime* PASS
+  (4b05222). live3's site-apps.json was given "cef": true by hand
+  (the live-track agent's gate.py now runs the CEF steps only where the
+  build says its site carries the runtime; live3 predates the key). R422
+  closed (goframework 82df005).
+- **Since (2026-12-01):** the CEF runtime declares its system libraries
+  (1c45331: 22, one per Debian package, apt/dnf/pacman names; the format's
+  limit 16 -> 32 per list), so a fat app on a system without them is
+  refused with the install command; Windows' runtime link is a junction
+  where a symbolic link is refused (12216e8; goframework R423 asks
+  vfs-source-disk for it). live3's site predates both: a new live build
+  carries them (the live-track agent's).
 
 ## Next steps
 0. For the next release (the owner, 2026-11-21): system requirements
