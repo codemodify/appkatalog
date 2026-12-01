@@ -398,7 +398,7 @@ def ssh_command(host):
 
 def rsync(src, dest, name, host, extra):
     filters = [f"--include={p}" for p in OWNED[name]] + ["--exclude=*"]
-    command = ["rsync", "-rlt", "--delete", "--delete-delay", "--delay-updates", "--chmod=D755,F644", "--itemize-changes",
+    command = ["rsync", "-rlt", "--omit-dir-times", "--delete", "--delete-delay", "--delay-updates", "--chmod=D755,F644", "--itemize-changes",
                *filters, *extra, f"{src}/", f"{dest}/"]
     if host:
         command[1:1] = ["-e", " ".join(ssh_command(host)[:-1])]
