@@ -1230,6 +1230,63 @@ directory), and the one proof file.
   (index.html, codemodify.net's archive/), outside the paths upload owns.
   rsync is being installed there; the coordinator starts `upload --dry-run`
   after checking with the owner.
+- **The first live runs (2026-12-01, the real server):** the coordinator
+  uploaded live2 (`--host www-static`, roots /var/www/sites/codemodify.net
+  and /var/www/sites/appkatalog.net) and ran desk and w11: desk 224/12 and
+  224/11 FAIL, w11 12/31 and 11/30. Found and fixed:
+  - w11, every app refused ("no enabled registry lists it"): Administrator's
+    profile held e2e/release/check.py's App Katalog (its registries
+    file:///C:/ak-release/plain/site/...; Run value, Path entries,
+    C:\ak-release): check.py ran outside any snapshot. 833ef89: check.py runs
+    each VM inside a qemu-img snapshot; ftu-windows.ps1 takes an earlier App
+    Katalog out of the person's profile before its baseline (a note). Its
+    leftovers removed once by hand from w11, fbsd (root's crontab line,
+    /var/tmp/ak-release) and desk (its test users ak-appkatalog,
+    ak-acme-release, akbad, akrel, their linger and sudoers entries).
+  - w11 by script, `irm | iex` FAIL with no detail: the leftover state; the
+    server's `application/x-powershell` is fine (irm gives the text, it
+    parses). The gate now prints the script's output when it fails.
+  - w11 by package, a truly first-time user: nothing ran setup, so neither
+    appkatalog.exe nor ~/.appkatalog/bin was on Path (the earlier passes
+    had check.py's Path entries). 9866917: the GUI's first start runs
+    `appkatalog setup` (the CLI beside it, no console window) when
+    ~/.appkatalog is not there yet; `appkatalog uninstall` stops the GUI's
+    browser engine (WebView2's msedgewebview2, CEF's helpers: their command
+    lines name its folders) and retries a folder's removal for 10 s
+    (~/.data/appkatalog-gui's DashTrackerDatabase was held).
+  - desk, the shared CEF's steps with a build without it: the live bundle
+    has them only when codemodify.net's registry carries codemodify.net/cef
+    (site-apps.json's "cef"); ~/.local/share/pki/nssdb (the person's NSS
+    certificate database, shared by every NSS program) is not App
+    Katalog's to delete: a note. /var/tmp/gfdwfat and /opt/gfcef: the
+    shared-CEF agent's 6df1ada already leaves them out.
+  - arch: CEF's system libraries are not there (pacman -dd, no display):
+    afa260d checks the refusal names `sudo pacman -S ...`, the rest notrun.
+  - upload: `--omit-dir-times` (d8940cc): the roots' own folders untouched.
+  live3 (the shared-CEF agent's) was made with other throwaway keys: its
+  proof is not the published one (the owner's codemodify/wellknown), so it
+  was not uploaded. live4: HEAD's build (the shared CEF, the fixes) with
+  live2's keys (the proof byte for byte the published one), checked by
+  local HTTPS on desk and w11 (236/235, 220/218, no FAIL), uploaded over
+  live2 (dry run first: 16 stale registry files deleted, all in
+  /appkatalog/registry/, nothing else touched; the owner's index.html and
+  archive/ still answer), then checked against the real site:
+
+  | system | method | ok | FAIL | notrun |
+  |---|---|---|---|---|
+  | desk | package | 236 | 0 | 0 |
+  | desk | script | 235 | 0 | 0 |
+  | arch | package | 200 | 0 | 1 |
+  | arch | script | 199 | 0 | 1 |
+  | fbsd | package | 196 | 0 | 0 |
+  | fbsd | script | 195 | 0 | 0 |
+  | w11 | package | 220 | 0 | 0 |
+  | w11 | script | 218 | 0 | 0 |
+
+  (arch's notrun: the shared CEF's steps, its libraries absent; arch's
+  first run before afa260d: 201/200 ok, 7 FAIL each.) The Mac is not run
+  (sudo's password). Note: e2e/ftu/__pycache__/gate.cpython-314.pyc is
+  tracked in git (6df1ada); it changes whenever gate.py is compiled.
 - **Waiting on the owner:** the SSH alias `appkatalog-live` in
   ~/.ssh/config (key-based, BatchMode), rsync on the server, the two web
   roots (passed as arguments until given), HTTPS for appkatalog.net and
