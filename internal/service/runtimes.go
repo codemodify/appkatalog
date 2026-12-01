@@ -364,10 +364,11 @@ func (thisRef *Service) unlinkRuntime(app *installedApp) {
 	app.Links = nil
 }
 
-// ours says whether path is a link into appkatalog's apps folder.
+// ours says whether path is a link into appkatalog's apps folder (on
+// Windows also a junction, which Go reports irregular).
 func (thisRef *Service) ours(path string) bool {
 	info, err := os.Lstat(path)
-	if err != nil || info.Mode()&fs.ModeSymlink == 0 {
+	if err != nil || info.Mode()&(fs.ModeSymlink|fs.ModeIrregular) == 0 {
 		return false
 	}
 	target, err := os.Readlink(path)
@@ -375,6 +376,10 @@ func (thisRef *Service) ours(path string) bool {
 		return false
 	}
 	apps := filepath.Clean(thisRef.layout.Apps()) + string(filepath.Separator)
+	target = strings.TrimPrefix(target, `\??\`)
+	if runtime.GOOS == "windows" {
+		return strings.HasPrefix(strings.ToLower(filepath.Clean(target)+string(filepath.Separator)), strings.ToLower(apps))
+	}
 	return strings.HasPrefix(filepath.Clean(target)+string(filepath.Separator), apps)
 }
 
@@ -391,10 +396,10 @@ func (thisRef *Service) makeLink(path, target string) error {
 		return err
 	}
 	fresh := path + ".appkatalog-" + strconv.FormatInt(time.Now().UnixNano(), 36)
-	if err := os.Symlink(target, fresh); err != nil {
+	if err := newFolderLink(target, fresh); err != nil {
 		return fmt.Errorf("the runtime's link %s: %w", path, err)
 	}
-	if err := os.Rename(fresh, path); err != nil {
+	if err := replaceLink(fresh, path); err != nil {
 		os.Remove(fresh)
 		return fmt.Errorf("the runtime's link %s: %w", path, err)
 	}
