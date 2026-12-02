@@ -1347,6 +1347,77 @@ upload (the clients don't cache). After the first upload check with
 - **The w11 3-hour hang (2026-11-29), found and fixed:** the CLI's `follow` (cli/jobs.go) polled a dead daemon connection forever, ignoring errors, when the link to appkatalogd ended mid-job (daemon restart or crash, or 10 s of missed pings, likely a VM stall under host load). 26bbf4d: follow reconnects (3 tries), follows a job still running to its end, else exits 1 with the reason; each poll capped at 30 s; setup/uninstall's daemon calls capped at 2 min; `link.Done/Err`. Reproduced deterministically by e2e/follow_unix_test.go (FIFO-held download, daemon SIGSTOP 12 s or killed); both pass with the fix. 0ad3142: gate.py's Windows watchdog saves jobs, processes and logs to shots/<system>-<method>/stall/ after 30 min with no step ended. w11 package x2 with the fix: 215 ok, 1 FAIL (R420, secretvault's Browser).
 - **secretvault Run (Browser) (2026-11-29):** framework R420 (webui opens its sign-in page by the .html association, not the browser; w11 shows "Open with" once office-documents registers .html; BSD /tmp runtime folder unchecked). Gate checks the local page strictly (c96ad9f). Being fixed in the framework.
 
+## The release build with the real keys (2026-12-02; goframework v0.0.6 published)
+The live dry run's throwaway build replaced on the owner's server by the
+release build: the owner's real keys, the published goframework v0.0.6.
+- **Tools (commits 35ff25e; media-player-video 60fcce8):** `live.py build
+  --published` (GOWORK=off, the proxy on, for every app's build-all.sh,
+  build-native.py, the packager, ftu-run and `self-release.sh --published`;
+  gate.py clears each app's dist/ first) and `--registry-keys DIR
+  --publisher-keys DIR --directory-keys DIR` (the real key folders, read in
+  place by path; only with --published; no OUT/keys, no throwaway key made;
+  `--proof-name-registry` names codemodify.net's registry in the publisher
+  folder's proof.json in place; every build log scanned for the keys' secret
+  text). site-apps.json carries `suite_root`; the gate's fat.test keys are in
+  OUT/fattest/keys. self-release.sh: gob's `$5` unbound under `set -u` since
+  2f5ea62 (every run stopped at the packager's build). build-native.py, a
+  release (GOWORK=off): the archive carries the module proxy's files of the
+  build list (from the module cache, go.sum-checked), each system builds with
+  GOWORK=off GOPROXY=file://... GOSUMDB=off -modcacherw. ftu-mac.sh starts
+  App Katalog's own GUI in the scratch home (running after 10 s, ended).
+- **Command, as run** (OUT = scratchpad live-release):
+  `live.py build --published --native --cef <cefrel> --ak-version 2026.12.02
+  --registry-keys ~/appkatalog-keys/codemodify.net --publisher-keys
+  ~/appkatalog-keys/codemodify.net --directory-keys ~/appkatalog-keys/appkatalog.net
+  --proof-name-registry` (the first run; the build was then finished with
+  `--no-app-build` after the two fixes above), `upload --host www-static
+  --codemodify-net-root /var/www/sites/codemodify.net --appkatalog-net-root
+  /var/www/sites/appkatalog.net` (--dry-run first), `check`.
+- **The proof:** the owner's proof.json named no registry (the directory
+  refuses a listing without it, spec 2.4): the build named
+  https://codemodify.net/appkatalog/registry/ and its root key
+  2db7856382dbc38f in it, in place (only `registries` added; the file before
+  in OUT/proof.before.json; still 0600). The served
+  /.well-known/appkatalog.json, OUT/github-codemodify-wellknown/appkatalog.json
+  and ~/appkatalog-keys/codemodify.net/proof.json are byte for byte one file.
+  **The owner pushes it to github.com/codemodify/wellknown** (2026-12-02:
+  raw.githubusercontent.com answers 404 for it): until then the publisher
+  shows the one-place level.
+- **Build:** App Katalog 2026.12.02 (12 platforms, 78 downloads: .deb 25.7 MB,
+  .rpm 25.7, .pkg.tar.zst 24.0, .msi 31.0, macOS .pkg 29.2, FreeBSD .pkg 25.2
+  on amd64), codemodify.net/cef 156.0.28 (stripped, LICENSE/CREDITS), 13 suite
+  apps 0.0.1 on all seven platforms (comms-pbx parked); media-player-videod
+  built natively on all six others (deb, w11, fbsd, the Mac); every binary's
+  goframework modules at v0.0.6 (go version -m). site/codemodify.net 279
+  files, 3.5 GB; site/appkatalog.net 4 files.
+- **Upload:** codemodify.net 279 sent, 66 deleted (the throwaway 2026.11.29
+  downloads and stale registry files, all in /appkatalog/), appkatalog.net
+  4 sent; nothing else touched (index.html on both answer 200). Checked by
+  curl: every kind 200, the .deb identical to the build, the scripts name
+  2026.12.02, the directory's root key and the real publisher key.
+- **Live check (the real site):**
+
+  | system | method | ok | FAIL | notrun |
+  |---|---|---|---|---|
+  | desk | package | 236 | 0 | 0 |
+  | desk | script | 235 | 0 | 0 |
+  | arch | package | 200 | 0 | 1 |
+  | arch | script | 199 | 0 | 1 |
+  | fbsd | package | 196 | 0 | 0 |
+  | fbsd | script | 195 | 0 | 0 |
+  | w11 | package | 220 | 0 | 0 |
+  | w11 | script | 218 | 0 | 0 |
+  | mac | package (payload, no sudo) | 136 | 0 | 16 |
+  | mac | pkg (installer, sudo) | not run: needs the owner's sudo password | | |
+
+  arch's notrun: the shared CEF's steps (its libraries absent, as before).
+  The Mac's notrun: the installer and the script (sudo), Run (Browser) x13,
+  libmpv's absent case. App Katalog's GUI ran on the Mac in the scratch home.
+- **Next:** the owner pushes the proof to codemodify/wellknown; the Mac's
+  pkg method with sudo (`LIVE_OUT=... python3 e2e/live/live.py check
+  --systems mac --methods pkg`, the password on stdin); rebuild and upload
+  within 7 days (the index expires); then tag (the owner's call).
+
 ## The shared CEF (the owner, 2026-11-30: CEF an independent package through App Katalog)
 Design: docs/spec.md 2.5 (runtimes and dependencies) and 1.1b (App
 Katalog's own GUI, the bootstrap); framework: goframework R422
