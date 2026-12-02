@@ -90,7 +90,10 @@ APPS = ["commander", "comms-chat-lan", "comms-chat-team", "comms-mail", "comms-p
         "office-present", "office-sheets", "secretvault"]
 PLATFORMS = ["linux/amd64", "linux/arm64", "windows/amd64", "windows/arm64", "freebsd/amd64", "darwin/amd64", "darwin/arm64"]
 RUN_PLATFORMS = ["linux/amd64", "windows/amd64", "freebsd/amd64", "darwin/amd64"]
-V1, V2 = "0.0.1", "0.0.2"
+# every app's version is its release's date, yyyy.mm.dd (the owner, 2026-12-02); the
+# update's V2 the same day's next build, yyyy.mm.dd.1 (CompareVersions: a part more, newer)
+V1 = time.strftime("%Y.%m.%d")
+V2 = V1 + ".1"
 AK_VERSION = "2026.11.27"
 
 # the systems: the VM (or the Mac), its platform, where its site is, how it installs App Katalog
@@ -168,7 +171,7 @@ def missing_files(app, platform):
 
 # ---- build ------------------------------------------------------------------
 
-def build(out, platforms, native):
+def build(out, platforms, native, version=None):
     logs = out / "build"
     logs.mkdir(parents=True, exist_ok=True)
     report = []
@@ -183,7 +186,9 @@ def build(out, platforms, native):
             shutil.rmtree(SUITE / app / "dist")
         say(f"building {app} for {' '.join(platforms)}")
         started = time.time()
-        done = run([str(CAPPED), "-m", "10G", *go_env({"PLATFORMS": " ".join(platforms), "NATIVE": "no"}), "sh", str(script)],
+        # the programs say the version they are published at (build-all.sh's VERSION)
+        done = run([str(CAPPED), "-m", "10G", *go_env({"PLATFORMS": " ".join(platforms), "NATIVE": "no", "VERSION": version or V1}),
+                    "sh", str(script)],
                    timeout=7200, cwd=str(SUITE / app))
         (logs / f"{app}.log").write_text(done.stdout + done.stderr)
         took = int(time.time() - started)
@@ -199,7 +204,7 @@ def build(out, platforms, native):
         targets = [p for p in platforms if p != "linux/amd64"]
         say(f"media-player-video's daemon natively: {' '.join(targets)}")
         done = run([str(CAPPED), "-m", "10G", sys.executable, str(SUITE / "media-player-video/build-native.py"), *targets],
-                   timeout=14400, cwd=str(SUITE / "media-player-video"), env={**os.environ, **FRAMEWORK})
+                   timeout=14400, cwd=str(SUITE / "media-player-video"), env={**os.environ, **FRAMEWORK, "VERSION": version or V1})
         (logs / "media-player-video-native.log").write_text(done.stdout + done.stderr)
         report.append(("ok   " if done.returncode == 0 else "FAIL ") + f"build media-player-video native daemon {' '.join(targets)}"
                       + ("" if done.returncode == 0 else " (build/media-player-video-native.log)"))
@@ -510,6 +515,7 @@ def bundle(out, system, apps):
         lines.append(app_line(app, spec["platform"]))
     (target / "apps.txt").write_text("\n".join(lines) + "\n")
     (target / "suite-root.pub").write_text((out / "keys/suite/root.pub").read_text())
+    (target / "v1.txt").write_text(V1 + "\n")
     (target / "v2.txt").write_text(V2 + "\n")
     os_name, arch = spec["platform"].split("/")
     tool = out / "tools" / f"{os_name}-{arch}" / ("ftu-run.exe" if os_name == "windows" else "ftu-run")
@@ -549,6 +555,7 @@ def live_bundle(out, system, apps):
     # the registry's root key: site-apps.json's (live.py's, the real keys' too), else OUT/keys' throwaway one
     root = published.get("suite_root") or (out / "keys/suite/root.pub").read_text().strip()
     (target / "suite-root.pub").write_text(root + "\n")
+    (target / "v1.txt").write_text(published["version"] + "\n")
     (target / "v2.txt").write_text(published["version"] + "\n")
     os_name, arch = spec["platform"].split("/")
     tool = out / "tools" / f"{os_name}-{arch}" / ("ftu-run.exe" if os_name == "windows" else "ftu-run")

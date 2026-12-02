@@ -255,6 +255,13 @@ foreach ($a in $Apps) {
 		Check "install ${n}$(if ($r.Code -ne 0) { ': ' + (Cut $r.Out) })" { $r.Code -eq 0 }
 	}
 	if (-not (Test-Path (Join-Path $AkRoot ("apps\" + ($a.Id -replace '/', '\'))))) { Bad "install ${n}: no .appkatalog\apps\$($a.Id)"; continue }
+	# each program installed says the version installed (v1.txt) to --version
+	$want = (Get-Content (Join-Path $Root 'v1.txt') -TotalCount 1).Trim()
+	foreach ($p in @($a.Daemon, $a.Tui, $a.Gui) | Where-Object { $_ }) {
+		$exe = Join-Path $AkRoot ("apps\" + ($a.Id -replace '/', '\') + "\$want\bin\$p.exe")
+		$got = try { ((& $exe --version 2>&1 | Out-String) -split "`r?`n" | Where-Object { $_ } | Select-Object -First 1) } catch { "$_" }
+		if ("$got" -like "*$want*") { Ok "version ${n}: $p --version: $got" } else { Bad "version ${n}: $p --version says '$(Cut "$got" 200)', want $want" }
+	}
 	$r = RunUI $a.Id 'gui'
 	Check "run ${n}: Run (Window)$(if ($r.Code -ne 0) { ': ' + (Cut $r.Out) })" { $r.Code -eq 0 }
 	$title = Windowed $a.Gui 25

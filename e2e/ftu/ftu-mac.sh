@@ -139,6 +139,12 @@ while IFS='|' read -r id gui tui wui daemon libs; do
 		fi
 	fi
 	check "install $name" as "appkatalog install $id"
+	want=$(cat "$ROOT/v1.txt")
+	for p in "$daemon" "$tui" "$gui"; do
+		p=${p%%,*}; [ -n "$p" ] || continue
+		got=$(as "$H/.appkatalog/apps/$id/$want/bin/$p --version" 2>&1 | head -n 1)
+		case $got in *"$want"*) ok "version $name: $p --version: $got" ;; *) bad "version $name: $p --version says '$got', want $want" ;; esac
+	done
 	if out=$(as "$ROOT/ftu-run $id gui" 2>&1); then ok "run $name: Run (Window)"; else bad "run $name: Run (Window): $(echo "$out" | tail -n 2 | tr '\n' ' ')"; fi
 	sleep 8
 	upids "$gui" >/dev/null && ok "run $name: $gui is running after 8 s" || bad "run $name: $gui is not running 8 s after Run"

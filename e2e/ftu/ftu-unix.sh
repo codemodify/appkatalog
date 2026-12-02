@@ -461,6 +461,15 @@ else
 fi
 
 # ---- 2. each app: install, Run (GUI and daemon), Terminal, Browser, system libraries ----
+version_step() { # id program...: each program installed says the version installed (v1.txt) to --version
+	vid=$1; shift
+	want=$(cat "$ROOT/v1.txt"); vdir=$UHOME/.appkatalog/apps/$vid/$want/bin
+	for p in "$@"; do
+		p=${p%%,*}; [ -n "$p" ] || continue
+		got=$(as "$vdir/$p --version" 2>&1 | head -n 1)
+		case $got in *"$want"*) ok "version ${vid#*/}: $p --version: $got" ;; *) bad "version ${vid#*/}: $p --version says '$got', want $want" ;; esac
+	done
+}
 app_step() { # id gui tui wui daemon libs
 	id=$1 gui=$2 tui=$3 wui=$4 daemon=$5 libs=$6
 	name=${id#*/}
@@ -470,6 +479,7 @@ app_step() { # id gui tui wui daemon libs
 		check "install $name" as "appkatalog install $id"
 	fi
 	[ -d "$UHOME/.appkatalog/apps/$id" ] || { bad "install $name: no ~/.appkatalog/apps/$id"; return; }
+	version_step "$id" "$daemon" "$tui" "$gui"
 	# Run: the GUI, and its daemon with it
 	if out=$(as "$ROOT/ftu-run $id gui" 2>&1); then
 		ok "run $name: Run (Window) starts $gui ($(echo "$out" | head -n 1))"

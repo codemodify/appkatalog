@@ -68,9 +68,10 @@ The scan for secret key text then covers the sites and every build log.
     --directory-keys/--directory-url appkatalog.net's directory baked into
     appkatalogd and added by the scripts (CEF's libraries stripped);
     --self-release-flag passes further flags on;
-  - every suite app at --app-version (default 0.0.1, the gate's V1 and every
-    app's own Version) added to codemodify.net's registry, on the platforms
-    its manifest lists and its dist/ holds;
+  - every suite app at --app-version (default today's date yyyy.mm.dd, the gate's V1,
+    set into every program's version by build-all.sh's VERSION) added to
+    codemodify.net's registry, on the platforms its manifest lists and its
+    dist/ holds;
   - appkatalog.net's directory registry made with no app, listing
     codemodify.net's (spec 2.4).
   Then: no file:// anywhere in the sites, no secret key's text in any file.
@@ -135,7 +136,7 @@ AK_SITE, SUITE_SITE = "appkatalog.net", "codemodify.net"
 DIRECTORY_URL = f"https://{AK_SITE}/registry/"
 SITE_URL = f"https://{SUITE_SITE}/appkatalog/"  # App Katalog's downloads: the installers, the scripts
 SUITE_URL = f"https://{SUITE_SITE}/appkatalog/registry/"  # codemodify.net's registry: App Katalog and the suite
-AK_VERSION = "2026.11.29"
+AK_VERSION = time.strftime("%Y.%m.%d")  # every version is the release's date (the owner, 2026-12-02)
 APP_VERSION = gate.V1
 # what the dry run owns in each web root: rsync filters, in order; only these are changed or deleted
 OWNED = {
@@ -202,7 +203,7 @@ def build(out, args):
         say("the apps' dist/ kept as built (--no-app-build); the gate's helper built")
         report += gate.build_tools(out, gate.RUN_PLATFORMS)
     else:
-        gate.build(out, gate.PLATFORMS, args.native)
+        gate.build(out, gate.PLATFORMS, args.native, args.app_version)
         report += (out / "build.txt").read_text().splitlines()
     # the packager from this tree, every build (gate.py keeps the one it made)
     (out / "tools/host/appkatalog-packager").unlink(missing_ok=True)
