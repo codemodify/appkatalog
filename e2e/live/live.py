@@ -5,6 +5,7 @@ first-time user on every system from the live URLs; what breaks is fixed,
 the files replaced at the same version, and the run repeated until clean.
 
     python3 e2e/live/live.py build     [--cef DIR] [--no-app-build] [--native] [--ak-version V] [--app-version V]
+                                       [--published] [--registry-keys DIR --publisher-keys DIR --directory-keys DIR [--proof-name-registry]]
     python3 e2e/live/live.py upload    --appkatalog-net-root PATH --codemodify-net-root PATH [--dry-run] [--yes] [--local]
     python3 e2e/live/live.py unpublish [--appkatalog-net-root PATH --codemodify-net-root PATH] [--dry-run] [--yes] [--local]
     python3 e2e/live/live.py check     [--systems desk,arch,fbsd,w11] [--methods package,script] [--apps a,b] [--local-https]
@@ -21,7 +22,25 @@ and platforms published), published.json (the manifest last uploaded, with
 its roots), build/ (logs), results/ and shots/ (check's, gate.py's).
 
 build: from the tested workspace code (go.work, GOPROXY=off; the owner,
-2026-11-29), through gate.py's and self-release.sh's own code paths:
+2026-11-29), or with --published from the published goframework (GOWORK=off,
+the proxy on: every app's build-all.sh, build-native.py, self-release.sh
+--published, the packager and the gate's helper), through gate.py's and
+self-release.sh's own code paths.
+
+The real keys (the release; the owner, 2026-12-01): --registry-keys
+(codemodify.net's registry: root, index, approval), --publisher-keys
+(codemodify.net's publisher.key, .pub, proof.json) and --directory-keys
+(appkatalog.net's directory registry), make-real-keys.sh's folders, all
+three together and only with --published. They are read in place, by path:
+never copied, printed or logged, and no throwaway key is made or used (OUT
+has no keys/; --new-keys is refused). The proof published is the publisher
+folder's proof.json, byte for byte; it must name codemodify.net's registry
+(spec 2.4: the directory checks it). Where it does not yet, the build stops
+and says so; --proof-name-registry then names it in that file in place
+(appkatalog-packager registry proof, as make-real-keys.sh says; nothing
+else in the file changes; the file before kept as OUT/proof.before.json).
+The scan for secret key text then covers the sites and every build log.
+
   - the suite apps: gate.py's build (each app's build-all.sh for the seven
     platforms; --no-app-build keeps their dist/ as built) and the gate's
     helper ftu-run;
@@ -175,6 +194,10 @@ def build(out, args):
     report = []
     (out / "build").mkdir(parents=True, exist_ok=True)
     # the suite apps (gate.py's build: each app's build-all.sh) and the gate's helper
+    real = real_keys(args)
+    if args.published:
+        gate.use_published()
+        say("the published goframework (GOWORK=off, the proxy on): go.mod's versions, no go.work")
     if args.no_app_build:
         say("the apps' dist/ kept as built (--no-app-build); the gate's helper built")
         report += gate.build_tools(out, gate.RUN_PLATFORMS)
@@ -185,17 +208,24 @@ def build(out, args):
     (out / "tools/host/appkatalog-packager").unlink(missing_ok=True)
     packager = gate.packager_bin(out)
     keys = out / "keys"
-    if args.new_keys and keys.exists():
-        aside = out / f"keys.old-{time.strftime('%Y%m%d-%H%M%S')}"
-        keys.rename(aside)
-        say(f"--new-keys: the old throwaway keys moved aside to {aside.name}; new ones made")
-    # codemodify.net: the one publisher (App Katalog's and the suite's) and its registry;
-    # appkatalog.net: only its directory registry's keys, no publisher
-    gate.make_keys(packager, keys / "suite", SUITE_SITE, "codemodify")
-    registry_keys(packager, keys / "appkatalog")
+    if real:
+        # the owner's keys, read in place by path: nothing made, copied or printed
+        suite_keys, publisher, dir_keys = real
+        report.append("ok   the real keys (the given folders, read in place; no throwaway key made or used)")
+    else:
+        if args.new_keys and keys.exists():
+            aside = out / f"keys.old-{time.strftime('%Y%m%d-%H%M%S')}"
+            keys.rename(aside)
+            say(f"--new-keys: the old throwaway keys moved aside to {aside.name}; new ones made")
+        # codemodify.net: the one publisher (App Katalog's and the suite's) and its registry;
+        # appkatalog.net: only its directory registry's keys, no publisher
+        gate.make_keys(packager, keys / "suite", SUITE_SITE, "codemodify")
+        registry_keys(packager, keys / "appkatalog")
+        suite_keys = keys / "suite"
+        publisher = keys / "publisher"  # self-release.sh's --publisher-keys
+        dir_keys = keys / "appkatalog"
     work = out / "work"
     work.mkdir(exist_ok=True)
-    suite_keys = keys / "suite"
 
     # codemodify.net's registry made first (init, keyring): its proof file names it and lists the
     # further place github.com/codemodify; that proof is the one every release here carries
@@ -209,14 +239,26 @@ def build(out, args):
     # the finished proof is made once and kept: it is published (codemodify.net, and the owner's
     # copy in github.com/codemodify/wellknown), so a rebuild never changes it; it is made again
     # only with the keys (--new-keys), and a build that would make another one stops
-    publisher = keys / "publisher"  # self-release.sh's --publisher-keys
     fresh = work / "proof-fresh"
     shutil.rmtree(fresh, ignore_errors=True)
     fresh.mkdir(mode=0o700)
-    shutil.copy2(suite_keys / "proof.json", fresh / "proof.json")
+    shutil.copy2((publisher if real else suite_keys) / "proof.json", fresh / "proof.json")
     gate.pk(packager, "key", "proof", fresh / "proof.json", "--also", ALSO)
     gate.pk(packager, "registry", "proof", pre / "registry", "--proof", fresh / "proof.json")
-    if not (publisher / "proof.json").exists():
+    if real:
+        kept = publisher / "proof.json"
+        if kept.read_bytes() == fresh.joinpath("proof.json").read_bytes():
+            report.append("ok   the proof file: the publisher folder's proof.json, byte for byte (it names the registry)")
+        elif not args.proof_name_registry:
+            fail(f"the publisher folder's proof.json does not name codemodify.net's registry ({SUITE_URL}, its root key) "
+                 "and the further place as published: give --proof-name-registry to name them in it in place "
+                 "(appkatalog-packager registry proof, make-real-keys.sh's step)")
+        else:
+            shutil.copyfile(kept, out / "proof.before.json")
+            kept.write_bytes(fresh.joinpath("proof.json").read_bytes())  # in place: the file's mode (0600) kept
+            report.append("ok   the proof file: codemodify.net's registry named in the publisher folder's proof.json, in place "
+                          "(the file before: proof.before.json); publish this one at both places")
+    elif not (publisher / "proof.json").exists():
         publisher.mkdir(mode=0o700, exist_ok=True)
         for name in ("publisher.key", "publisher.pub"):
             shutil.copy2(suite_keys / name, publisher / name)
@@ -237,8 +279,8 @@ def build(out, args):
     shutil.rmtree(ak / args.ak_version, ignore_errors=True)
     command = ["sh", str(REPO / "scripts/self-release.sh"), "--version", args.ak_version, "--keys", str(suite_keys),
                "--publisher-keys", str(publisher), "--from", str(pre), "--out", str(ak), "--base-url", SITE_URL,
-               "--registry-url", SUITE_URL, "--directory-keys", str(keys / "appkatalog"), "--directory-url", DIRECTORY_URL,
-               *args.self_release_flag]
+               "--registry-url", SUITE_URL, "--directory-keys", str(dir_keys), "--directory-url", DIRECTORY_URL,
+               *(["--published"] if args.published else []), *args.self_release_flag]
     if args.cef:
         command += ["--cef", str(Path(args.cef).resolve())]
     say(f"self-release.sh {args.ak_version} for every platform{' (the fat GUI on linux/amd64)' if args.cef else ' (no --cef: the thin GUI on linux)'}")
@@ -284,7 +326,6 @@ def build(out, args):
     # appkatalog.net's directory registry: no app, only its listing of codemodify.net's (spec 2.4)
     directory = work / "directory"
     shutil.rmtree(directory, ignore_errors=True)
-    dir_keys = keys / "appkatalog"
     gate.pk(packager, "registry", "init", directory, AK_SITE, "--url", DIRECTORY_URL, "--name", "appkatalog.net", "--home", f"https://{AK_SITE}")
     gate.pk(packager, "registry", "keyring", directory, "--root", dir_keys / "root.key", "--index",
             (dir_keys / "index.pub").read_text().strip(), "--approval", (dir_keys / "approval.pub").read_text().strip())
@@ -312,9 +353,15 @@ def build(out, args):
     shutil.copy(proof, wellknown / "appkatalog.json")
     report.append(f"ok   the proof for {ALSO} (the repository codemodify/wellknown): {wellknown}/appkatalog.json")
 
-    # nothing local, nothing secret
-    secrets = [f.read_bytes().strip() for f in keys.rglob("*.key")]
+    # nothing local, nothing secret (the secret files' text and their secret part, in memory only)
+    secrets = secret_texts([suite_keys, publisher, dir_keys] if real else [keys])
     places = [str(p).encode() for p in (out, REPO, Path.home())]
+    if real:  # every log of the build too: none may echo a key
+        logs = [p for p in (out / "build").rglob("*") if p.is_file()] + list((ak / args.ak_version).glob("*.log"))
+        for f in logs:
+            if any(s in f.read_bytes() for s in secrets):
+                fail(f"{f.relative_to(out)} holds a secret key's text")
+        report.append(f"ok   no secret key's text in the {len(logs)} build logs")
     for f in sorted(p for p in site.rglob("*") if p.is_file()):
         if f.stat().st_size > 8 << 20:
             continue
@@ -323,7 +370,7 @@ def build(out, args):
             fail(f"{f.relative_to(site)} names a file:// URL")
         if any(p in data for p in places):
             fail(f"{f.relative_to(site)} names a folder of this machine")
-        if any(s and s in data for s in secrets):
+        if any(s in data for s in secrets):
             fail(f"{f.relative_to(site)} holds a secret key's text")
     for name, wants in (("appkatalog.sh", [f"BASE_DEFAULT='{SITE_URL}'", f"REGISTRY_DEFAULT='{DIRECTORY_URL}'"]),
                         ("appkatalog.ps1", [f"$BaseDefault = '{SITE_URL}'", f"$RegistryDefault = '{DIRECTORY_URL}'"])):
@@ -335,7 +382,8 @@ def build(out, args):
     # the shared CEF runtime (codemodify.net/cef) where the build carries one: the gate's CEF steps then
     cef = (registry / "apps" / "codemodify.net" / "cef.json").exists()
     (out / "site-apps.json").write_text(json.dumps({"version": args.app_version, "ak_version": args.ak_version,
-                                                     "platforms": published, "cef": cef}, indent=2) + "\n")
+                                                     "platforms": published, "cef": cef,
+                                                     "suite_root": (suite_keys / "root.pub").read_text().strip()}, indent=2) + "\n")
     manifest = write_manifest(out, args)
     (out / "live-build.txt").write_text("\n".join(report) + "\n")
     print("\n".join(report))
@@ -343,6 +391,49 @@ def build(out, args):
         files = [f for f in manifest["files"] if f["site"] == name]
         say(f"site/{name}/: {len(files)} files, {sum(f['size'] for f in files) / 1e6:.1f} MB")
     say(f"manifest: {out / 'manifest.json'} and manifest.txt")
+
+
+KEY_FILES = {"registry": ("root.key", "root.pub", "index.key", "index.pub", "approval.pub"),
+             "publisher": ("publisher.key", "publisher.pub", "proof.json"),
+             "directory": ("root.pub", "index.key", "index.pub", "root.key")}
+
+
+def real_keys(args):
+    """The owner's key folders (--registry-keys, --publisher-keys,
+    --directory-keys), checked by name only (nothing read here): None
+    without them (the throwaway keys)."""
+    given = [args.registry_keys, args.publisher_keys, args.directory_keys]
+    if not any(given):
+        return None
+    if not all(given):
+        fail("the real keys: give --registry-keys, --publisher-keys and --directory-keys together")
+    if not args.published:
+        fail("the real keys build a release: give --published (the published goframework, never the workspace)")
+    if args.new_keys:
+        fail("--new-keys makes throwaway keys: not with the real ones")
+    folders = []
+    for kind, folder in zip(("registry", "publisher", "directory"), given):
+        folder = Path(folder).expanduser().resolve()
+        for name in KEY_FILES[kind]:
+            if not (folder / name).is_file():
+                fail(f"--{kind}-keys: no {name} in the folder")
+            if name.endswith(".key") and (folder / name).stat().st_mode & 0o077:
+                fail(f"--{kind}-keys: {name} is readable by others (it must be 0600)")
+        folders.append(folder)
+    if (out_keys := Path(args.out).resolve() / "keys").exists():
+        fail(f"{out_keys} is there: a real-key build uses a new OUT with no throwaway keys")
+    return folders
+
+
+def secret_texts(folders):
+    """Each secret key file's text and its secret part (in memory, never shown)."""
+    found = []
+    for folder in folders:
+        for f in Path(folder).rglob("*.key"):
+            text = f.read_bytes().strip()
+            found.append(text)
+            found += [line.split(None, 1)[1].strip() for line in text.splitlines() if line.startswith(b"ed25519 ")]
+    return [s for s in found if len(s) >= 16]
 
 
 def registry_keys(packager, folder):
@@ -680,6 +771,12 @@ def main():
     parser.add_argument("--no-app-build", action="store_true", help="build: keep the suite apps' dist/ as built")
     parser.add_argument("--native", action="store_true", help="build: media-player-video's daemon on each system (gate.py --native)")
     parser.add_argument("--new-keys", action="store_true", help="build: new throwaway keys (the old ones moved aside): a new proof to publish")
+    parser.add_argument("--published", action="store_true", help="build: against the published goframework (GOWORK=off, the proxy on)")
+    parser.add_argument("--registry-keys", help="build: the real keys: codemodify.net's registry's folder (read in place)")
+    parser.add_argument("--publisher-keys", help="build: the real keys: codemodify.net's publisher's folder (publisher.key, proof.json)")
+    parser.add_argument("--directory-keys", help="build: the real keys: appkatalog.net's directory registry's folder")
+    parser.add_argument("--proof-name-registry", action="store_true",
+                        help="build, real keys: name codemodify.net's registry in the publisher folder's proof.json, in place")
     parser.add_argument("--ak-version", default=AK_VERSION)
     parser.add_argument("--app-version", default=APP_VERSION)
     parser.add_argument("--self-release-flag", action="append", default=[], help="build: passed on to self-release.sh (repeated)")

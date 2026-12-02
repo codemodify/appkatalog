@@ -88,6 +88,9 @@
 #                       install script's pkgutil check (macOS without Homebrew's
 #                       OpenSSL) then requires it
 #   --no-packages       no OS packages
+#   --published         build against the published goframework (GOWORK=off,
+#                       the proxy on: go.mod's versions), as a release must;
+#                       without it the workspace's (go.work, GOPROXY=off)
 #
 # The GUI: Linux the fat one (CEF) where --cef gives its runtime
 # (linux/amd64, built with cgo on this machine, linux/amd64); linux/arm64
@@ -97,7 +100,7 @@
 # platform has it: an app's command is on every platform or none.
 #
 # Go through goframework's capped.sh, GOPROXY=off, the workspace's
-# framework (go.work).
+# framework (go.work); --published: GOWORK=off, the proxy on.
 set -eu
 
 say() { printf 'self-release: %s\n' "$*"; }
@@ -108,6 +111,7 @@ CAP=${CAPPED:-$HOME/go/src/goframework.io/tools/capped.sh}
 VERSION= KEYS= PKEYS= NEWKEYS= OUT=$REPO/out/release FROM= CEF= PACKAGES=1 BRAND=
 PLATFORMS="linux/amd64 linux/arm64 freebsd/amd64 freebsd/arm64 openbsd/amd64 openbsd/arm64 netbsd/amd64 netbsd/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64"
 BASE_URL= REGISTRY_URL= MAC_TEAM= DKEYS= DIRECTORY_URL=https://appkatalog.net/registry/ CEF_VERSION=156.0.28 CEF_API=6
+GOFW="GOPROXY=off"
 while [ $# -gt 0 ]; do
 	case $1 in
 	--version) VERSION=$2; shift 2 ;;
@@ -127,6 +131,7 @@ while [ $# -gt 0 ]; do
 	--cef-api) CEF_API=$2; shift 2 ;;
 	--no-packages) PACKAGES=; shift ;;
 	--mac-team) MAC_TEAM=$2; shift 2 ;;
+	--published) GOFW="GOWORK=off GOPROXY=https://proxy.golang.org,direct"; shift ;;
 	-h | --help) sed -n '2,/^set -eu/p' "$0" | sed '$d'; exit 0 ;;
 	*) fail "unknown argument $1 (--help)" ;;
 	esac
@@ -158,15 +163,16 @@ D=$R/downloads
 mkdir -p "$W" "$R/programs" "$D" "$R/registry" "$R/well-known"
 LOG=$R/self-release.log
 : >"$LOG"
-say "staging $VERSION in $R (log: $LOG)"
+say "staging $VERSION in $R (log: $LOG; the framework: $GOFW)"
 
 SRC=$REPO
 gob() { # os arch package out [tags [cgo]]: cgo only for the fat GUI, built for this machine
 	# FreeBSD and NetBSD: system-native-dl's dl_std and -std, so a GUI there loads the GPU's
 	# libraries without cgo (goframework R426; the owner, 2026-12-01)
-	gtags=$5 gcf=
+	gtags=${5:-} gcf=
 	case $1 in freebsd | netbsd) gtags=${gtags:+$gtags,}dl_std gcf=-gcflags=goframework.io/system-native-dl=-std ;; esac
-	(cd "$SRC" && "$CAP" env -i HOME="$HOME" PATH="$PATH" GOPROXY=off GOMEMLIMIT=2GiB GOFLAGS=-p=4 \
+	# shellcheck disable=SC2086 # GOFW is NAME=VALUE words on purpose
+	(cd "$SRC" && "$CAP" env -i HOME="$HOME" PATH="$PATH" $GOFW GOMEMLIMIT=2GiB GOFLAGS=-p=4 \
 		GOOS="$1" GOARCH="$2" CGO_ENABLED="${6:-0}" go build -trimpath ${gtags:+-tags "$gtags"} $gcf \
 		-ldflags "-s -w -X main.Version=$VERSION ${GOB_X:-}" -o "$4" "$3") >>"$LOG" 2>&1 || fail "building $3 for $1/$2 (see $LOG)"
 }

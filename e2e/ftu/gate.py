@@ -21,7 +21,8 @@ results/<system>-<method>.txt (a line per check: "ok", "FAIL", "note" or
 summary.txt.
 
 build: each suite app's own build-all.sh (PLATFORMS, NATIVE=no) through
-capped.sh, env -i, GOPROXY=off; media-player-video's daemon is cgo, built
+capped.sh, env -i, GOPROXY=off (or the published framework: GOWORK=off, the
+proxy on; live.py build --published); media-player-video's daemon is cgo, built
 on each system by its build-native.py (--native runs it here, one machine
 at a time under vm.py's locks); what is missing from an app's dist/ for a
 platform is said, and the app is left out of that platform's registry.
@@ -118,8 +119,21 @@ def run(command, timeout=None, **kw):
     return subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=timeout, **kw)
 
 
+# the framework the builds use: the workspace (go.work, GOPROXY=off; the gates' and the dry
+# runs'), or the published release (GOWORK=off, the proxy on: a release build, live.py
+# build --published); the apps' build-all.sh and build-native.py follow GOWORK and GOPROXY
+PUBLISHED = {"GOWORK": "off", "GOPROXY": "https://proxy.golang.org,direct"}
+FRAMEWORK = {"GOPROXY": "off"}
+
+
+def use_published():
+    FRAMEWORK.clear()
+    FRAMEWORK.update(PUBLISHED)
+
+
 def go_env(extra=None):
-    env = ["env", "-i", f"HOME={Path.home()}", f"PATH={os.environ.get('PATH', '/usr/bin:/bin')}", "GOPROXY=off",
+    env = ["env", "-i", f"HOME={Path.home()}", f"PATH={os.environ.get('PATH', '/usr/bin:/bin')}",
+           *[f"{k}={v}" for k, v in FRAMEWORK.items()],
            "GOMEMLIMIT=2GiB", "GOFLAGS=-p=4", "DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent"]
     return env + [f"{k}={v}" for k, v in (extra or {}).items()]
 
@@ -163,6 +177,10 @@ def build(out, platforms, native):
         if not script.exists():
             report.append(f"notrun build {app}: no build-all.sh (parked)")
             continue
+        if FRAMEWORK == PUBLISHED and (SUITE / app / "dist").is_dir():
+            # a release build: nothing in dist/ from an earlier (workspace) build may ship,
+            # media-player-video's natively built daemons included (rebuilt by --native)
+            shutil.rmtree(SUITE / app / "dist")
         say(f"building {app} for {' '.join(platforms)}")
         started = time.time()
         done = run([str(CAPPED), "-m", "10G", *go_env({"PLATFORMS": " ".join(platforms), "NATIVE": "no"}), "sh", str(script)],
@@ -181,7 +199,7 @@ def build(out, platforms, native):
         targets = [p for p in platforms if p != "linux/amd64"]
         say(f"media-player-video's daemon natively: {' '.join(targets)}")
         done = run([str(CAPPED), "-m", "10G", sys.executable, str(SUITE / "media-player-video/build-native.py"), *targets],
-                   timeout=14400, cwd=str(SUITE / "media-player-video"))
+                   timeout=14400, cwd=str(SUITE / "media-player-video"), env={**os.environ, **FRAMEWORK})
         (logs / "media-player-video-native.log").write_text(done.stdout + done.stderr)
         report.append(("ok   " if done.returncode == 0 else "FAIL ") + f"build media-player-video native daemon {' '.join(targets)}"
                       + ("" if done.returncode == 0 else " (build/media-player-video-native.log)"))
@@ -263,7 +281,7 @@ def fat_registry(out):
 
 def make_fat_registry(out, target):
     packager = packager_bin(out)
-    keys = out / "keys" / "fattest"
+    keys = out / "fattest" / "keys"  # the test app's own throwaway keys, apart from the release's (OUT/keys or the real ones)
     make_keys(packager, keys, FAT_REGISTRY, "Fat test")
     src = out / "fattest" / "src"
     shutil.rmtree(src, ignore_errors=True)
@@ -301,7 +319,7 @@ def fat_bundle(out, system, target):
     if SYSTEMS[system]["platform"] != FAT_PLATFORM:
         return
     shutil.copytree(fat_registry(out), target / "fattest")
-    (target / "fattest-root.pub").write_text((out / "keys" / "fattest" / "root.pub").read_text())
+    (target / "fattest-root.pub").write_text((out / "fattest" / "keys" / "root.pub").read_text())
     (target / "fattest.txt").write_text(f"{FAT_APP}\n{CEF_APP}\n")
 
 
@@ -528,7 +546,9 @@ def live_bundle(out, system, apps):
     lines = [app_line(app, spec["platform"]) for app in APPS
              if app in published["platforms"].get(spec["platform"], []) and (not apps or app in apps)]
     (target / "apps.txt").write_text("\n".join(lines) + "\n")
-    (target / "suite-root.pub").write_text((out / "keys/suite/root.pub").read_text())
+    # the registry's root key: site-apps.json's (live.py's, the real keys' too), else OUT/keys' throwaway one
+    root = published.get("suite_root") or (out / "keys/suite/root.pub").read_text().strip()
+    (target / "suite-root.pub").write_text(root + "\n")
     (target / "v2.txt").write_text(published["version"] + "\n")
     os_name, arch = spec["platform"].split("/")
     tool = out / "tools" / f"{os_name}-{arch}" / ("ftu-run.exe" if os_name == "windows" else "ftu-run")

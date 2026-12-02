@@ -108,6 +108,24 @@ else
 fi
 check "registry: the suite's apps are listed" as "appkatalog list | grep -q codemodify.net/"
 
+# App Katalog's own GUI (macOS: the thin GUI, WKWebView through AppKit without cgo, goframework
+# v0.0.6), started as the person does, in the scratch home, then ended
+if [ -x "$BIN/appkatalog-gui" ]; then
+	as "nohup '$BIN/appkatalog-gui' >'$ROOT/ak-gui.log' 2>&1 &"
+	sleep 10
+	if pgrep -f "$BIN/appkatalog-gui" >/dev/null; then
+		ok "run appkatalog: its GUI (appkatalog-gui) is running after 10 s"
+	else
+		bad "run appkatalog: its GUI ended within 10 s: $(tail -n 4 "$ROOT/ak-gui.log" 2>/dev/null | tr '\n' ' ' | cut -c1-400)"
+	fi
+	screencapture -x "$SHOTS/appkatalog-gui.png" 2>/dev/null || [ -n "${NOSHOT:-}" ] || { NOSHOT=1; note "pictures: screencapture is not allowed over SSH here (Screen Recording): none taken"; }
+	pkill -f "$BIN/appkatalog-gui" 2>/dev/null
+	sleep 1
+	pgrep -f "$BIN/appkatalog-gui" >/dev/null && bad "run appkatalog: its GUI did not end" || ok "run appkatalog: its GUI ended"
+else
+	bad "run appkatalog: no $BIN/appkatalog-gui"
+fi
+
 while IFS='|' read -r id gui tui wui daemon libs; do
 	[ -n "$id" ] || continue
 	name=${id#*/}
