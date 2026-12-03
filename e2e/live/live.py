@@ -6,6 +6,7 @@ the files replaced at the same version, and the run repeated until clean.
 
     python3 e2e/live/live.py build     [--cef DIR] [--no-app-build] [--native] [--ak-version V] [--app-version V]
                                        [--published] [--registry-keys DIR --publisher-keys DIR --directory-keys DIR [--proof-name-registry]]
+                                       [--with-site]
     python3 e2e/live/live.py upload    --appkatalog-net-root PATH --codemodify-net-root PATH [--dry-run] [--yes] [--local]
     python3 e2e/live/live.py unpublish [--appkatalog-net-root PATH --codemodify-net-root PATH] [--dry-run] [--yes] [--local]
     python3 e2e/live/live.py check     [--systems desk,arch,fbsd,w11] [--methods package,script] [--apps a,b] [--local-https]
@@ -87,6 +88,17 @@ in a root is never changed or deleted. The changes are listed first (rsync
 (--yes does not ask). codemodify.net goes first (the directory names it),
 each site's new files put in place together (--delay-updates), deletions
 after. --local takes the roots as folders on this machine (the test).
+
+--with-site (the owner, 2026-12-03: appkatalog.net is the store's site): the
+store's pages are made from the two web roots just built (appkatalog-registry
+site, internal/site: the directory and each registry it lists checked as App
+Katalog does, codemodify.net's proof and its further place read from the
+roots and the wellknown copy) and laid at appkatalog.net's root: index.html,
+/publishers/, /apps/, /store/ (styles, script, pictures) and a folder per
+publisher (/codemodify.net/). The manifest records them (store_paths), and
+upload then owns them too; the first upload that replaces the owner's
+index.html keeps its copy in OUT/owner-files/ first. Without it nothing
+changes: index.html stays the owner's.
 
 unpublish: removes from the server exactly the files published.json lists
 (the last upload's), then the folders that are left empty; nothing else.
@@ -377,6 +389,7 @@ def build(out, args):
     wellknown.mkdir()
     shutil.copy(proof, wellknown / "appkatalog.json")
     report.append(f"ok   the proof for {ALSO} (the repository codemodify/wellknown): {wellknown}/appkatalog.json")
+    store_paths = build_site(out, ak_root, suite_root, wellknown, dir_keys, report) if args.with_site else []
 
     # nothing local, nothing secret (the secret files' text and their secret part, in memory only)
     secrets = secret_texts([suite_keys, publisher, dir_keys] if real else [keys])
@@ -409,7 +422,7 @@ def build(out, args):
     (out / "site-apps.json").write_text(json.dumps({"version": args.app_version, "ak_version": args.ak_version,
                                                      "platforms": published, "cef": cef,
                                                      "suite_root": (suite_keys / "root.pub").read_text().strip()}, indent=2) + "\n")
-    manifest = write_manifest(out, args)
+    manifest = write_manifest(out, args, store_paths)
     (out / "live-build.txt").write_text("\n".join(report) + "\n")
     print("\n".join(report))
     for name in ORDER[::-1]:
@@ -473,14 +486,44 @@ def registry_keys(packager, folder):
         (folder / f"{each}.pub").write_text(made.splitlines()[0] + "\n")
 
 
-def write_manifest(out, args):
+def build_site(out, ak_root, suite_root, wellknown, dir_keys, report):
+    """The store's pages (--with-site) from the web roots as built, laid at
+    appkatalog.net's root beside the directory and the downloads (no file
+    of theirs replaced); their top-level paths, as rsync filters."""
+    tool = out / "tools" / "host" / "appkatalog-registry"
+    tool.parent.mkdir(parents=True, exist_ok=True)
+    done = gate.run([str(gate.CAPPED), *gate.go_env(), "go", "build", "-o", str(tool), "./registry"], cwd=str(REPO), timeout=1800)
+    if done.returncode != 0:
+        fail(f"appkatalog-registry: {done.stderr[-400:]}")
+    pages = out / "work" / "store-site"
+    shutil.rmtree(pages, ignore_errors=True)
+    froms = {f"https://{AK_SITE}/": ak_root, f"https://{SUITE_SITE}/": suite_root,
+             "https://raw.githubusercontent.com/codemodify/wellknown/HEAD/": wellknown}  # ALSO's proof, as the owner pushes it
+    done = gate.run([str(tool), "site", str(pages), "--directory", DIRECTORY_URL, "--key", (dir_keys / "root.pub").read_text().strip(),
+                     "--downloads", SITE_URL, "--from", ",".join(f"{k}={v}" for k, v in froms.items())], timeout=1800)
+    if done.returncode != 0:
+        fail(f"appkatalog-registry site: {(done.stdout + done.stderr).strip()[-600:]}")
+    for f in pages.rglob("*"):
+        if f.is_file() and (ak_root / f.relative_to(pages)).exists():
+            fail(f"the store's pages would replace appkatalog.net's {f.relative_to(pages)}")
+    shutil.copytree(pages, ak_root, dirs_exist_ok=True)
+    paths = [f"/{p.name}" if p.is_file() else f"/{p.name}/***" for p in sorted(pages.iterdir())]
+    warnings = [line for line in done.stderr.splitlines() if line.startswith("warning:")]
+    report.append(f"ok   the store's pages: {done.stdout.splitlines()[0].split(': ', 1)[-1]} at {' '.join(paths)}"
+                  + (f"; {len(warnings)} warnings (live-build.txt)" if warnings else ""))
+    report.extend(f"note site {line}" for line in warnings)
+    return paths
+
+
+def write_manifest(out, args, store_paths=()):
     files = []
     for name in ORDER[::-1]:
         root = out / "site" / name
         for f in sorted(p for p in root.rglob("*") if p.is_file()):
             files.append({"site": name, "path": f.relative_to(root).as_posix(), "size": f.stat().st_size, "sha256": sha256(f)})
     manifest = {"made": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "ak_version": args.ak_version, "app_version": args.app_version,
-                "urls": {"directory": DIRECTORY_URL, "downloads": SITE_URL, "registry": SUITE_URL}, "files": files}
+                "urls": {"directory": DIRECTORY_URL, "downloads": SITE_URL, "registry": SUITE_URL}, "files": files,
+                "store_paths": list(store_paths)}
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1) + "\n")
     (out / "manifest.txt").write_text("".join(f"{f['sha256']}  {f['size']:>11}  {f['site']}/{f['path']}\n" for f in files))
     return manifest
@@ -512,8 +555,8 @@ def ssh_command(host):
     return ["ssh", "-q", "-o", "BatchMode=yes", host]
 
 
-def rsync(src, dest, name, host, extra):
-    filters = [f"--include={p}" for p in OWNED[name]] + ["--exclude=*"]
+def rsync(src, dest, name, host, extra, owned=()):
+    filters = [f"--include={p}" for p in [*OWNED[name], *owned]] + ["--exclude=*"]
     command = ["rsync", "-rlt", "--omit-dir-times", "--delete", "--delete-delay", "--delay-updates", "--chmod=D755,F644", "--itemize-changes",
                *filters, *extra, f"{src}/", f"{dest}/"]
     if host:
@@ -540,9 +583,20 @@ def upload(out, args):
         if local != {p for s, p in listed if s == name}:
             fail(f"site/{name}/ holds files the manifest does not list: build again")
     changes = {}
+    owned = {AK_SITE: manifest.get("store_paths", [])}  # the store's pages, built --with-site
     for name in ORDER:
         dest = f"{host}:{roots[name]}" if host else roots[name]
-        code, lines, errors = rsync(out / "site" / name, dest, name, host, ["--dry-run"])
+        if "/index.html" in owned.get(name, []):
+            # the owner's index.html, replaced by the store's: its copy kept first, once
+            local = out / "owner-files" / name / "index.html"
+            if not local.exists():
+                local.parent.mkdir(parents=True, exist_ok=True)
+                command = ["rsync", "-t", f"{dest}/index.html", str(local)]
+                if host:
+                    command[1:1] = ["-e", " ".join(ssh_command(host)[:-1])]
+                kept = subprocess.run(command, capture_output=True, text=True).returncode == 0
+                say(f"{name}/index.html: the copy before " + (f"kept in owner-files/{name}/index.html" if kept else "not fetched (none there?)"))
+        code, lines, errors = rsync(out / "site" / name, dest, name, host, ["--dry-run"], owned.get(name, []))
         if code != 0:
             fail(f"rsync --dry-run to {name}'s root (exit {code}): {' '.join(errors)[-400:] or 'no message (ssh?)'}")
         changes[name] = lines
@@ -561,7 +615,7 @@ def upload(out, args):
         return
     for name in ORDER:
         dest = f"{host}:{roots[name]}" if host else roots[name]
-        code, lines, errors = rsync(out / "site" / name, dest, name, host, [])
+        code, lines, errors = rsync(out / "site" / name, dest, name, host, [], owned.get(name, []))
         if code != 0:
             fail(f"rsync to {name}'s root (exit {code}): {' '.join(errors)[-400:] or 'no message (ssh?)'}")
         say(f"{name}: sent ({len(lines)} changes)")
@@ -800,6 +854,8 @@ def main():
     parser.add_argument("--registry-keys", help="build: the real keys: codemodify.net's registry's folder (read in place)")
     parser.add_argument("--publisher-keys", help="build: the real keys: codemodify.net's publisher's folder (publisher.key, proof.json)")
     parser.add_argument("--directory-keys", help="build: the real keys: appkatalog.net's directory registry's folder")
+    parser.add_argument("--with-site", action="store_true",
+                        help="build: appkatalog.net's store pages (appkatalog-registry site) at its root: index.html, /publishers/, /apps/, /store/, each publisher's folder; upload then owns them")
     parser.add_argument("--apps-from", help="build: the suite's apps as published, this registry folder (their files kept byte for byte); App Katalog made again")
     parser.add_argument("--proof-name-registry", action="store_true",
                         help="build, real keys: name codemodify.net's registry in the publisher folder's proof.json, in place")
