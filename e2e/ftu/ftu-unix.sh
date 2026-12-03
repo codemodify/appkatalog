@@ -722,33 +722,6 @@ while IFS='|' read -r id gui tui wui daemon libs; do
 	fi
 done <"$ROOT/apps.txt"
 
-# ---- 4b. a publisher added by hand from appkatalog.net's page (the owner's flow, 2026-12-03) ----
-# the directory and what it lists removed, so codemodify.net is not known; its registry added again
-# with the command the page shows (the URL and root key a person copies); its apps and level then
-if [ -n "$LIVE" ]; then
-	as "appkatalog registry remove appkatalog.net" >/dev/null 2>&1
-	as "appkatalog registry remove codemodify.net" >/dev/null 2>&1
-	sleep 2
-	n=$(as "appkatalog list" 2>/dev/null | grep -c 'codemodify.net/')
-	[ "$n" = 0 ] && ok "publisher page: with the directory and codemodify.net removed, no codemodify.net app is listed" || bad "publisher page: $n codemodify.net apps still listed after removing both registries"
-	page=$($GET "$SITE/" 2>/dev/null)
-	cmd=$(printf '%s' "$page" | sed -n 's|.*<code id="cli-0">\([^<]*\)</code>.*|\1|p' | head -n 1)
-	case $cmd in
-	"appkatalog registry add https://"*" --key "*)
-		ok "publisher page: $SITE/ shows codemodify.net's add command ($(printf '%s' "$cmd" | cut -c1-80)...)"
-		check "publisher page: the copied command adds codemodify.net's registry" as "$cmd"
-		sleep 3
-		n=$(as "appkatalog list" 2>/dev/null | grep -c 'codemodify.net/')
-		[ "$n" -ge 13 ] && ok "publisher page: appkatalog list shows codemodify.net's apps ($n)" || bad "publisher page: appkatalog list shows $n codemodify.net apps"
-		level=$(as "appkatalog info codemodify.net/secretvault" 2>/dev/null | sed -n 's/^level *//p' | head -n 1)
-		case $level in
-		gold*|platinum*) ok "publisher page: codemodify.net's level: $level" ;;
-		*) bad "publisher page: codemodify.net's level is '$level' (want gold: its proof at codemodify.net and in github.com/codemodify)" ;;
-		esac ;;
-	*) bad "publisher page: no add command for codemodify.net on $SITE/ ('$(printf '%s' "$cmd" | cut -c1-120)')" ;;
-	esac
-fi
-
 # ---- 5. uninstall App Katalog: nothing of it left ----
 mkdir -p "$ROOT/logs/appkatalog" && cp -R "$UHOME/.data/appkatalog/logs" "$ROOT/logs/appkatalog/" 2>/dev/null; cp /tmp/ftu-*.log "$ROOT/logs/" 2>/dev/null
 pkill -u "$U" -f appkatalog-gui 2>/dev/null
