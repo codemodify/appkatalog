@@ -93,6 +93,7 @@ func uninstall(inv *cliflags.Invocation) error {
 	disabled := (entries.Desktop{}).DisableAutostart("appkatalog-gui") == nil
 	home, _ := os.UserHomeDir()
 	if removed := removeStartAtLogin(home); len(removed) > 0 || disabled {
+		forgetStartAtLogin()
 		done = append(done, "no start at login for the tray")
 	}
 	// the programs still running from App Katalog's folders, and its own

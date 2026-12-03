@@ -4,7 +4,9 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -39,4 +41,16 @@ func removeStartAtLogin(home string) []string {
 		}
 	}
 	return removed
+}
+
+// forgetStartAtLogin makes systemd forget the units its xdg-autostart
+// generator made from the entries just removed (app-<id>@autostart.service,
+// listed until the user's manager reloads): Linux with a user manager only.
+func forgetStartAtLogin() {
+	if runtime.GOOS != "linux" {
+		return
+	}
+	if _, err := exec.LookPath("systemctl"); err == nil {
+		exec.Command("systemctl", "--user", "daemon-reload").Run() // no user manager: nothing generated
+	}
 }

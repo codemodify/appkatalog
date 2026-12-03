@@ -1466,6 +1466,38 @@ Every app's version is its release's date (yyyy.mm.dd), App Katalog's too.
   the fbsd VM, so the gate's online `pkg fetch mpv` preparation timed out
   (30 min) twice.
 
+### The owner's laptop round (2026-12-03): four fixes, downloads on appkatalog.net
+Still 2026.12.02 (the owner: no new version; the files replaced). Only App
+Katalog was rebuilt: every suite app's files, the CEF runtime and the proof
+stay byte for byte as published (live.py build --apps-from: the published
+registry, fetched back and checked against published.json's sha256s, with
+App Katalog's 2026.12.02 removed (--force) and made again).
+- **List order** (8e5fa8f): by title (then ID), a search's best match first;
+  install, update and remove never move a row (web/src/words.ts sortRows for
+  the GUI and the WUI, tui/words.go); spec 6.2.
+- **PATH in a new terminal** (8e5fa8f): setup also writes a guarded block in
+  ~/.bashrc and ~/.zshrc (where the file is there or that shell is $SHELL;
+  never a new ~/.bash_profile), uninstall takes it out (cli/rcfiles.go);
+  goframework R429 asks pathenv for it (3883601). Gate: `bash -i` (non-login)
+  as the person must find ~/.appkatalog/bin.
+- **Run's words** (8e5fa8f): Desktop, Terminal, Web (open.Word, the page, the
+  TUI, guide, spec, decisions, readme, the gate's step names).
+- **Start at login on uninstall** (8e5fa8f): every entry starting
+  appkatalog-gui goes, whatever folder it names and whoever wrote it
+  (freedesktop autostart, ~/Library/LaunchAgents, the Run key:
+  cli/startatlogin*.go), then on Linux `systemctl --user daemon-reload` so systemd
+  forgets the app-appkatalog\x2dgui@autostart.service its xdg-autostart generator
+  made (desk's gate found it listed). Gate: before uninstall `ftu-run startup` turns it on
+  as the GUI's Startup does, and an older build's entry is added; none left.
+- **Downloads on appkatalog.net** (7cae386): https://appkatalog.net/ serves
+  appkatalog.sh, appkatalog.ps1 and the installers (latest and dated names,
+  .sha256, .ed25519); App Katalog's app stays in codemodify.net's registry.
+  live.py owns on appkatalog.net only /registry/, /appkatalog.sh*,
+  /appkatalog.ps1*, /appkatalog-*; index.html stays the owner's.
+- **The publishers page:** written, then parked (95faeef, reverted in
+  b98046e): appkatalog.net becomes a store site of its own generator.
+- comms-chat-lan's no-server message: dropped by the owner (unchanged).
+
 ## The shared CEF (the owner, 2026-11-30: CEF an independent package through App Katalog)
 Design: docs/spec.md 2.5 (runtimes and dependencies) and 1.1b (App
 Katalog's own GUI, the bootstrap); framework: goframework R422

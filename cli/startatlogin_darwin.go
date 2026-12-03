@@ -35,3 +35,6 @@ func removeStartAtLogin(home string) []string {
 	}
 	return removed
 }
+
+// forgetStartAtLogin: nothing generated from the entries here.
+func forgetStartAtLogin() {}
