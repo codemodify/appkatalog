@@ -36,7 +36,7 @@ func TestChoose(t *testing.T) {
 			t.Errorf("%+v %q: %q %q %v", each.row.UIs, each.kind, kind, command, err)
 		}
 	}
-	if Word("gui") != "Window" || Word("tui") != "Terminal" || Word("wui") != "Browser" {
+	if Word("gui") != "Desktop" || Word("tui") != "Terminal" || Word("wui") != "Web" {
 		t.Fatal("the words")
 	}
 }

@@ -772,7 +772,7 @@ func (thisRef *view) remove(id string, versions []string, all, data bool) {
 }
 
 // openApp is Run (spec 6.2): an app with several UIs offers them in a
-// menu under the focused widget (Window, Terminal, Browser), one with
+// menu under the focused widget (Desktop, Terminal, Web), one with
 // one runs it, one with none its main command; through its shim, as a
 // process of this program's own, detached.
 func (thisRef *view) openApp(row akapi.Row) {

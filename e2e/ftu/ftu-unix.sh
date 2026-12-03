@@ -130,7 +130,7 @@ openpage() { # path: the page webui's open hands the browser with sign-in on (th
 	# command line): a file of the person's alone, in a folder of theirs alone, sending the browser on
 	# to the WUI's signed link on the loopback interface; signed is set to that link
 	page=$1 folder=$(dirname "$1")
-	if [ -L "$page" ] || [ ! -f "$page" ]; then bad "run $name: Run (Browser) opened $page, not a file"; return; fi
+	if [ -L "$page" ] || [ ! -f "$page" ]; then bad "run $name: Run (Web) opened $page, not a file"; return; fi
 	if [ "$(modeowner "$page")" = "600 $U" ] && [ "$(modeowner "$folder")" = "700 $U" ]; then
 		ok "run $name: the browser got a page only the person may read ($page: 600, its folder 700, theirs)"
 	else bad "run $name: the page the browser got is not the person's alone ($page: $(modeowner "$page"), its folder $(modeowner "$folder"))"; fi
@@ -351,6 +351,17 @@ check "install appkatalog: the package is installed" installed
 check "install appkatalog: appkatalog --version" as "appkatalog --version"
 check "install appkatalog: the daemon answers (appkatalog daemon status)" as "appkatalog daemon status"
 check "install appkatalog: a new login finds the apps' folder on PATH" as "echo \$PATH | tr : '\n' | grep -qx '$UHOME/.appkatalog/bin'"
+# a new terminal window (Konsole, GNOME Terminal): a non-login interactive bash, which reads
+# ~/.bashrc only (the owner's laptop, 2026-12-03); bash's own, where the system has bash
+if [ "$OS" = Linux ] && command -v bash >/dev/null 2>&1; then
+	got=$(su "$U" -s /bin/sh -c "cd && env -i HOME=$UHOME USER=$U LOGNAME=$U TERM=dumb PATH=/usr/local/bin:/usr/bin:/bin bash -i -c 'printf \"%s\\n\" \"\$PATH\"'" 2>/dev/null | tail -n 1)
+	case ":$got:" in
+	*":$UHOME/.appkatalog/bin:"*) ok "install appkatalog: a new terminal (bash -i, not a login: ~/.bashrc) finds the apps' folder on PATH" ;;
+	*) bad "install appkatalog: a new terminal (bash -i, not a login) has no ~/.appkatalog/bin on PATH: '$got' (~/.bashrc: $([ -f "$UHOME/.bashrc" ] && echo there || echo none))" ;;
+	esac
+else
+	note "install appkatalog: no bash here: the new-terminal check (bash -i) not run"
+fi
 if [ "$METHOD" = package ]; then
 	# the person adds the suite's registry in Settings (its URL and key, the publisher's page gives them); here by the CLI
 	:
@@ -482,9 +493,9 @@ app_step() { # id gui tui wui daemon libs
 	version_step "$id" "$daemon" "$tui" "$gui"
 	# Run: the GUI, and its daemon with it
 	if out=$(as "$ROOT/ftu-run $id gui" 2>&1); then
-		ok "run $name: Run (Window) starts $gui ($(echo "$out" | head -n 1))"
+		ok "run $name: Run (Desktop) starts $gui ($(echo "$out" | head -n 1))"
 	else
-		bad "run $name: Run (Window): $(echo "$out" | tail -n 3 | tr '\n' ' ')"
+		bad "run $name: Run (Desktop): $(echo "$out" | tail -n 3 | tr '\n' ' ')"
 	fi
 	i=0
 	while ! named "$gui" >/dev/null && [ $i -lt 10 ]; do sleep 1; i=$((i + 1)); done
@@ -542,8 +553,8 @@ app_step() { # id gui tui wui daemon libs
 	# Run's Browser
 	if [ -n "$wui" ]; then
 		: >"$ROOT/opened.txt"; chmod 666 "$ROOT/opened.txt"; rm -f "$SHOTS"/browser-*.png
-		if out=$(as "$ROOT/ftu-run $id wui" 2>&1); then ok "run $name: Run (Browser) ($(echo "$out" | sed -n 2p))"; else
-			bad "run $name: Run (Browser): $(echo "$out" | tail -n 3 | tr '\n' ' ' | cut -c1-400)"
+		if out=$(as "$ROOT/ftu-run $id wui" 2>&1); then ok "run $name: Run (Web) ($(echo "$out" | sed -n 2p))"; else
+			bad "run $name: Run (Web): $(echo "$out" | tail -n 3 | tr '\n' ' ' | cut -c1-400)"
 		fi
 		i=0
 		while [ ! -s "$ROOT/opened.txt" ] && [ $i -lt 15 ]; do sleep 1; i=$((i + 1)); done
@@ -552,8 +563,8 @@ app_step() { # id gui tui wui daemon libs
 		case $link in
 		http://127.0.0.1:* | http://localhost:* | http://\[::1\]:*) ok "run $name: the browser got the WUI's address (loopback)" ;;
 		/* | file://*) openpage "${link#file://}" ;;
-		"") bad "run $name: Run (Browser) opened no link in 15 s" ;;
-		*) bad "run $name: Run (Browser) opened an unexpected link (not loopback): $(echo "$link" | sed -E 's|^([A-Za-z]+://[^/?#]*).*|\1|' | cut -c1-80) (its scheme and host)" ;;
+		"") bad "run $name: Run (Web) opened no link in 15 s" ;;
+		*) bad "run $name: Run (Web) opened an unexpected link (not loopback): $(echo "$link" | sed -E 's|^([A-Za-z]+://[^/?#]*).*|\1|' | cut -c1-80) (its scheme and host)" ;;
 		esac
 		i=0
 		while [ ! -f "$SHOTS/browser-1.png" ] && command -v chromium >/dev/null 2>&1 && [ $i -lt 40 ]; do sleep 1; i=$((i + 1)); done
@@ -578,7 +589,7 @@ app_step() { # id gui tui wui daemon libs
 			*) ok "run $name: the signed link is on no command line" ;;
 			esac
 		fi
-		if named "$wui" >/dev/null; then ok "run $name: $wui is serving"; else bad "run $name: $wui is not running after Run (Browser)"; fi
+		if named "$wui" >/dev/null; then ok "run $name: $wui is serving"; else bad "run $name: $wui is not running after Run (Web)"; fi
 	fi
 	# the person closes the app's windows (the UIs; the daemon stays as it would)
 	for p in "$gui" "$tui" "$wui"; do [ -z "$p" ] || pkill -u "$U" -f "$(pattern "$p")" 2>/dev/null; done
@@ -715,8 +726,19 @@ done <"$ROOT/apps.txt"
 mkdir -p "$ROOT/logs/appkatalog" && cp -R "$UHOME/.data/appkatalog/logs" "$ROOT/logs/appkatalog/" 2>/dev/null; cp /tmp/ftu-*.log "$ROOT/logs/" 2>/dev/null
 pkill -u "$U" -f appkatalog-gui 2>/dev/null
 sleep 1
+# start at login on, as the GUI's Startup does (ftu-run startup: the same entry), and an older
+# build's own entry without the framework's marker, naming another folder (the owner's laptop,
+# 2026-12-03): uninstall takes every entry starting App Katalog's GUI
+akgui=$(as "command -v appkatalog-gui" 2>/dev/null | tail -n 1)
+check "uninstall appkatalog: start at login turned on (the GUI's Startup)" as "$ROOT/ftu-run startup ${akgui:-/usr/bin/appkatalog-gui}"
+mkdir -p "$UHOME/.config/autostart"
+printf '[Desktop Entry]\nType=Application\nName=App Katalog\nExec=/opt/an-old-build/appkatalog-gui --start-to-tray\n' >"$UHOME/.config/autostart/appkatalog-old-build.desktop"
+chown -R "$U" "$UHOME/.config/autostart"
+check "uninstall appkatalog: two start-at-login entries before (the Startup's, an older build's)" sh -c "[ \$(grep -l appkatalog-gui '$UHOME/.config/autostart/'*.desktop 2>/dev/null | wc -l) -ge 2 ]"
 check "uninstall appkatalog: appkatalog uninstall (the person's part: apps, service, PATH, folders)" as "appkatalog uninstall" ||
 	note "uninstall appkatalog: the CLI that ran: $(as 'command -v appkatalog; appkatalog --version; ls -l $(command -v appkatalog)' 2>&1 | tr '\n' ' ' | cut -c1-300); the edition's copies: $(ls -d $UHOME/.appkatalog/apps/*/* 2>/dev/null | tr '\n' ' ' | cut -c1-200)"
+left=$(grep -l appkatalog-gui "$UHOME/.config/autostart/"*.desktop 2>/dev/null | sed "s|^$UHOME|~|" | tr '\n' ' ')
+[ -z "$left" ] && ok "uninstall appkatalog: no start at login left (the Startup's entry and an older build's)" || bad "uninstall appkatalog: start at login left: $left"
 check "uninstall appkatalog: the OS package removed ($PM$([ "$METHOD" = script ] && echo '; the script installed it'))" remove_package
 if [ -f "$ROOT/fattest.txt" ]; then
 	if [ ! -e "$UHOME/.local/lib/desktop-web" ] && [ -z "$(cefs)" ]; then ok "uninstall appkatalog: the CEF runtime gone with the last app needing it, App Katalog (no libcef.so, no ~/.local/lib/desktop-web)"

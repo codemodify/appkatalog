@@ -35,6 +35,7 @@ require (
 	goframework.io/resilience v0.0.6
 	goframework.io/system-desktop-entries v0.0.6
 	goframework.io/system-info-all v0.0.6
+	goframework.io/system-native-windows v0.0.6
 	goframework.io/system-open v0.0.6
 	goframework.io/system-process-all v0.0.6
 	goframework.io/system-process-spec v0.0.6
@@ -105,7 +106,6 @@ require (
 	goframework.io/system-native-dl v0.0.6 // indirect
 	goframework.io/system-native-macos v0.0.6 // indirect
 	goframework.io/system-native-objc v0.0.6 // indirect
-	goframework.io/system-native-windows v0.0.6 // indirect
 	goframework.io/system-process-freebsd v0.0.6 // indirect
 	goframework.io/system-process-linux v0.0.6 // indirect
 	goframework.io/system-process-macos v0.0.6 // indirect

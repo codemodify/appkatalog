@@ -1,5 +1,5 @@
 // Run (spec 6.2, the owner 2026-11-26): an app with several UIs offers
-// them in a menu under the Run button, Window, Terminal, Browser; one
+// them in a menu under the Run button, Desktop, Terminal, Web; one
 // with one UI, or none (its main command), runs at once. Up and Down
 // move, Enter or a click runs, the item's letter runs it, Escape or a
 // click elsewhere closes, giving the focus back to the button.

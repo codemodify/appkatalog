@@ -111,12 +111,6 @@ export const isInstalled = (row: Row): boolean => (row.installed ?? []).length >
 
 
 // group is a row's place: installed with an update, installed, the rest.
-function group(row: Row): number {
-	if (isInstalled(row) && row.update) return 0;
-	if (isInstalled(row)) return 1;
-	return 2;
-}
-
 // matchOf is how well a row matches the words searched.
 function matchOf(row: Row, words: string): number {
 	const searched = words.trim().toLowerCase();
@@ -129,14 +123,13 @@ function matchOf(row: Row, words: string): number {
 }
 
 // sortRows orders the rows as the list shows them: by match quality while
-// searching, then installed with an update, installed, the rest, each by
-// title (then ID).
+// searching, then by title (then ID). An app's state (installed, an update)
+// never moves it: the order stays the same across install, update and
+// remove (the owner, 2026-12-03).
 export function sortRows(rows: Row[], words: string): Row[] {
 	return rows.slice().sort((a, b) => {
 		const ma = matchOf(a, words), mb = matchOf(b, words);
 		if (ma !== mb) return ma - mb;
-		const ga = group(a), gb = group(b);
-		if (ga !== gb) return ga - gb;
 		const ta = titleOf(a).toLowerCase(), tb = titleOf(b).toLowerCase();
 		if (ta !== tb) return ta < tb ? -1 : 1;
 		return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
@@ -155,9 +148,9 @@ export const detailsTitle = (row: Pick<Row, "id" | "title" | "publisher" | "publ
 // declared (spec 2.3's ui roles) or a menu entry (its main command).
 export const canRun = (row: Row): boolean => isInstalled(row) && (!!row.uis?.length || !!row.menu);
 
-// uiWord is a UI's kind in Run's menu, the same in every UI: Window,
-// Terminal, Browser.
-export const uiWord = (kind: string): string => kind === "tui" ? "Terminal" : kind === "wui" ? "Browser" : "Window";
+// uiWord is a UI's kind in Run's menu, the same in every UI: Desktop,
+// Terminal, Web (the owner's words, 2026-12-03).
+export const uiWord = (kind: string): string => kind === "tui" ? "Terminal" : kind === "wui" ? "Web" : "Desktop";
 
 // mainAction is the row's main action (Ctrl+Enter): Install, Update, Run
 // ("open": a UI or a desktop app), or none.

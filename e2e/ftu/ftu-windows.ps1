@@ -263,7 +263,7 @@ foreach ($a in $Apps) {
 		if ("$got" -like "*$want*") { Ok "version ${n}: $p --version: $got" } else { Bad "version ${n}: $p --version says '$(Cut "$got" 200)', want $want" }
 	}
 	$r = RunUI $a.Id 'gui'
-	Check "run ${n}: Run (Window)$(if ($r.Code -ne 0) { ': ' + (Cut $r.Out) })" { $r.Code -eq 0 }
+	Check "run ${n}: Run (Desktop)$(if ($r.Code -ne 0) { ': ' + (Cut $r.Out) })" { $r.Code -eq 0 }
 	$title = Windowed $a.Gui 25
 	if ($title -ne $null) { Ok "run ${n}: $($a.Gui) shows its window '$title'" } else { Bad "run ${n}: no window of $($a.Gui) in 25 s (running: $([bool](Procs $a.Gui)))" }
 	Start-Sleep -Seconds 2
@@ -285,7 +285,7 @@ foreach ($a in $Apps) {
 	if ($a.Wui) {
 		$before = @(Procs 'msedge').Count
 		$r = RunUI $a.Id 'wui'
-		Check "run ${n}: Run (Browser)$(if ($r.Code -ne 0) { ': ' + (Cut $r.Out) })" { $r.Code -eq 0 }
+		Check "run ${n}: Run (Web)$(if ($r.Code -ne 0) { ': ' + (Cut $r.Out) })" { $r.Code -eq 0 }
 		Check "run ${n}: $($a.Wui) is serving" { WaitProc $a.Wui 15 }
 		$edge = $false
 		for ($i = 0; $i -lt 15 -and -not $edge; $i++) { Start-Sleep -Seconds 1; $edge = @(Procs 'msedge').Count -gt $before }
@@ -395,8 +395,20 @@ foreach ($a in $Apps) {
 
 # ---- 5. uninstall App Katalog ----
 Procs 'appkatalog-gui' | Stop-Process -Force -ErrorAction SilentlyContinue
+# start at login on, as the GUI's Startup does (ftu-run startup: the same Run value), and an older
+# build's own value naming another folder (2026-12-03): uninstall takes every one starting App Katalog's GUI
+$RunPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$gui = (Get-Command appkatalog-gui.exe -ErrorAction SilentlyContinue).Source
+if (-not $gui) { $gui = Join-Path $env:LOCALAPPDATA 'Programs\App Katalog\bin\appkatalog-gui.exe' }
+$o = & $Run startup $gui 2>&1 | Out-String
+Check "uninstall appkatalog: start at login turned on (the GUI's Startup)$(if ($LASTEXITCODE -ne 0) { ': ' + (Cut $o) })" { $LASTEXITCODE -eq 0 }
+New-ItemProperty -Path $RunPath -Name 'App Katalog (an old build)' -Value '"C:\An Old Build\appkatalog-gui.exe" --start-to-tray' -PropertyType String -Force | Out-Null
+function AkRunValues { $k = Get-ItemProperty $RunPath -ErrorAction SilentlyContinue; if ($k) { $k.PSObject.Properties | Where-Object { $_.Name -notlike 'PS*' -and "$($_.Value)" -match 'appkatalog-gui(\.exe)?' } | ForEach-Object { $_.Name } } }
+Check "uninstall appkatalog: two start-at-login values before (the Startup's, an older build's): $((AkRunValues) -join ', ')" { @(AkRunValues).Count -ge 2 }
 $r = Ak @('uninstall')
 Check "uninstall appkatalog: appkatalog uninstall (the person's part: apps, the Run key, Path, folders)$(if ($r.Code -ne 0) { ': ' + (Cut $r.Out) })" { $r.Code -eq 0 }
+$leftRun = @(AkRunValues)
+if ($leftRun.Count -eq 0) { Ok 'uninstall appkatalog: no start at login left (the Startup''s Run value and an older build''s)' } else { Bad "uninstall appkatalog: start at login left: $($leftRun -join ', ')" }
 $installer = New-Object -ComObject WindowsInstaller.Installer
 $codes = foreach ($product in $installer.ProductsEx('', '', 7)) { $name = try { $product.InstallProperty('ProductName') } catch { '' }; if ($name -eq 'App Katalog') { $product.ProductCode() } }
 if ($codes) {

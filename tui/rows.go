@@ -139,7 +139,7 @@ func (thisRef *appRow) actionTip(title string) string {
 		return "Update " + titleOf(row) + " to " + row.Latest + " (" + thisRef.view.keyName("ctrl+enter") + ")"
 	case title == "Run":
 		if len(row.UIs) > 1 {
-			return "Run " + titleOf(row) + ": Window, Terminal or Browser (" + thisRef.view.keyName("ctrl+enter") + ")"
+			return "Run " + titleOf(row) + ": Desktop, Terminal or Web (" + thisRef.view.keyName("ctrl+enter") + ")"
 		}
 		return "Run " + titleOf(row) + " (" + thisRef.view.keyName("ctrl+enter") + ")"
 	case title == "Remove…":

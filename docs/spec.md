@@ -2412,8 +2412,8 @@ question 18).
   job: Cancel. Always: Details.
 - **Run** (the owner, 2026-11-26): an app whose release declares several
   UIs (`commands[].ui`, 2.3) gets a menu under the Run button, in this
-  order and these words: **Window** (`gui`), **Terminal** (`tui`),
-  **Browser** (`wui`); Up and Down move, Enter or a click runs, the
+  order and these words: **Desktop** (`gui`), **Terminal** (`tui`),
+  **Web** (`wui`) (the owner, 2026-12-03; were Window, Terminal, Browser); Up and Down move, Enter or a click runs, the
   underlined letter runs that one, Escape closes. One UI runs at once;
   none runs the main command (as Open did before the ui roles). The
   same menu in the GUI, the WUI and the TUI (a popup under the row);
@@ -2443,8 +2443,10 @@ Sizes (the owner, M2): powers of 1000 everywhere, the CLI included:
 "3 MB", "8.1 MB", "1.4 GB" (one decimal under 10); limits in this spec
 keep their binary units.
 
-Sorting (filled in): installed apps with updates first, then installed,
-then the rest, each by title; while searching, by match quality.
+Sorting (the owner, 2026-12-03): by title (then ID), while searching by
+match quality first; an app's state never moves it, so the order stays the
+same across install, update and remove (the badges and the actions show
+the state).
 
 ### 6.3 The merged catalogue (decision: one merged catalogue, each app showing which registry lists it)
 - An app is its **ID**. The same ID from two registries is **one row**,

@@ -40,9 +40,11 @@ test("the row's main action and its badges", () => {
 	assert.equal(installTip(row({ title: "Search CLI", latest: "1.4.0", size: 3_100_000, unpacked: 9_400_000 })), "Install Search CLI 1.4.0, download 3.1 MB, 9.4 MB on disk");
 });
 
-test("installed with updates first, then installed, then the rest, by title", () => {
+test("by title, whatever is installed or has an update: install, update and remove move no row", () => {
 	const rows = [row({ id: "a/z", title: "Zed" }), row({ id: "a/b", title: "Bee", installed: ["1"] }), row({ id: "a/c", title: "Cee", installed: ["1"], update: true }), row({ id: "a/a", title: "Ant" })];
-	assert.deepEqual(sortRows(rows, "").map((r) => r.title), ["Cee", "Bee", "Ant", "Zed"]);
+	assert.deepEqual(sortRows(rows, "").map((r) => r.title), ["Ant", "Bee", "Cee", "Zed"]);
+	const after = rows.map((r) => r.id === "a/z" ? { ...r, installed: ["1"] } : r.id === "a/b" ? { ...r, installed: [] } : r);
+	assert.deepEqual(sortRows(after, "").map((r) => r.title), ["Ant", "Bee", "Cee", "Zed"]);
 	assert.deepEqual(sortRows(rows, "ze").map((r) => r.title)[0], "Zed");
 });
 
@@ -127,7 +129,7 @@ test("the details' title: App Katalog, the app, its publisher (the owner, 2026-1
 });
 
 test("Run: the UIs' words, and what runs", () => {
-	assert.deepEqual(["gui", "tui", "wui"].map(uiWord), ["Window", "Terminal", "Browser"]);
+	assert.deepEqual(["gui", "tui", "wui"].map(uiWord), ["Desktop", "Terminal", "Web"]);
 	const installed = { installed: ["1.0"], active: "1.0", command: "x" };
 	assert.equal(canRun(row({ ...installed, uis: [{ kind: "tui", command: "x-tui" }] })), true);
 	assert.equal(canRun(row({ ...installed, menu: true })), true);

@@ -844,7 +844,7 @@ func TestSixtyColumns(t *testing.T) {
 }
 
 // TestRunMenu: Run on an app with several UIs offers them in a menu,
-// Window, Terminal, Browser; the letter picks one; an app with one UI
+// Desktop, Terminal, Web; the letter picks one; an app with one UI
 // runs it directly (spec 6.2).
 func TestRunMenu(t *testing.T) {
 	fake := newFake()
@@ -857,7 +857,7 @@ func TestRunMenu(t *testing.T) {
 	driver.Press("ctrl+enter")
 	driver.Wait(func() bool {
 		screen := driver.Screen()
-		return strings.Contains(screen, "Window") && strings.Contains(screen, "Terminal") && strings.Contains(screen, "Browser")
+		return strings.Contains(screen, "Desktop") && strings.Contains(screen, "Terminal") && strings.Contains(screen, "Web")
 	})
 	driver.Press("t")
 	driver.Wait(func() bool { return fake.called("open tui hello-tui") })

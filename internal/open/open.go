@@ -135,16 +135,16 @@ func Choose(row akapi.Row, kind string) (string, string, error) {
 	return "", "", fmt.Errorf("%s has no %s", row.ID, kind)
 }
 
-// Word is a UI's kind in Run's menu, the same in every UI: Window,
-// Terminal, Browser.
+// Word is a UI's kind in Run's menu, the same in every UI: Desktop,
+// Terminal, Web (the owner's words, 2026-12-03).
 func Word(kind string) string {
 	switch kind {
 	case format.UITUI:
 		return "Terminal"
 	case format.UIWUI:
-		return "Browser"
+		return "Web"
 	}
-	return "Window"
+	return "Desktop"
 }
 
 // errNotInstalled is a command without a shim.

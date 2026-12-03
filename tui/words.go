@@ -169,18 +169,6 @@ func dangerous(row akapi.Row) bool {
 	return false
 }
 
-// group is a row's place in the order: installed with an update first,
-// then installed, then the rest (spec 6.2).
-func group(row akapi.Row) int {
-	switch {
-	case len(row.Installed) > 0 && row.Update:
-		return 0
-	case len(row.Installed) > 0:
-		return 1
-	}
-	return 2
-}
-
 // matchOf is how well a row matches the words searched: the title
 // beginning with them first, then the title holding them, then the ID.
 func matchOf(row akapi.Row, words string) int {
@@ -201,16 +189,15 @@ func matchOf(row akapi.Row, words string) int {
 }
 
 // sortRows orders the rows as the list shows them: by match quality while
-// searching, then by group, each by title (then ID: two apps of one name
-// from two publishers).
+// searching, then by title (then ID: two apps of one name from two
+// publishers). An app's state (installed, an update) never moves it: the
+// order stays the same across install, update and remove (the owner,
+// 2026-12-03; the page's web/src/words.ts sortRows the same).
 func sortRows(rows []akapi.Row, words string) {
 	sort.SliceStable(rows, func(i, j int) bool {
 		a, b := rows[i], rows[j]
 		if ma, mb := matchOf(a, words), matchOf(b, words); ma != mb {
 			return ma < mb
-		}
-		if ga, gb := group(a), group(b); ga != gb {
-			return ga < gb
 		}
 		if ta, tb := strings.ToLower(titleOf(a)), strings.ToLower(titleOf(b)); ta != tb {
 			return ta < tb

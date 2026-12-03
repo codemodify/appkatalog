@@ -88,8 +88,11 @@ func uninstall(inv *cliflags.Invocation) error {
 	if output, err := serviceStep("uninstall"); err == nil {
 		done = append(done, strings.TrimSpace(string(output)))
 	}
-	// the tray's start at login (the GUI's Startup)
-	if err := (entries.Desktop{}).DisableAutostart("appkatalog-gui"); err == nil {
+	// the tray's start at login (the GUI's Startup): system-desktop-entries' own, then any
+	// other entry starting App Katalog's GUI (an older build's, whatever folder it names)
+	disabled := (entries.Desktop{}).DisableAutostart("appkatalog-gui") == nil
+	home, _ := os.UserHomeDir()
+	if removed := removeStartAtLogin(home); len(removed) > 0 || disabled {
 		done = append(done, "no start at login for the tray")
 	}
 	// the programs still running from App Katalog's folders, and its own
@@ -108,6 +111,9 @@ func uninstall(inv *cliflags.Invocation) error {
 		problems = append(problems, "PATH: "+err.Error())
 	} else {
 		done = append(done, layout.Bin()+" off PATH")
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		removeRC(home)
 	}
 	if programs := filepath.Dir(beside("appkatalog")); runtime.GOOS == "windows" && underFolder(programs, filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs")) {
 		if err := pathenv.Remove("appkatalog-"+filepath.Base(filepath.Dir(programs)), programs, pathenv.User); err == nil {

@@ -59,8 +59,8 @@ Settings' registries show each as "listed by appkatalog.net").
    folders and in those the app names for it (where mpv.net keeps libmpv
    on Windows, for example), never in the current folder.
 4. **Run it.** **Run** starts the app. An app with several faces offers
-   them in a small menu: **Window** (its desktop window), **Terminal**
-   (in a terminal window) and **Browser** (its web page, signed in);
+   them in a small menu: **Desktop** (its desktop window), **Terminal**
+   (in a terminal window) and **Web** (its web page in your browser, signed in);
    press the underlined letter or pick one.
 5. **Keep apps up to date.** `Ctrl+Shift+U` updates every app that has
    an update (`appkatalog update --all` on the command line). `Ctrl+I`

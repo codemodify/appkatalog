@@ -117,6 +117,13 @@ func setup(inv *cliflags.Invocation) error {
 			return fmt.Errorf("putting %s on PATH: %w", layout.Bin(), err)
 		}
 		done = append(done, layout.Bin()+" on PATH for new sessions")
+		// a new terminal window's shell (non-login, interactive) reads ~/.bashrc or ~/.zshrc only
+		home, _ := os.UserHomeDir()
+		if written, err := addRC(home, layout.Bin()); err != nil {
+			return fmt.Errorf("putting %s on PATH in the shells' files: %w", layout.Bin(), err)
+		} else if len(written) > 0 {
+			done = append(done, layout.Bin()+" on PATH in new terminals ("+strings.Join(written, ", ")+")")
+		}
 		// the per-user MSI's programs (%LOCALAPPDATA%\Programs\<name>\bin): its
 		// own folder on Path too, for appkatalog and appk themselves (an OS
 		// package elsewhere puts them in a folder already on PATH)
@@ -143,7 +150,7 @@ func setup(inv *cliflags.Invocation) error {
 			fmt.Fprintln(w, "- "+each)
 		}
 		if !flags.NoPath && !pathenv.Has(layout.Bin()) {
-			fmt.Fprintln(w, "Open a new terminal (or log in again) for PATH to have "+layout.Bin()+".")
+			fmt.Fprintln(w, "Open a new terminal for PATH to have "+layout.Bin()+" (its apps' commands); the desktop's menu has it at your next login.")
 		}
 	})
 }

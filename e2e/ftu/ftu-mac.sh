@@ -145,7 +145,7 @@ while IFS='|' read -r id gui tui wui daemon libs; do
 		got=$(as "$H/.appkatalog/apps/$id/$want/bin/$p --version" 2>&1 | head -n 1)
 		case $got in *"$want"*) ok "version $name: $p --version: $got" ;; *) bad "version $name: $p --version says '$got', want $want" ;; esac
 	done
-	if out=$(as "$ROOT/ftu-run $id gui" 2>&1); then ok "run $name: Run (Window)"; else bad "run $name: Run (Window): $(echo "$out" | tail -n 2 | tr '\n' ' ')"; fi
+	if out=$(as "$ROOT/ftu-run $id gui" 2>&1); then ok "run $name: Run (Desktop)"; else bad "run $name: Run (Desktop): $(echo "$out" | tail -n 2 | tr '\n' ' ')"; fi
 	sleep 8
 	upids "$gui" >/dev/null && ok "run $name: $gui is running after 8 s" || bad "run $name: $gui is not running 8 s after Run"
 	screencapture -x "$SHOTS/$name-1-gui.png" 2>/dev/null || [ -n "${NOSHOT:-}" ] || { NOSHOT=1; note "pictures: screencapture is not allowed over SSH here (Screen Recording): none taken"; }
@@ -165,7 +165,7 @@ while IFS='|' read -r id gui tui wui daemon libs; do
 		if [ -n "$last" ] && [ "$(wc -c <"$last")" -gt 200 ]; then mv "$last" "$SHOTS/$name-2-tui.txt"; ok "run $name: $tui drew its screen"; else bad "run $name: $tui drew nothing"; fi
 	fi
 	if [ -n "$wui" ]; then
-		notrun "run $name: Run (Browser): macOS' open would show the owner's browser"
+		notrun "run $name: Run (Web): macOS' open would show the owner's browser"
 	fi
 	for p in "$gui" "$tui" "$wui"; do [ -z "$p" ] || pkill -f "$ROOT/home/.appkatalog/.*/($(printf %s "$p" | tr , '|'))( |\$)" 2>/dev/null; done
 done <"$ROOT/apps.txt"
@@ -216,7 +216,21 @@ while IFS='|' read -r id gui tui wui daemon libs; do
 	[ -z "$left" ] && ok "uninstall $name: nothing left" || bad "uninstall $name: left:$left"
 done <"$ROOT/apps.txt"
 
+# start at login on, as the GUI's Startup does (ftu-run startup: the same LaunchAgent, in the
+# scratch home's Library; not loaded into launchd), and an older build's own one naming another
+# folder (2026-12-03): uninstall takes every one starting App Katalog's GUI
+check "uninstall appkatalog: start at login turned on (the GUI's Startup)" as "$ROOT/ftu-run startup $BIN/appkatalog-gui"
+mkdir -p "$H/Library/LaunchAgents"
+cat >"$H/Library/LaunchAgents/net.appkatalog.old-build.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>Label</key><string>net.appkatalog.old-build</string>
+<key>ProgramArguments</key><array><string>/Applications/An Old Build/appkatalog-gui</string><string>--start-to-tray</string></array></dict></plist>
+PLIST
+check "uninstall appkatalog: two start-at-login entries before (the Startup's, an older build's)" sh -c "[ \$(grep -l appkatalog-gui '$H/Library/LaunchAgents/'*.plist 2>/dev/null | wc -l) -ge 2 ]"
 check "uninstall appkatalog: appkatalog uninstall" as "appkatalog uninstall"
+left=$(grep -l appkatalog-gui "$H/Library/LaunchAgents/"*.plist 2>/dev/null | sed "s|^$H|~|" | tr '\n' ' ')
+[ -z "$left" ] && ok "uninstall appkatalog: no start at login left (the Startup's LaunchAgent and an older build's)" || bad "uninstall appkatalog: start at login left: $left"
 check "uninstall appkatalog: nothing of it left in the home" sh -c "! ls -A '$H' | grep -q 'appkatalog' && [ ! -e '$H/.appkatalog' ] && [ ! -e '$H/.data/appkatalog' ]"
 sleep 2
 for p in $(mine); do kill "$p" 2>/dev/null; done
