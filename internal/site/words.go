@@ -88,9 +88,32 @@ func systemsLabel(key string) string {
 	return systemLabel(key)
 }
 
-// libraries are the release's system libraries, one row per library and
-// the systems it is needed on, the packages that bring it.
+// libraries are the release's system libraries, one row per library:
+// the systems it is needed on, and per system the packages that bring it
+// ("Linux: apt libmpv2, dnf mpv-libs").
 func libraries(release format.Release) []LibraryNeed {
+	var rows []LibraryNeed
+	for _, each := range librariesBySystem(release) {
+		line := each.Systems + ": " + strings.ReplaceAll(strings.Join(each.Packages, ", "), ": ", " ")
+		if len(each.Packages) == 0 {
+			line = each.Systems + ": its own installer"
+		}
+		found := false
+		for i := range rows {
+			if rows[i].Name == each.Name {
+				rows[i].Systems += ", " + each.Systems
+				rows[i].Packages = append(rows[i].Packages, line)
+				found = true
+			}
+		}
+		if !found {
+			rows = append(rows, LibraryNeed{Systems: each.Systems, Name: each.Name, File: each.File, Packages: []string{line}})
+		}
+	}
+	return rows
+}
+
+func librariesBySystem(release format.Release) []LibraryNeed {
 	keys := make([]string, 0, len(release.SystemLibraries))
 	for key := range release.SystemLibraries {
 		keys = append(keys, key)

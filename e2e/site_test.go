@@ -115,7 +115,7 @@ func TestSite(t *testing.T) {
 	if len(catalog.Publishers) != 3 || suite == nil || evil == nil || other == nil {
 		t.Fatalf("the publishers: %+v", catalog.Publishers)
 	}
-	if suite.Level != "gold" || suite.Proven != 2 || len(suite.Apps) != 3 || suite.RegistryURL != s.suite.url || suite.Root != s.suite.rootKey() {
+	if suite.Level != "gold" || suite.Proven != 2 || len(suite.Apps) != 2 || len(suite.Runtimes) != 1 || suite.RegistryURL != s.suite.url || suite.Root != s.suite.rootKey() {
 		t.Fatalf("codemodify.net: level %q proven %d, %d apps, registry %s root %s; places %+v", suite.Level, suite.Proven, len(suite.Apps), suite.RegistryURL, suite.Root, suite.Places)
 	}
 	if evil.Level != "green" || len(evil.Apps) != 1 {
@@ -133,8 +133,8 @@ func TestSite(t *testing.T) {
 		return string(data)
 	}
 	viewer := read("/codemodify.net/viewer/")
-	for _, want := range []string{"App viewer", "libmpv", "apt: libmpv2", `href="/codemodify.net/engine/"`, "on Linux: App Katalog installs it",
-		"appkatalog install codemodify.net/viewer", "Screen 1", `<img src="/store/media/`} {
+	for _, want := range []string{"App viewer", "libmpv", "Linux: apt libmpv2, pacman mpv", `href="/codemodify.net/engine/"`, "Linux: App Katalog installs it with this app",
+		"appkatalog install codemodify.net/viewer", "Screen 1", `<img src="/store/media/`, `href="#shot-1"`, `id="shot-1"`} {
 		if !strings.Contains(viewer, want) {
 			t.Errorf("the viewer's page has no %q", want)
 		}
@@ -145,8 +145,18 @@ func TestSite(t *testing.T) {
 	if reg == nil || root == nil || !strings.Contains(publisherPage, "Gold") || !strings.Contains(publisherPage, "github.com/codemodify") {
 		t.Fatalf("the publisher's page: no registry box, root or level:\n%s", publisherPage)
 	}
-	if !strings.Contains(read("/publishers/"), html.EscapeString(s.suite.url)) || !strings.Contains(read("/"), "curl -fsSL https://appkatalog.net/appkatalog.sh | sh") {
-		t.Error("the publishers' page or the home page misses the registry URL or the install line")
+	if !strings.Contains(read("/publishers/"), `href="/codemodify.net/"`) || !strings.Contains(read("/"), "curl -fsSL https://appkatalog.net/appkatalog.sh | sh") ||
+		!strings.Contains(publisherPage, `id="add"`) || !strings.Contains(publisherPage, "Runtimes this publisher provides") {
+		t.Error("the publishers' page, the home page or the publisher's page misses a publisher link, the install line, the Add dialog or the runtimes note")
+	}
+	// runtimes are in no grid: the engine has its page, linked from the apps needing it
+	if strings.Contains(read("/apps/"), `href="/codemodify.net/engine/"`) {
+		t.Error("a runtime in the apps' grid")
+	}
+	search, err := os.ReadFile(filepath.Join(out, "store", "search.json"))
+	must(t, err)
+	if strings.Contains(string(search), "<script") || !strings.Contains(string(search), `\u003cscript\u003e`) {
+		t.Errorf("the search index: hostile text not escaped: %s", search)
 	}
 
 	// the hostile publisher's text: escaped, its markup and links gone
@@ -185,7 +195,7 @@ func TestSite(t *testing.T) {
 		}
 		return nil
 	}))
-	if pages != 3+3+4 { // home, publishers, apps; three publishers; four apps
+	if pages != 4+2+3+4 { // home, publishers, apps, categories; Utilities, Other; three publishers; four apps' pages (the runtime's too)
 		t.Errorf("%d pages", pages)
 	}
 

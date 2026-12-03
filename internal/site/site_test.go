@@ -49,3 +49,31 @@ func TestDescribe(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+// TestDisplayTitle: App Katalog's own app by its name, a lower-case title
+// raised (known run-together names split), any other title as published.
+func TestDisplayTitle(t *testing.T) {
+	for _, c := range []struct{ id, title, want string }{
+		{"codemodify.net/appkatalog", "appkatalog", "App Katalog"},
+		{"codemodify.net/secretvault", "secretvault", "Secret Vault"},
+		{"x.example/notes", "quick notes", "Quick Notes"},
+		{"x.example/iview", "iView", "iView"},
+		{"x.example/chat", "Chat (LAN)", "Chat (LAN)"},
+	} {
+		if got := DisplayTitle(c.id, c.title, "codemodify.net/appkatalog"); got != c.want {
+			t.Errorf("%s %q: %q, not %q", c.id, c.title, got, c.want)
+		}
+	}
+}
+
+// TestSearchIndex: the search field's index is JSON whose text cannot be
+// read as markup.
+func TestSearchIndex(t *testing.T) {
+	publisher := &Publisher{ID: "evil.example", Name: "<b>x</b>", Path: "/evil.example/"}
+	app := &App{ID: "evil.example/a", Name: "a", Title: "<script>alert(1)</script>", Category: "Other", Publisher: publisher, Path: "/evil.example/a/"}
+	publisher.Apps = []*App{app}
+	data, err := SearchIndex(&Catalog{Publishers: []*Publisher{publisher}, Apps: []*App{app}})
+	if err != nil || strings.ContainsAny(string(data), "<>") {
+		t.Fatalf("%v: %s", err, data)
+	}
+}

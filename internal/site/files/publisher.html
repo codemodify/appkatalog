@@ -1,31 +1,52 @@
 {{define "publisher"}}{{template "head" .}}{{with .Publisher}}
+<section class="band">
+<div class="wrap bandin">
+<span class="avatar xl h{{hue .ID}}" aria-hidden="true">{{monogram .Name}}</span>
+<div class="bandtext">
 <h1>{{.Name}}</h1>
-<p class="subtitle">{{.ID}} · {{plural (len .Apps) "app" "apps"}} · {{template "level" .}}{{if .Home}} · <a href="{{.Home}}" rel="nofollow noopener">{{.Home}}</a>{{end}}</p>
-
-<section class="add" id="add">
-<h2>Add {{.Name}} to App Katalog</h2>
-<p class="label">Its registry</p>
-<div class="box big"><code id="reg">{{.RegistryURL}}</code>{{template "copy" "reg"}}</div>
-<p>In App Katalog: <b>Settings → Registries</b>, paste it, then <b>Add registry</b>. Its apps then appear in App Katalog's list.</p>
-<p class="label">Its root key (optional: paste it in the key field to check the registry is {{.Name}}'s from the start)</p>
-<div class="box"><code id="root">{{.Root}}</code>{{template "copy" "root"}}</div>
-<p class="label">Or in a terminal</p>
-<div class="box"><code id="cli">appkatalog registry add {{.RegistryURL}} --key {{.Root}}</code>{{template "copy" "cli"}}</div>
+<p class="meta">{{if .Home}}<a href="{{.Home}}" rel="nofollow noopener">{{icon "globe"}}{{.ID}}</a>{{else}}{{.ID}}{{end}} <span class="dot">·</span> {{plural (len .Apps) "app" "apps"}}</p>
+<div class="proofline">{{template "badgeLong" .}}
+<ul class="places">{{range .Places}}<li class="{{if eq .State "failed"}}bad{{else}}ok{{end}}" title="{{if eq .State "same owner"}}the same owner as {{.SameAs}}: counted once{{else if eq .State "failed"}}does not count: {{.Problem}}{{else}}proven{{end}}">{{if eq .State "failed"}}{{icon "close"}}{{else}}{{icon "check"}}{{end}}<a href="{{.URL}}" rel="nofollow noopener">{{.Name}}</a></li>{{end}}</ul></div>
+<p class="lead">{{blurb .}}</p>
+</div>
+<div class="bandcta"><a class="btn primary lg" href="#add">{{icon "download"}}Add to App Katalog</a><span class="small muted">Then install any of its apps</span></div>
+</div>
 </section>
 {{end}}
-<section>
-<h2>Apps</h2>
-{{template "tabs" .Tabs}}
-{{template "applist" .Apps}}
-</section>
+<div class="wrap">
+<div class="sechead"><h2>Apps</h2></div>
+<div class="toolbar">{{template "pubchips" .Chips}}</div>
+{{if .Apps}}{{template "appgrid" .Apps}}{{else}}<p class="none">This publisher lists no app that App Katalog would install yet.</p>{{end}}
+{{with .Publisher}}{{if .Runtimes}}<p class="runtimes">{{icon "cat-runtimes"}}<span>Runtimes this publisher provides: {{range $i, $r := .Runtimes}}{{if $i}}, {{end}}<a href="{{$r.Path}}">{{$r.Title}} {{$r.Version}}</a>{{end}}. App Katalog installs a runtime with the first app that needs it, and removes it with the last.</span></p>{{end}}{{end}}
+</div>
+
 {{with .Publisher}}
-<section class="proof">
-<h2>Who it is</h2>
-<p>{{template "levelWords" .}}. App Katalog checks the same when it installs; levels never block an install.</p>
-<ul class="places">
-{{range .Places}}<li><a href="{{.URL}}" rel="nofollow noopener">{{.Name}}</a>: {{if eq .State "proven"}}proven{{else if eq .State "same owner"}}proven, the same owner as {{.SameAs}} (counted once){{else}}does not count: {{.Problem}}{{end}}</li>
-{{end}}</ul>
-<p class="muted">Listed by {{$.Catalog.DirectoryID}}{{if .Checked}}, checked {{.Checked}}{{end}}.</p>
+<section id="add" class="modal" role="dialog" aria-modal="true" aria-labelledby="add-title">
+<a class="scrim" href="#" tabindex="-1" aria-label="Close"></a>
+<div class="sheet">
+<div class="sheethead"><span class="avatar h{{hue .ID}}" aria-hidden="true">{{monogram .Name}}</span><div><h2 id="add-title">Add {{.Name}} to App Katalog</h2><p class="muted small">Its apps then appear in App Katalog's list.</p></div><a class="x" href="#" aria-label="Close">{{icon "close"}}</a></div>
+<div class="howtabs">
+<input type="radio" name="how" id="how-app" checked><label for="how-app">{{icon "window"}}In App Katalog</label>
+<input type="radio" name="how" id="how-cli"><label for="how-cli">{{icon "terminal"}}Use the terminal</label>
+<div class="pane pane-app">
+<ol class="steps">
+<li><span class="stepn">1</span><div><b>Open App Katalog</b>, then <b>Settings → Registries</b>.</div></li>
+<li><span class="stepn">2</span><div><b>Paste the registry URL</b> in the URL field.{{template "copyfield" (field "reg" .RegistryURL)}}</div></li>
+<li><span class="stepn">3</span><div>Choose <b>Add registry</b>. {{.Name}}'s apps appear in your list.</div></li>
+</ol>
+<details class="rootkey"><summary>{{icon "key"}}Optional: check it is {{.Name}}'s from the start</summary><p class="small">Paste this root key in the key field beside the URL. Without it, App Katalog trusts the key the registry shows the first time.</p>{{template "copyfield" (field "root" .Root)}}</details>
+</div>
+<div class="pane pane-cli">
+<p>Add the registry, with its root key:</p>
+{{template "copyfield" (field "cli" (print "appkatalog registry add " .RegistryURL " --key " .Root))}}
+{{if $.Apps}}<p>Then install its apps by name, for example:</p>
+{{with index $.Apps 0}}{{template "copyfield" (field "cli-install" (print "appkatalog install " .ID))}}{{end}}{{end}}
+</div>
+</div>
+<p class="sheetfoot small muted">No App Katalog yet? <a href="/#get">Get App Katalog</a> first.</p>
+</div>
 </section>
 {{end}}
 {{template "foot" .}}{{end}}
+
+{{define "pubchips"}}<nav class="chips" aria-label="Categories" data-chips>{{range .}}<button type="button" class="chip{{if eq .Slug "all"}} on{{end}}" data-chip="{{.Slug}}" hidden>{{if ne .Slug "all"}}{{catIcon .Name}}{{end}}{{.Name}} <span class="n">{{.Count}}</span></button>{{end}}</nav>{{end}}

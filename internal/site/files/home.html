@@ -1,40 +1,69 @@
+{{define "getsection"}}<section class="get" id="get">
+<div class="wrap">
+<div class="sechead"><h2>Get App Katalog</h2><p class="muted">One line in a terminal, or an installer. Free, and it updates itself.</p></div>
+<div class="grid two systems">
+{{range .Systems}}<div class="card plain system" data-os="{{.OS}}">
+<div class="syshead"><span class="osglyph">{{osIcon .OS}}</span><h3>{{.Name}}</h3><span class="yourtag" hidden>Your system</span></div>
+<p class="label">{{.Shell}}</p>
+{{template "copyfield" (field (print "get-" .OS) .Line)}}
+<p class="label">Installers</p>
+<ul class="installers">{{range .Installers}}<li><a href="{{download $.Downloads .File}}">{{icon "download"}}{{.Kind}}<span class="arch">{{.Arch}}</span></a></li>{{end}}</ul>
+</div>
+{{end}}</div>
+</div>
+</section>{{end}}
+
 {{define "home"}}{{template "head" .}}
-<h1>App Katalog</h1>
-<p class="subtitle">Find and install apps from the publishers who make them: each publisher keeps its own signed registry, and App Katalog on your machine checks every app before it installs.</p>
-
-<section class="block" id="install">
-<h2>Install App Katalog</h2>
-<p class="label">Linux, the BSDs, macOS</p>
-<div class="box"><code id="one-sh">curl -fsSL {{download .Catalog.Downloads "appkatalog.sh"}} | sh</code>{{template "copy" "one-sh"}}</div>
-<p class="label">Windows (PowerShell)</p>
-<div class="box"><code id="one-ps">irm {{download .Catalog.Downloads "appkatalog.ps1"}} | iex</code>{{template "copy" "one-ps"}}</div>
-<details class="installers">
-<summary>Installers <span class="oc" aria-hidden="true"></span></summary>
-<table>
-<thead><tr><th>System</th><th>Kind</th><th>Processor</th><th>File</th></tr></thead>
-<tbody>
-{{range .Installers}}<tr><td>{{.System}}</td><td>{{.Kind}}</td><td>{{.Arch}}</td><td><a href="{{download $.Catalog.Downloads .File}}">{{.File}}</a> <a class="muted" href="{{download $.Catalog.Downloads .File}}.sha256">sha256</a></td></tr>
-{{end}}</tbody>
-</table>
-</details>
+<section class="hero">
+<div class="wrap heroin">
+<div class="herotext">
+<p class="eyebrow">{{icon "shield"}}Signed registries, checked on your machine</p>
+<h1>Apps from publishers you can verify</h1>
+<p class="lead">Find a publisher, add its registry to App Katalog, and install its apps. Every app is signed by its publisher and checked before it installs.</p>
+<div class="cta">
+<a class="btn primary lg" href="#get" data-get>{{icon "download"}}<span>Get App Katalog</span></a>
+<a class="btn ghost lg" href="/publishers/">Browse publishers</a>
+</div>
+{{template "copyfield" (field "hero-line" (index .Get 0).Line)}}
+<p class="small muted">For Linux, macOS, Windows and FreeBSD. <a href="#get">Every installer</a></p>
+</div>
+<div class="heroart" aria-hidden="true">
+{{range withIcons 9 .Recent}}<img src="{{.Icon.Path}}" width="96" height="96" alt="">{{end}}
+</div>
+</div>
 </section>
 
-<section class="block">
-<h2>Publishers</h2>
-{{template "publisherlist" (firstPublishers 5 .Catalog.Publishers)}}
-<p class="all"><a href="/publishers/">All publishers ({{len .Catalog.Publishers}}) →</a></p>
+<section class="sec">
+<div class="wrap">
+<div class="sechead"><h2>Featured publishers</h2><a class="more" href="/publishers/">All publishers {{icon "arrow"}}</a></div>
+{{template "pubgrid" (firstPublishers 4 .Publishers)}}
+</div>
 </section>
 
-<section class="block">
-<h2>Recent apps</h2>
-{{template "applist" (first 5 .Recent)}}
-<p class="all"><a href="/apps/">All apps ({{len .Catalog.Apps}}) →</a></p>
+<section class="sec">
+<div class="wrap">
+<div class="sechead"><h2>New &amp; updated</h2><a class="more" href="/apps/">All apps {{icon "arrow"}}</a></div>
+{{template "appgrid" (first 8 .Recent)}}
+</div>
 </section>
 
-<section class="block">
-<h2>Categories</h2>
-<ul class="categories">
-{{range .Tabs}}{{if ne .Slug "all"}}<li><a href="/apps/#{{.Slug}}">{{.Name}}</a> <span class="count">{{.Count}}</span></li>
-{{end}}{{end}}</ul>
+<section class="sec">
+<div class="wrap">
+<div class="sechead"><h2>Browse by category</h2><a class="more" href="/categories/">All categories {{icon "arrow"}}</a></div>
+{{template "cattiles" .Chips}}
+</div>
 </section>
+
+<section class="sec how" id="how">
+<div class="wrap">
+<div class="sechead"><h2>How it works</h2></div>
+<ol class="grid three steps3">
+<li class="card plain"><span class="stepn">1</span><h3>Get App Katalog</h3><p>Install it with one line or an installer. It runs on Linux, macOS, Windows and FreeBSD.</p><a href="#get">Get it {{icon "arrow"}}</a></li>
+<li class="card plain"><span class="stepn">2</span><h3>Add a publisher</h3><p>Copy a publisher's registry URL from its page and add it in Settings → Registries.</p><a href="/publishers/">Find publishers {{icon "arrow"}}</a></li>
+<li class="card plain"><span class="stepn">3</span><h3>Install its apps</h3><p>Its apps appear in App Katalog. Each is checked against the publisher's keys before it installs.</p><a href="/apps/">See the apps {{icon "arrow"}}</a></li>
+</ol>
+</div>
+</section>
+
+{{template "getsection" (getData .)}}
 {{template "foot" .}}{{end}}

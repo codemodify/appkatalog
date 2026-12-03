@@ -1,62 +1,67 @@
 {{define "app"}}{{template "head" .}}{{with .App}}
-<p class="crumbs"><a href="{{.Publisher.Path}}">{{.Publisher.Name}}</a> › {{.Title}}</p>
-<div class="apphead">
-{{if .Icon}}<img class="icon" src="{{.Icon.Path}}" width="96" height="96" alt="">{{end}}
-<div>
+<div class="wrap"><p class="crumbs"><a href="/apps/">Apps</a> › {{if .Runtime}}Runtimes{{else}}<a href="/categories/{{slug .Category}}/">{{.Category}}</a>{{end}} › {{.Title}}</p></div>
+<section class="apphead">
+<div class="wrap appheadin">
+{{if .Icon}}<img class="bigicon" src="{{.Icon.Path}}" width="128" height="128" alt="">{{else}}<span class="bigicon mono h{{hue .ID}}" aria-hidden="true">{{monogram .Title}}</span>{{end}}
+<div class="apptext">
 <h1>{{.Title}}</h1>
-<p class="subtitle">{{.Summary}}</p>
+<p class="lead">{{.Summary}}</p>
+<p class="meta"><a href="{{.Publisher.Path}}">{{.Publisher.Name}}</a> {{template "badge" .Publisher}} <span class="dot">·</span> {{if .Runtime}}<span class="chip">{{catIcon "Runtimes"}}Runtime</span>{{else}}<a class="chip" href="/categories/{{slug .Category}}/">{{catIcon .Category}}{{.Category}}</a>{{end}}</p>
 </div>
+<div class="appcta"><a class="btn primary lg" href="#install">{{icon "download"}}Install</a><span class="small muted">Version {{.Version}}</span></div>
 </div>
-
-<dl class="facts">
-<dt>Version</dt><dd>{{.Version}}{{if .Published}}, {{.Published}}{{end}}</dd>
-<dt>Publisher</dt><dd><a href="{{.Publisher.Path}}">{{.Publisher.Name}}</a> ({{.Publisher.ID}}) {{template "level" .Publisher}}</dd>
-<dt>Category</dt><dd>{{.Category}}</dd>
-{{if .License}}<dt>Licence</dt><dd>{{if .LicenseURL}}<a href="{{.LicenseURL}}" rel="nofollow noopener">{{.License}}</a>{{else}}{{.License}}{{end}}</dd>{{else if .LicenseURL}}<dt>Licence</dt><dd><a href="{{.LicenseURL}}" rel="nofollow noopener">{{.LicenseURL}}</a></dd>{{end}}
-{{if .Links}}<dt>Links</dt><dd>{{range $i, $l := .Links}}{{if $i}} · {{end}}<a href="{{$l.URL}}" rel="nofollow noopener">{{title $l.Label}}</a>{{end}}</dd>{{end}}
-{{if .Approved}}<dt>Registry</dt><dd>approved by {{.Publisher.ID}}'s registry</dd>{{end}}
-</dl>
-
-<section class="add" id="install">
-<h2>Install</h2>
-{{if .Self}}<p>{{.Title}} is App Katalog itself: <a href="/#install">install it</a> with the one-liner or an installer; it then keeps itself up to date from {{.Publisher.Name}}'s registry.</p>{{else if .Runtime}}<p>{{.Title}} is a runtime: App Katalog installs it with the first app that needs it and removes it with the last. Nothing to do by hand.</p>{{else}}
-<p>Add <a href="{{.Publisher.Path}}#add">{{.Publisher.Name}}</a> in App Katalog (Settings → Registries, its registry URL), then install {{.Title}} from App Katalog's list. No App Katalog yet? <a href="/#install">Install it</a>.</p>
-{{end}}{{if not .Self}}<p class="label">In a terminal</p>
-<div class="box"><code id="cli-add">appkatalog registry add {{.Publisher.RegistryURL}} --key {{.Publisher.Root}}</code>{{template "copy" "cli-add"}}</div>
-<div class="box"><code id="cli-install">appkatalog install {{.ID}}</code>{{template "copy" "cli-install"}}</div>{{end}}
 </section>
 
-{{if .Description}}<section class="description">
-<h2>About</h2>
-{{html .Description}}
+<div class="wrap appbody">
+<div class="appmain">
+<section class="card plain installcard" id="install">
+<h2>Install {{.Title}}</h2>
+{{if .Self}}<p>This is App Katalog itself. Install it with one line or an installer; it then keeps itself up to date from {{.Publisher.Name}}'s registry.</p>
+<a class="btn primary" href="/#get">{{icon "download"}}Get App Katalog</a>
+{{else if .Runtime}}<p>{{.Title}} is a runtime other apps need. App Katalog installs it with the first app that needs it and removes it with the last; nothing to do by hand.</p>
+{{else}}<ol class="steps">
+<li><span class="stepn">1</span><div><b>Have App Katalog.</b> <a href="/#get">Get App Katalog</a> if you don't yet.</div></li>
+<li><span class="stepn">2</span><div><b>Add {{.Publisher.Name}}</b> in Settings → Registries. <a href="{{.Publisher.Path}}#add">Its registry URL</a></div></li>
+<li><span class="stepn">3</span><div><b>Install {{.Title}}</b> from App Katalog's list, or in a terminal:{{template "copyfield" (field "cli-install" (print "appkatalog install " .ID))}}</div></li>
+</ol>{{end}}
+</section>
+
+{{if .Screenshots}}<section class="shotsec">
+<h2>Screenshots</h2>
+<div class="shots">{{range $i, $s := .Screenshots}}<a class="shot" href="#shot-{{inc $i}}"><img src="{{$s.Path}}" width="{{$s.Width}}" height="{{$s.Height}}" alt="{{$s.Caption}}" loading="lazy"></a>{{end}}</div>
+{{range $i, $s := .Screenshots}}<div class="lightbox" id="shot-{{inc $i}}" role="dialog" aria-label="{{$s.Caption}}"><a class="scrim" href="#" tabindex="-1" aria-label="Close"></a><figure><img src="{{$s.Path}}" width="{{$s.Width}}" height="{{$s.Height}}" alt="{{$s.Caption}}">{{if $s.Caption}}<figcaption>{{$s.Caption}}</figcaption>{{end}}</figure><a class="x" href="#" aria-label="Close">{{icon "close"}}</a></div>{{end}}
 </section>{{end}}
 
-{{if .Screenshots}}<section class="shots">
-<h2>Screenshots</h2>
-{{range .Screenshots}}<figure><img src="{{.Path}}" width="{{.Width}}" height="{{.Height}}" alt="{{.Caption}}" loading="lazy">{{if .Caption}}<figcaption>{{.Caption}}</figcaption>{{end}}</figure>
-{{end}}</section>{{end}}
+{{if .Description}}<section class="description">
+<h2>About {{.Title}}</h2>
+<div class="md">{{html .Description}}</div>
+</section>{{end}}
+</div>
 
-<section>
-<h2>Systems</h2>
-<table class="platforms">
-<thead><tr><th>System</th><th>Download</th></tr></thead>
-<tbody>{{range .Platforms}}<tr><td>{{.Label}}</td><td>{{size .Size}}</td></tr>
-{{end}}</tbody>
-</table>
-</section>
-
-<section>
-<h2>What it needs</h2>
-{{if or .Requires .Libraries}}
-{{range .Requires}}<p>{{if .Path}}<a href="{{.Path}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}{{if .Versions}} {{.Versions}}{{end}} on {{.Systems}}: App Katalog installs it with {{$.App.Title}}.</p>
+<aside class="card plain appside">
+<h2 class="sr">Information</h2>
+<dl class="info">
+<dt>Version</dt><dd>{{.Version}}</dd>
+{{if .Published}}<dt>Released</dt><dd>{{.Published}}</dd>{{end}}
+<dt>Systems</dt><dd class="oses">{{range systems .Platforms}}<span class="os" title="{{.Name}}">{{osIcon .OS}}<span>{{.Name}}</span></span>{{end}}</dd>
+<dt>Download size</dt><dd><ul class="sizes">{{range .Platforms}}<li><span>{{.Label}}</span><span>{{size .Size}}</span></li>{{end}}</ul></dd>
+<dt>Needs</dt><dd>{{if or .Requires .Libraries}}<ul class="needs">
+{{range .Requires}}<li><b>{{if .Path}}<a href="{{.Path}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</b>{{if .Versions}} {{.Versions}}{{end}}<span class="small muted">{{.Systems}}: App Katalog installs it with this app</span></li>{{end}}
+{{range .Libraries}}<li><b>{{.Name}}</b><span class="small muted">A system library on {{.Systems}}. App Katalog checks for it and names the package to install.</span>{{if .Packages}}<details class="pkgs"><summary>Packages</summary><ul>{{range .Packages}}<li>{{.}}</li>{{end}}</ul></details>{{end}}</li>{{end}}
+</ul>{{else}}Nothing beyond the system{{end}}</dd>
+<dt>Publisher</dt><dd><a href="{{.Publisher.Path}}">{{.Publisher.Name}}</a><br>{{template "badgeLong" .Publisher}}<ul class="places small">{{range .Publisher.Places}}<li class="{{if eq .State "failed"}}bad{{else}}ok{{end}}">{{if eq .State "failed"}}{{icon "close"}}{{else}}{{icon "check"}}{{end}}{{.Name}}</li>{{end}}</ul></dd>
+{{if or .License .LicenseURL}}<dt>Licence</dt><dd>{{if .LicenseURL}}<a href="{{.LicenseURL}}" rel="nofollow noopener">{{if .License}}{{.License}}{{else}}{{.LicenseURL}}{{end}}</a>{{else}}{{.License}}{{end}}</dd>{{end}}
+{{if .Links}}<dt>Links</dt><dd>{{range $i, $l := .Links}}{{if $i}} · {{end}}<a href="{{$l.URL}}" rel="nofollow noopener">{{title $l.Label}}</a>{{end}}</dd>{{end}}
+{{if .Permissions}}<dt>Uses</dt><dd>{{range $i, $p := .Permissions}}{{if $i}}, {{end}}{{$p}}{{end}}</dd>{{end}}
+{{if .Approved}}<dt>Registry</dt><dd>Approved by {{.Publisher.ID}}'s registry</dd>{{end}}
+</dl>
+</aside>
+</div>
 {{end}}
-{{if .Libraries}}<p>These come from your system's packages; App Katalog checks for them before it installs and names the package, and never installs them itself.</p>
-<table class="libraries">
-<thead><tr><th>On</th><th>Library</th><th>Package</th></tr></thead>
-<tbody>{{range .Libraries}}<tr><td>{{.Systems}}</td><td>{{.Name}} <span class="muted">{{.File}}</span></td><td>{{range $i, $p := .Packages}}{{if $i}}<br>{{end}}<code>{{$p}}</code>{{end}}</td></tr>
-{{end}}</tbody>
-</table>{{end}}
-{{else}}<p>Nothing beyond the system itself.</p>{{end}}
-{{if .Permissions}}<p class="muted">It says it uses: {{range $i, $p := .Permissions}}{{if $i}}, {{end}}{{$p}}{{end}}.</p>{{end}}
-</section>
-{{end}}{{template "foot" .}}{{end}}
+{{if .More}}<section class="sec">
+<div class="wrap">
+<div class="sechead"><h2>More from {{.Publisher.Name}}</h2><a class="more" href="{{.Publisher.Path}}">All {{len .Publisher.Apps}} {{icon "arrow"}}</a></div>
+{{template "appgrid" .More}}
+</div>
+</section>{{end}}
+{{template "foot" .}}{{end}}

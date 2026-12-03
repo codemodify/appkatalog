@@ -1,12 +1,27 @@
-/* The publishers' list (/publishers/ and the home page's block): kept
-   apart from site.css so its layout and browsing can be swapped alone
-   (the owner, 2026-12-03). A numbered list; each publisher opens a panel
-   in place with its registry URL. */
-.publishers { list-style: none; margin: 0; padding: 0; }
-.publisher { border-bottom: 1px solid var(--line); }
-.publishers summary { display: flex; align-items: baseline; gap: 1rem; padding: .8rem 0; cursor: pointer; list-style: none; }
-.publishers summary::-webkit-details-marker { display: none; }
-.publishers .panel { padding: 0 0 1rem 3.25rem; }
-@media (max-width: 34rem) {
-	.publishers .panel { padding-left: 0; }
+/* The publisher cards and the publishers' page, apart from site.css so
+   their layout can be swapped alone (the owner, 2026-12-03). */
+.grid.pubs { grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); }
+.pubcard { display: flex; flex-direction: column; gap: 16px; padding: 24px; }
+.pubtop { display: flex; align-items: center; gap: 16px; }
+.avatar { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 64px; height: 64px; border-radius: 16px; color: #fff; font-weight: 750; font-size: 24px; letter-spacing: -.02em; }
+.avatar.xl { width: 112px; height: 112px; border-radius: 28px; font-size: 40px; box-shadow: var(--shadow-lift); }
+.pubname { display: flex; flex-direction: column; min-width: 0; }
+.pubname .name { font-size: 20px; font-weight: 700; }
+.pubname .domain { color: var(--muted); font-size: 14px; }
+.pubcard .badge { align-self: flex-start; }
+.blurb { color: var(--fg-2); font-size: 15px; }
+.pubfoot { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 16px; border-top: 1px solid var(--line); margin-top: auto; }
+.pubfoot .icons { display: flex; gap: 8px; align-items: center; }
+.pubfoot .appicon { width: 48px; height: 48px; border-radius: 12px; font-size: 17px; }
+.pubfoot .more { font-size: 13px; font-weight: 650; color: var(--muted); padding-left: 4px; }
+.pubfoot .count { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; font-size: 15px; color: var(--accent); white-space: nowrap; }
+.pubfoot .count .i { width: 16px; height: 16px; }
+.explain { margin-top: 64px; }
+.explain h2 { margin-bottom: 24px; }
+.explain .card p { margin-top: 12px; color: var(--fg-2); font-size: 15px; }
+.explain .wide { max-width: 760px; }
+.explain .wide p { margin-top: 0; }
+@media (max-width: 600px) {
+	.pubfoot .appicon:nth-child(n+4) { display: none; }
+	.avatar.xl { width: 72px; height: 72px; border-radius: 20px; font-size: 28px; }
 }

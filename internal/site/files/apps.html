@@ -1,6 +1,28 @@
+{{define "cattiles"}}<div class="grid three cats">{{range .}}{{if ne .Slug "all"}}<a class="card cattile" href="/categories/{{.Slug}}/"><span class="caticon">{{catIcon .Name}}</span><span class="catname">{{.Name}}</span><span class="muted">{{plural .Count "app" "apps"}}</span></a>{{end}}{{end}}</div>{{end}}
+
 {{define "apps"}}{{template "head" .}}
-<h1>{{.Title}}</h1>
-<p class="subtitle">{{.Subtitle}}</p>
-{{template "tabs" .Tabs}}
-{{template "applist" .Apps}}
+{{template "pagehead" .}}
+<div class="wrap">
+<div class="toolbar">{{template "chips" .Chips}}<label class="filter" hidden data-filter>{{icon "search"}}<input type="search" placeholder="Filter apps" aria-label="Filter apps"></label></div>
+{{template "appgrid" .Apps}}
+</div>
+{{template "foot" .}}{{end}}
+
+{{define "categories"}}{{template "head" .}}
+{{template "pagehead" .}}
+<div class="wrap">
+{{template "cattiles" .Chips}}
+</div>
+{{template "foot" .}}{{end}}
+
+{{define "category"}}{{template "head" .}}
+<section class="pagehead"><div class="wrap">
+<p class="crumbs"><a href="/categories/">Categories</a> › {{.Category.Name}}</p>
+<h1 class="withicon"><span class="caticon">{{catIcon .Category.Name}}</span>{{.Category.Name}}</h1>
+<p class="lead">{{plural .Category.Count "app" "apps"}}</p>
+</div></section>
+<div class="wrap">
+<div class="toolbar"><nav class="chips" aria-label="Categories"><a class="chip" href="/apps/">All</a>{{range .Chips}}<a class="chip{{if eq .Slug $.Category.Slug}} on{{end}}" href="/categories/{{.Slug}}/">{{catIcon .Name}}{{.Name}} <span class="n">{{.Count}}</span></a>{{end}}</nav></div>
+{{template "appgrid" .Apps}}
+</div>
 {{template "foot" .}}{{end}}

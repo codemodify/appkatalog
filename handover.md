@@ -1573,30 +1573,38 @@ Katalog's own GUI, the bootstrap); framework: goframework R422
   carries them (the live-track agent's).
 
 ## appkatalog.net's store pages (the owner, 2026-12-03)
-`appkatalog-registry site OUT --key <directory root>` (internal/site; aa5e4bd)
+`appkatalog-registry site OUT --key <directory root>` (internal/site)
 makes appkatalog.net's static site from https://appkatalog.net/registry/ and
 every registry it lists, each checked as App Katalog does (index chain,
 pinned manifests, app and release signatures by the proof location's keys,
-else the vouched ones; the proof level as the daemon works it out). Pages:
-`/`, `/publishers/`, `/apps/`, `/<publisher>/` (its registry URL and root to
-copy, Settings -> Registries, the CLI line, tabs, the numbered list),
-`/<publisher>/<app>/`; assets under `/store/`. The publishers' list has its
-own template (files/publishers.html) and stylesheet (publishers.css): the
-owner is sending another browsing pattern for it. Release-owned paths are
-never written (Reserved). `live.py build --with-site` (8671f00) lays the
-pages at appkatalog.net's root and upload then owns them (store_paths);
-off by default, nothing uploaded yet. Checked: e2e TestSite; the live
-registries (19 pages, 0 broken links, headless Chromium shots in light, dark
-and phone width); on desk, a fresh App Katalog with no directory,
-`appkatalog registry add https://codemodify.net/appkatalog/registry/` (the
-page's URL) then `list`: the 15 apps (inside a qemu-img snapshot, restored).
+else the vouched ones; the proof level as the daemon works it out).
+The first look (aa5e4bd, a text list) was rejected by the owner; the
+second is an app market (the commit after a700e61): a sticky top bar with
+search (/store/search.json), Discover, Publishers, Categories, Apps and
+Get App Katalog; `/` (hero, featured publishers, new and updated, categories,
+how it works, Get App Katalog per system with the visitor's system marked),
+`/publishers/`, `/<publisher>/` (the header band with its level and places,
+"Add to App Katalog" as a dialog opened by `#add`, in App Katalog or the
+terminal), `/<publisher>/<app>/` (Install steps, screenshots with a
+lightbox, the information panel), `/categories/`, `/categories/<slug>/`,
+`/apps/`. Runtimes are in no grid (the publisher page's note, the needing
+apps' links). Display titles: App Katalog's own app "App Katalog",
+"secretvault" "Secret Vault" (DisplayTitle). The publisher card and the
+publishers' page keep their own template and publishers.css. Release-owned
+paths are never written (Reserved). `live.py build --with-site` (8671f00)
+lays the pages at appkatalog.net's root; off by default, nothing uploaded.
+Checked: e2e TestSite; the live registries (26 pages, 0 broken links;
+headless Chromium shots light, dark and phone); on desk (with the first
+look's page, same URL box), a fresh App Katalog with no directory,
+`appkatalog registry add https://codemodify.net/appkatalog/registry/`, then
+`list`: the 15 apps.
 Regenerate:
 ```sh
 go build -o /tmp/r ./registry && /tmp/r site OUT --key 5f30ab544685222d:ed25519:3xSe5TY8qB8TtKwHQ2f-EjNQs0-RRreECu7cXSY_RTU
 ```
-Waiting on the owner: the look and wording, the categories (from the
-freedesktop menu categories: Office, Media, Graphics, Internet, Utilities,
-System, Runtimes), whether runtimes (CEF) show in the lists, and going live.
+Waiting on the owner: the look, the publishers' browsing pattern (being
+sent), the categories (Office, Media, Graphics, Internet, Utilities, System
+from the menu categories), going live.
 
 ## Next steps
 0. For the next release (the owner, 2026-11-21): system requirements

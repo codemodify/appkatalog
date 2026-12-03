@@ -1,28 +1,40 @@
-{{/* The publishers' list: its own template and stylesheet
-     (store/publishers.css), so its layout and browsing can be swapped
-     without touching the other pages (the owner, 2026-12-03). Used by
-     /publishers/ and the home page's Publishers block. */}}
-{{define "publisherlist"}}<ol class="publishers">
-{{range $i, $p := .}}<li class="publisher">
-<details>
-<summary><span class="num">{{num $i}}</span><span class="what"><span class="name">{{$p.Name}}</span><span class="by">{{$p.ID}} · {{plural (len $p.Apps) "app" "apps"}} · {{template "level" $p}}</span></span><span class="oc" aria-hidden="true"></span></summary>
-<div class="panel">
-<p class="label">Its registry, to add in App Katalog</p>
-<div class="box"><code id="reg-{{$p.ID}}">{{$p.RegistryURL}}</code>{{template "copy" (print "reg-" $p.ID)}}</div>
-<p class="muted">{{template "levelWords" $p}}</p>
-<p><a class="go" href="{{$p.Path}}">{{$p.Name}}: its apps and how to add it →</a></p>
-</div>
-</details>
-</li>
-{{else}}<li class="empty">No publisher is listed yet.</li>
-{{end}}</ol>{{end}}
+{{/* The publisher card and the publishers' page: their own template and
+     stylesheet (store/publishers.css), so the browsing can be swapped
+     without touching the other pages (the owner, 2026-12-03). */}}
+{{define "pubcard"}}<a class="card pubcard" href="{{.Path}}" data-text="{{.Name}} {{.ID}}">
+<span class="pubtop">{{template "avatar" .}}<span class="pubname"><span class="name">{{.Name}}</span><span class="domain">{{.ID}}</span></span></span>
+{{template "badgeLong" .}}
+<span class="blurb">{{blurb .}}</span>
+<span class="pubfoot"><span class="icons">{{range first 5 .Apps}}{{template "appicon" .}}{{end}}{{if gt (len .Apps) 5}}<span class="more">+{{sub (len .Apps) 5}}</span>{{end}}</span><span class="count">{{plural (len .Apps) "app" "apps"}} {{icon "arrow"}}</span></span>
+</a>{{end}}
+
+{{define "pubgrid"}}<div class="grid pubs" data-grid>
+{{range .}}{{template "pubcard" .}}
+{{else}}<p class="none">No publisher is listed yet.</p>
+{{end}}</div>
+<p class="none" hidden data-none>No publisher matches.</p>{{end}}
 
 {{define "publishers"}}{{template "head" .}}
-<h1>{{.Title}}</h1>
-<p class="subtitle">{{.Subtitle}}</p>
-{{template "publisherlist" .Catalog.Publishers}}
-<section class="note">
-<h2>Publish here</h2>
-<p>A publisher hosts its own registry and proves its domain; appkatalog.net lists it once the domain's proof file names the registry and its root key. <code>appkatalog-packager registry submit https://example.com/appkatalog/</code></p>
+{{template "pagehead" .}}
+<div class="wrap">
+<div class="toolbar"><label class="filter" hidden data-filter>{{icon "search"}}<input type="search" placeholder="Filter publishers" aria-label="Filter publishers"></label><span class="muted">{{plural (len .Publishers) "publisher" "publishers"}}, the most verified first</span></div>
+{{template "pubgrid" .Publishers}}
+
+<section class="explain" id="levels">
+<h2>Verification levels</h2>
+<div class="grid three">
+<div class="card plain"><span class="badge lv-green">{{icon "shield"}}Green</span><p>The publisher's domain serves its proof file, listing the keys its apps are signed with.</p></div>
+<div class="card plain"><span class="badge lv-gold">{{icon "shield"}}Gold</span><p>One more place the publisher controls, another domain or a code-hosting account, serves the same keys.</p></div>
+<div class="card plain"><span class="badge lv-platinum">{{icon "shield"}}Platinum</span><p>Three or more places under different owners' control. Levels inform; they never block an install.</p></div>
+</div>
 </section>
+
+<section class="explain" id="publish">
+<h2>List your registry</h2>
+<div class="card plain wide">
+<p>Host your registry on your own domain, name it in your domain's proof file, then ask to be listed. appkatalog.net lists it once your keys and domain check out; your files stay on your site.</p>
+{{template "copyfield" (field "submit-line" "appkatalog-packager registry submit https://example.com/appkatalog/")}}
+</div>
+</section>
+</div>
 {{template "foot" .}}{{end}}

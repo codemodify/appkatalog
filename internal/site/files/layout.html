@@ -3,59 +3,79 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
-<title>{{if eq .Section "home"}}App Katalog{{else}}{{.Title}} · App Katalog{{end}}</title>
+<title>{{if eq .Title "App Katalog"}}App Katalog: apps from publishers you can verify{{else}}{{.Title}} · App Katalog{{end}}</title>
 <link rel="stylesheet" href="/store/site.css">
-{{range .Styles}}<link rel="stylesheet" href="{{.}}">
-{{end}}<script src="/store/site.js" defer></script>
+<link rel="stylesheet" href="/store/publishers.css">
+<script src="/store/site.js" defer></script>
 </head>
 <body>
-<header class="top">
-<a class="brand" href="/">App Katalog</a>
-<nav class="sections" aria-label="Sections">
+<a class="skip" href="#main">Skip to the content</a>
+<header class="topbar">
+<div class="wrap bar">
+<a class="wordmark" href="/">{{icon "logo"}}<span>App Katalog</span></a>
+<form class="search" action="/apps/" method="get" role="search">
+<label class="sr" for="q">Search apps and publishers</label>
+{{icon "search"}}<input id="q" name="q" type="search" placeholder="Search apps and publishers" autocomplete="off" spellcheck="false">
+<div class="results card" id="results" hidden></div>
+</form>
+<nav class="nav" aria-label="Sections">
+<a href="/"{{if eq .Section "discover"}} aria-current="page"{{end}}>Discover</a>
 <a href="/publishers/"{{if eq .Section "publishers"}} aria-current="page"{{end}}>Publishers</a>
+<a href="/categories/"{{if eq .Section "categories"}} aria-current="page"{{end}}>Categories</a>
 <a href="/apps/"{{if eq .Section "apps"}} aria-current="page"{{end}}>Apps</a>
-<a href="/#install">Install</a>
 </nav>
+<a class="btn primary getbtn" href="/#get" data-get>{{icon "download"}}<span>Get App Katalog</span></a>
+</div>
 </header>
-<main>
+<main id="main">
 {{end}}
 
 {{define "foot"}}</main>
-<footer class="foot">
-<nav aria-label="More">
-<a href="/">Home</a>
-<a href="/publishers/">Publishers</a>
-<a href="/apps/">Apps</a>
-<a href="/#install">Install App Katalog</a>
-</nav>
-<p class="muted">The directory registry: <code>{{.Catalog.DirectoryURL}}</code></p>
-<p class="muted">Every app here installs from its publisher's own registry, checked by App Katalog on your machine. Made {{.Catalog.Made.Format "2006-01-02 15:04"}} UTC from the signed registries.</p>
+<footer class="footer">
+<div class="wrap">
+<div class="footcols">
+<div class="footbrand">
+<a class="wordmark" href="/">{{icon "logo"}}<span>App Katalog</span></a>
+<p>Install apps straight from the publishers who make them. Every publisher keeps its own signed registry, and App Katalog checks each app on your machine.</p>
+</div>
+<div><h2>App Katalog</h2><ul><li><a href="/#get">Get App Katalog</a></li><li><a href="/#how">How it works</a></li></ul></div>
+<div><h2>Discover</h2><ul><li><a href="/publishers/">Publishers</a></li><li><a href="/categories/">Categories</a></li><li><a href="/apps/">All apps</a></li></ul></div>
+<div><h2>For publishers</h2><ul><li><a href="/publishers/#publish">List your registry</a></li><li><a href="/publishers/#levels">Verification levels</a></li></ul></div>
+<div><h2>About</h2><ul><li><span class="muted">The directory registry</span><br><code class="url">{{.Catalog.DirectoryURL}}</code></li></ul></div>
+</div>
+<p class="fine">Made {{.Catalog.Made.Format "2 January 2006, 15:04"}} UTC from the signed registries.</p>
+</div>
 </footer>
 </body>
 </html>
 {{end}}
 
-{{define "copy"}}<button type="button" class="copy" data-copy="{{.}}" hidden>Copy</button>{{end}}
+{{define "copyfield"}}<div class="copyfield"><code id="{{.ID}}">{{.Text}}</code><button type="button" class="copy" data-copy="{{.ID}}" hidden aria-label="Copy">{{icon "copy"}}<span>Copy</span></button></div>{{end}}
 
-{{define "level"}}{{if .Level}}<span class="level level-{{.Level}}">{{title .Level}}</span>{{else}}<span class="level level-none">Not proven</span>{{end}}{{end}}
+{{define "badge"}}{{if .Level}}<span class="badge lv-{{.Level}}" title="{{levelWords .}}">{{icon "shield"}}{{title .Level}}</span>{{else}}<span class="badge lv-none" title="Its proof location proves no key">Not verified</span>{{end}}{{end}}
 
-{{define "levelWords"}}{{if .Level}}{{title .Level}}: proven in {{plural .Proven "place" "places"}}{{else}}Not proven{{if .ProofProblem}}: {{.ProofProblem}}{{end}}{{end}}{{end}}
+{{define "badgeLong"}}{{if .Level}}<span class="badge lv-{{.Level}}">{{icon "shield"}}{{levelWords .}}</span>{{else}}<span class="badge lv-none">Not verified</span>{{end}}{{end}}
 
-{{define "tabs"}}{{if gt (len .) 2}}<nav class="tabs" aria-label="Categories" hidden>{{range .}}<button type="button" data-tab="{{.Slug}}">{{.Name}} <span class="count">{{.Count}}</span></button>{{end}}</nav>{{end}}{{end}}
+{{define "avatar"}}<span class="avatar h{{hue .ID}}" aria-hidden="true">{{monogram .Name}}</span>{{end}}
 
-{{define "applist"}}<ol class="items" data-list>
-{{range $i, $app := .}}<li class="item" data-cat="{{slug $app.Category}}" id="{{$app.Publisher.ID}}/{{$app.Name}}">
-<details>
-<summary><span class="num">{{num $i}}</span><span class="what"><span class="name">{{$app.Title}}</span><span class="by">{{$app.Publisher.Name}} · {{$app.Category}}</span></span><span class="oc" aria-hidden="true"></span></summary>
-<div class="panel">
-{{if $app.Icon}}<img class="icon" src="{{$app.Icon.Path}}" width="64" height="64" alt="">{{end}}
-<p>{{$app.Summary}}</p>
-<p class="muted">Version {{$app.Version}}{{if $app.Published}}, {{$app.Published}}{{end}} · {{platforms $app.Platforms}}{{if $app.Requires}} · needs {{range $j, $need := $app.Requires}}{{if $j}}, {{end}}{{$need.Title}}{{end}}{{end}}{{if $app.Libraries}} · needs system libraries{{end}}</p>
-<p><a class="go" href="{{$app.Path}}">{{$app.Title}}: the details and how to install →</a></p>
-</div>
-</details>
-</li>
-{{end}}</ol>{{end}}
+{{define "appicon"}}{{if .Icon}}<img class="appicon" src="{{.Icon.Path}}" width="64" height="64" alt="">{{else}}<span class="appicon mono h{{hue .ID}}" aria-hidden="true">{{monogram .Title}}</span>{{end}}{{end}}
+
+{{define "appcard"}}<a class="card appcard" href="{{.Path}}" data-cat="{{slug .Category}}" data-text="{{.Title}} {{.ManifestTitle}} {{.Summary}} {{.Name}} {{.Category}} {{.Publisher.Name}}{{range .Tags}} {{.}}{{end}}">
+{{template "appicon" .}}
+<span class="appname">{{.Title}}</span>
+<span class="by">{{.Publisher.Name}} {{if .Publisher.Level}}<span class="tick lv-{{.Publisher.Level}}" title="{{levelWords .Publisher}}">{{icon "shield"}}</span>{{end}}</span>
+<span class="summary">{{.Summary}}</span>
+<span class="chip">{{catIcon .Category}}{{.Category}}</span>
+</a>{{end}}
+
+{{define "appgrid"}}<div class="grid apps" data-grid>
+{{range .}}{{template "appcard" .}}
+{{end}}</div>
+<p class="none" hidden data-none>No app matches.</p>{{end}}
+
+{{define "chips"}}<nav class="chips" aria-label="Categories" data-chips>{{range .}}<a class="chip{{if eq .Slug "all"}} on{{end}}" href="{{if eq .Slug "all"}}/apps/{{else}}/categories/{{.Slug}}/{{end}}" data-chip="{{.Slug}}">{{if ne .Slug "all"}}{{catIcon .Name}}{{end}}{{.Name}} <span class="n">{{.Count}}</span></a>{{end}}</nav>{{end}}
+
+{{define "pagehead"}}<section class="pagehead"><div class="wrap"><h1>{{.Title}}</h1>{{if .Subtitle}}<p class="lead">{{.Subtitle}}</p>{{end}}</div></section>{{end}}

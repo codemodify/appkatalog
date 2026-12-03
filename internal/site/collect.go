@@ -30,6 +30,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/codemodify/appkatalog/internal/format"
 	"github.com/codemodify/appkatalog/internal/registry"
@@ -71,8 +72,9 @@ type Catalog struct {
 	DirectoryID, DirectoryURL string
 	Downloads                 string
 	Publishers                []*Publisher
-	// Apps are every publisher's apps, by title.
-	Apps []*App
+	// Apps are every publisher's apps, by title; Runtimes the runtimes
+	// (spec 2.5: no grid shows them, the apps needing them link them).
+	Apps, Runtimes []*App
 	// Pictures are the icons and screenshots, PNG encoded here, by the
 	// path the pages use.
 	Pictures map[string][]byte
@@ -98,6 +100,7 @@ type Publisher struct {
 	ProofProblem string
 	Places       []Place
 	Apps         []*App
+	Runtimes     []*App
 	// Path is its page ("/codemodify.net/").
 	Path string
 }
@@ -113,6 +116,9 @@ type Place struct {
 // App is an app's latest verified release, as the pages show it.
 type App struct {
 	ID, Name, Title, Summary string
+	// ManifestTitle is the title as published, when Title (shown) differs
+	// (DisplayTitle).
+	ManifestTitle string
 	// Description is the publisher's markdown as safe HTML.
 	Description string
 	Tags        []string
@@ -167,12 +173,38 @@ type Picture struct {
 // Link is a publisher's link of an app.
 type Link struct{ Label, URL string }
 
+// DisplayTitle is an app's title as the pages show it: App Katalog's own
+// app (self) by its name, a title published all in lower case with each
+// word's first letter raised, known run-together names split; any other as
+// published.
+func DisplayTitle(id, title, self string) string {
+	if id == self && self != "" {
+		return "App Katalog"
+	}
+	if title != strings.ToLower(title) {
+		return title
+	}
+	if split, ok := joinedTitles[title]; ok {
+		return split
+	}
+	words := strings.Fields(title)
+	for i, word := range words {
+		runes := []rune(word)
+		runes[0] = unicode.ToUpper(runes[0])
+		words[i] = string(runes)
+	}
+	return strings.Join(words, " ")
+}
+
+// joinedTitles are lower-case titles that are words run together.
+var joinedTitles = map[string]string{"secretvault": "Secret Vault", "appkatalog": "App Katalog"}
+
 // Reserved are the site's own top-level names and those the release owns
 // on appkatalog.net (its directory, App Katalog's downloads): a publisher
 // whose page would land on one is left out.
 func Reserved(id string) bool {
 	lower := strings.ToLower(id)
-	for _, name := range []string{"publishers", "apps", "store", "registry"} {
+	for _, name := range []string{"publishers", "apps", "categories", "store", "registry"} {
 		if lower == name {
 			return true
 		}
@@ -226,9 +258,10 @@ func Collect(ctx context.Context, options Options) (*Catalog, error) {
 		c.level(ctx, publisher, loaded.verified.Body)
 		catalog.Publishers = append(catalog.Publishers, publisher)
 		catalog.Apps = append(catalog.Apps, publisher.Apps...)
+		catalog.Runtimes = append(catalog.Runtimes, publisher.Runtimes...)
 	}
 	byID := map[string]*App{}
-	for _, app := range catalog.Apps {
+	for _, app := range append(slices.Clone(catalog.Apps), catalog.Runtimes...) {
 		byID[app.ID] = app
 	}
 	for _, app := range catalog.Apps {
@@ -485,12 +518,15 @@ func (thisRef *collector) app(ctx context.Context, loaded *loaded, publisher *Pu
 		return errors.New("no release that verifies and is not withdrawn")
 	}
 	release, version := parsed.Releases[pick], parsed.Manifest.Versions[pick]
-	app := &App{ID: record.ID, Name: name, Title: record.Title.In("en"), Summary: record.Summary.In("en"),
+	app := &App{ID: record.ID, Name: name, Title: DisplayTitle(record.ID, record.Title.In("en"), thisRef.options.SelfApp), Summary: record.Summary.In("en"),
 		Description: describe(record.Description.In("en")), Tags: record.Tags, Version: release.Version,
 		Runtime: release.Runtime != nil, Self: record.ID == thisRef.options.SelfApp, Permissions: release.Permissions, Publisher: publisher,
 		Approved: registry.Approved(version, release, body.Registry.ID, approvals)}
 	if published, err := format.ParseTime("published", release.Published); err == nil {
 		app.Published = published.UTC().Format("2006-01-02")
+	}
+	if app.Title != record.Title.In("en") {
+		app.ManifestTitle = record.Title.In("en")
 	}
 	app.Path = publisher.Path + name + "/"
 	if owner != publisher.ID {
@@ -529,7 +565,11 @@ func (thisRef *collector) app(ctx context.Context, loaded *loaded, publisher *Pu
 			thisRef.warn(fmt.Sprintf("%s: a screenshot left out: %v", record.ID, err))
 		}
 	}
-	publisher.Apps = append(publisher.Apps, app)
+	if app.Runtime {
+		publisher.Runtimes = append(publisher.Runtimes, app)
+	} else {
+		publisher.Apps = append(publisher.Apps, app)
+	}
 	return nil
 }
 
