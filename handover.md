@@ -1534,6 +1534,15 @@ Still 2026.12.02; the 13 suite apps byte for byte (their 151 archives).
 - live.py: `--ak-also` (appkatalog.net's further places), `--apps-from`
   takes codemodify.net/appkatalog and /cef out of the suite's registry,
   proof_step for both publishers; upload-site's rsync parsing fixed (f371003).
+- Uninstall removes the runtimes too (616e7f2: they are no rows of the list
+  since 84900be; desk found ~/.local/lib/desktop-web/cef/6 left).
+- **Live (final, the platform round):** desk package 286 ok / 1 FAIL (the fat
+  test app's window came a moment after the 60 s wait: "window 1, its CEF
+  shared" at the report), desk script 286 / 0, arch package 248 / 0 / 1
+  notrun (CEF's libraries absent), w11 package 267 / 0 (and before the
+  uninstall fix: w11 script 265 / 0), the Mac payload 181 / 0, the owner's
+  Mac pkg 186 / 0. appkatalog.net gold where its key is pinned (desk: the
+  GitHub place served), codemodify.net gold.
 - **Not updated:** e2e/ftu/gate.py's offline gate staging (stage) still
   builds the old layout (App Katalog in codemodify.net's registry); the live
   path is current. To do before the next offline gate.
