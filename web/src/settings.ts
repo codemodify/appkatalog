@@ -7,11 +7,11 @@
 // Escape put the page back as it was. A registry's own buttons (add,
 // enable, refresh, move, remove) act at once, as they did.
 
-import type { FleetStatus, Publisher, Registry, Settings } from "./akapi.ts";
+import type { FleetStatus, Publisher, Registry, SelfInfo, Settings } from "./akapi.ts";
 import { currentRounded, currentTheme, keep, show, themes, type Theme } from "./appearance.ts";
 import { button, h, iconButton } from "./dom.ts";
 import { call, guiCall, state, toast } from "./store.ts";
-import { shortDate } from "./words.ts";
+import { aboutText, runtimesText, shortDate, userRegistries } from "./words.ts";
 
 const dialog = document.getElementById("settings") as HTMLDialogElement;
 let settings: Settings | undefined;
@@ -41,7 +41,7 @@ async function load(): Promise<void> {
 	const [got, registries, publishers, organisation] = await Promise.all([call((k) => k.Settings()), call((k) => k.Registries()), call((k) => k.Trust()), call((k) => k.Fleet())]);
 	fleet = organisation;
 	if (got) settings = got;
-	if (registries) state.registries = registries;
+	if (registries) state.registries = userRegistries(registries);
 	if (publishers) trust = publishers;
 	if (!(window as unknown as { desktopWeb?: unknown }).desktopWeb) {
 		startup = { available: false, on: false }; // the GUI's alone
@@ -182,7 +182,7 @@ function draw(): void {
 			group("Storage", "storage", sub("Keep the cache under", h("label", { class: "check" }, cache, " MB")), h("p", { class: "muted" }, "The totals and Clear cache are in the footer; each app's sizes in its details.")),
 			group("Trust", "trust", ...trustPart()),
 			fleet?.managed ? group("Organisation", "organisation", ...organisationPart(fleet)) : null,
-			group("About", "about", h("p", { id: "about" }, state.brand?.id ? (state.brand.about || state.brand.name) : "App Katalog: apps from signed registries.")),
+			group("About", "about", h("p", { id: "about" }, state.brand?.id ? (state.brand.about || state.brand.name) : "App Katalog: apps from signed registries."), aboutPart()),
 		),
 		h("div", { class: "dialog-foot" },
 			button("Close", () => dialog.close(), { id: "settings-close", title: "Close (Escape): nothing kept" }),
@@ -195,7 +195,7 @@ function registryPart(registry: Registry, index: number): HTMLElement {
 	on.checked = registry.enabled;
 	on.addEventListener("change", async () => {
 		const registries = await call((k) => k.EnableRegistry({ id: registry.id, enabled: on.checked }));
-		if (registries) state.registries = registries;
+		if (registries) state.registries = userRegistries(registries);
 		draw();
 	});
 	let status = registry.problem ? `could not be refreshed: ${registry.problem.replace(/^not refreshed: /, "")}; showing the last good copy` : "";
@@ -221,7 +221,7 @@ function confirmRemove(registry: Registry): void {
 	const go = button("Remove", async () => {
 		ask.close();
 		const registries = await call((k) => k.RemoveRegistry(registry.id));
-		if (registries) state.registries = registries;
+		if (registries) state.registries = userRegistries(registries);
 		draw();
 	}, { class: "danger", id: "confirm-remove" });
 	const cancel = button("Cancel", () => ask.close(), { id: "confirm-cancel" });
@@ -235,7 +235,7 @@ function confirmRemove(registry: Registry): void {
 
 async function moveRegistry(registry: Registry, position: number): Promise<void> {
 	const registries = await call((k) => k.MoveRegistry({ id: registry.id, position }));
-	if (registries) state.registries = registries;
+	if (registries) state.registries = userRegistries(registries);
 	draw();
 }
 
@@ -278,4 +278,23 @@ function organisationPart(status: FleetStatus): HTMLElement[] {
 	if (status.expired) lines.push(h("p", { class: "failure" }, "The policy has expired: its rules stay, required installs wait for a new one."));
 	if (status.problem) lines.push(h("p", { class: "failure" }, status.problem));
 	return lines;
+}
+
+// aboutPart is App Katalog itself (the owner, 2026-12-03: never an app of
+// its own list): its version and update, Update now, the runtimes installed.
+function aboutPart(): HTMLElement {
+	const line = h("p", { id: "about-version" }, "App Katalog");
+	const runtimes = h("p", { id: "about-runtimes", class: "muted" });
+	const updateNow = button("Update now", async () => {
+		const self = await call((k) => k.UpdateSelf());
+		if (self) show(self);
+	}, { id: "about-update", hidden: true });
+	const show = (self: SelfInfo) => {
+		line.textContent = aboutText(self);
+		runtimes.textContent = runtimesText(self);
+		updateNow.hidden = !self.update || self.held || !!self.job;
+		if (!updateNow.hidden) updateNow.textContent = `Update to ${self.latest}`;
+	};
+	void call((k) => k.Self()).then((self) => self && show(self));
+	return h("div", { class: "about-self" }, line, updateNow, runtimes);
 }

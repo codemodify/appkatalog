@@ -3,6 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Details, Job, Row } from "./akapi.ts";
 import { gradientOf, gradients, initialsOf } from "./dom.ts";
+import type { Registry, SelfInfo } from "./akapi.ts";
+import { aboutText, runtimesText, userRegistries } from "./words.ts";
 import { allowedChannels, badges, canRun, uiWord, detailsTitle, keyShort, licenceName, levelName, levelTip, licenceURL, placeResult, proofResult, proven, trustReason, failureText, installCommand, installTip, mainAction, managed, ofText, permissionsText, phaseText, progressOf, sizeText, sortRows, storageText } from "./words.ts";
 
 const row = (fields: Partial<Row>): Row => ({ id: "example.com/x", title: "X", summary: "", publisher: "example.com", ...fields });
@@ -145,4 +147,13 @@ test("a runtime (spec 2.5): its badges, not removable while needed, never run", 
 	assert.equal(managed(row({ runtime: true, installed: ["156.0.28"], active: "156.0.28" })), false);
 	assert.equal(canRun(needed), false);
 	assert.equal(mainAction(needed, undefined), "");
+});
+
+test("App Katalog's own registry is never listed; About says its version and update", () => {
+	const registries = [{ id: "appkatalog.net", url: "https://appkatalog.net/registry/", enabled: true, apps: 2, built_in: true }, { id: "codemodify.net", url: "https://codemodify.net/appkatalog/registry/", enabled: true, apps: 13 }] as Registry[];
+	assert.deepEqual(userRegistries(registries).map((r) => r.id), ["codemodify.net"]);
+	const self = { app: "appkatalog.net/appkatalog", version: "2026.12.02", latest: "2026.12.02", runtimes: [{ id: "appkatalog.net/cef", title: "CEF", version: "156.0.28", needed_by: ["App Katalog"] }] } as SelfInfo;
+	assert.equal(aboutText(self), "App Katalog 2026.12.02: up to date");
+	assert.equal(aboutText({ ...self, latest: "2026.12.09", update: true }), "App Katalog 2026.12.02: 2026.12.09 is out");
+	assert.equal(runtimesText(self), "Runtimes: CEF 156.0.28, used by App Katalog");
 });

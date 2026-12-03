@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -144,6 +145,49 @@ func TestDirectoryDefault(t *testing.T) {
 	must(t, err)
 	if len(rows) != 1 || rows[0].ID != "codemodify.net/hello" {
 		t.Fatalf("the merged search for hello: %+v", rows)
+	}
+	// the built-in registry (the owner, 2026-12-03: the platform, not a publisher): marked, kept
+	if own := registryOf(d, "appkatalog.net"); own == nil || !own.BuiltIn {
+		t.Fatalf("the edition's registry is not marked built in: %+v", own)
+	}
+	if other := registryOf(d, "codemodify.net"); other == nil || other.BuiltIn {
+		t.Fatalf("a listed registry marked built in: %+v", other)
+	}
+	if _, err := d.s.RemoveRegistry(background, "appkatalog.net"); err == nil {
+		t.Fatal("the built-in registry was removed")
+	}
+	if _, err := d.s.EnableRegistry(background, akapi.EnableRequest{ID: "appkatalog.net", Enabled: false}); err == nil {
+		t.Fatal("the built-in registry was turned off")
+	}
+	if _, err := d.s.MoveRegistry(background, akapi.MoveRequest{ID: "appkatalog.net", Position: 1}); err == nil {
+		t.Fatal("the built-in registry was moved")
+	}
+}
+
+// TestSelfNotListed: App Katalog's own app is never in its list (the owner,
+// 2026-12-03), searched for, installed or not; Self says its version.
+func TestSelfNotListed(t *testing.T) {
+	w := newWorld(t)
+	w.publish(w.release(app{name: "katalog", version: "2026.12.02", seq: 1}), w.release(app{name: "plain", version: "1.0", seq: 1}))
+	d := newDaemonWith(t, nil, func(options *service.Options) {
+		options.SelfApp = "example.com/katalog"
+		options.Version = "2026.12.01"
+	})
+	d.join(w, true)
+	for _, words := range []string{"", "katalog"} {
+		rows, err := d.s.Catalogue(background, akapi.Filter{Words: words})
+		must(t, err)
+		if slices.ContainsFunc(rows, func(row akapi.Row) bool { return row.ID == "example.com/katalog" }) {
+			t.Fatalf("App Katalog is in its own list (words %q): %+v", words, rows)
+		}
+	}
+	self, err := d.s.Self(background)
+	must(t, err)
+	if self.Version != "2026.12.01" || self.Latest != "2026.12.02" || !self.Update {
+		t.Fatalf("Self: %+v", self)
+	}
+	if state := d.s.CatalogueState(); state.Updates != 0 {
+		t.Fatalf("App Katalog's update counted among the apps': %d", state.Updates)
 	}
 }
 

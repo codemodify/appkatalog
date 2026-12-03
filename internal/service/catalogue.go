@@ -372,6 +372,13 @@ func (thisRef *Service) knownIDs() []string {
 	return ids
 }
 
+// hidden is whether a row is never listed: App Katalog itself (Settings'
+// About and the CLI's self show it) and a runtime (it comes with what
+// needs it: an app's details and About show it; spec 2.5).
+func (thisRef *Service) hidden(row akapi.Row) bool {
+	return row.Runtime || row.ID == thisRef.options.SelfApp && row.ID != ""
+}
+
 // Catalogue is the merged list (spec 6.3).
 func (thisRef *Service) Catalogue(ctx context.Context, filter akapi.Filter) ([]akapi.Row, error) {
 	thisRef.loadNew(ctx)
@@ -388,8 +395,8 @@ func (thisRef *Service) Catalogue(ctx context.Context, filter akapi.Filter) ([]a
 			filter.Registry != "" && !slices.Contains(row.Registries, filter.Registry) {
 			continue
 		}
-		if row.Runtime && len(row.Installed) == 0 && len(words) == 0 {
-			continue // a runtime comes with what needs it: listed when installed or searched for (spec 2.5)
+		if thisRef.hidden(row) {
+			continue // App Katalog itself and runtimes are never apps of its list (the owner, 2026-12-03)
 		}
 		text := strings.ToLower(row.ID + " " + row.Title + " " + row.Summary + " " + strings.Join(row.Tags, " "))
 		if !slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(text, word) }) {

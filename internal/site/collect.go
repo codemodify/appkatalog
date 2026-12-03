@@ -236,24 +236,10 @@ func Collect(ctx context.Context, options Options) (*Catalog, error) {
 		c.warn(fmt.Sprintf("the directory's root key %s was taken as it is now (no --key given)", directory.verified.Root))
 	}
 	catalog.DirectoryID, catalog.DirectoryURL = directory.verified.Body.Registry.ID, directory.fetcher.Base().String()
-	// the directory's own apps: a directory may host its own publisher's apps beside its listing
-	// (appkatalog.net publishes App Katalog and its CEF runtime there, the owner 2026-12-03: it
-	// cannot list a registry of its own ID), so it is that publisher's registry too
-	seen := map[string]bool{} // a publisher's page once: a second registry of one ID is left out, said
-	if own := (&Publisher{ID: catalog.DirectoryID, Name: directory.verified.Body.Registry.Name.In("en"), RegistryURL: catalog.DirectoryURL,
-		Root: directory.verified.Root.String(), Path: "/" + catalog.DirectoryID + "/"}); !Reserved(own.ID) {
-		if home := directory.verified.Body.Registry.Home; strings.HasPrefix(home, "https://") {
-			own.Home = home
-		}
-		c.apps(ctx, directory, own)
-		if len(own.Apps)+len(own.Runtimes) > 0 {
-			seen[own.ID] = true
-			c.level(ctx, own, directory.verified.Body)
-			catalog.Publishers = append(catalog.Publishers, own)
-			catalog.Apps = append(catalog.Apps, own.Apps...)
-			catalog.Runtimes = append(catalog.Runtimes, own.Runtimes...)
-		}
-	}
+	// the directory's own apps (App Katalog and its runtimes, appkatalog.net's) are the platform's,
+	// not a publisher's: no page (the owner, 2026-12-03); the home's Get App Katalog stays.
+	// A publisher's page once: a second registry of one ID is left out, said
+	seen := map[string]bool{catalog.DirectoryID: true}
 	for _, entry := range directory.verified.Body.Directory {
 		if Reserved(entry.ID) {
 			c.warn(fmt.Sprintf("%s: left out, its page would take a name the site keeps", entry.ID))

@@ -3,7 +3,7 @@
 // rows, the version states, the permissions. Pure functions: words.test.ts
 // checks them under Node.
 
-import type { Details, Job, Place, Row, VersionInfo } from "./akapi.ts";
+import type { Details, Job, Place, Registry, Row, SelfInfo, VersionInfo } from "./akapi.ts";
 
 // unitOf is the unit a size is written in, and its size (powers of 1000).
 function unitOf(bytes: number): [number, string] {
@@ -311,3 +311,21 @@ export function allowedChannels(channels: string[] | null | undefined, channel: 
 	const index = channel ? all.indexOf(channel) : -1;
 	return index < 0 ? all.slice(0, 1) : all.slice(0, index + 1);
 }
+
+// userRegistries are the registries the person's lists show: never the
+// edition's own, built in (appkatalog.net, the platform; the owner,
+// 2026-12-03).
+export const userRegistries = (registries: Registry[]): Registry[] => registries.filter((registry) => !registry.built_in);
+
+// aboutText is Settings' About line on App Katalog itself (the owner,
+// 2026-12-03): its version, and its update.
+export function aboutText(self: SelfInfo): string {
+	const version = `App Katalog ${self.version}`;
+	if (self.job) return `${version}: updating to ${self.latest}`;
+	if (self.update) return self.held ? `${version}: ${self.latest} is out, updates held` : `${version}: ${self.latest} is out`;
+	return self.latest ? `${version}: up to date` : version;
+}
+
+// runtimesText is About's runtimes line: "Runtimes: CEF 156.0.28, used by App Katalog".
+export const runtimesText = (self: SelfInfo): string =>
+	self.runtimes?.length ? "Runtimes: " + self.runtimes.map((r) => `${r.title || r.id} ${r.version}${r.needed_by?.length ? ", used by " + r.needed_by.join(", ") : ""}`).join("; ") : "";

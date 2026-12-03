@@ -219,15 +219,15 @@ else {
 	Check "registry: the suite registry added by hand instead$(if ($r.Code -ne 0) { ': ' + (Cut $r.Out) })" { $r.Code -eq 0 }
 }
 Check 'registry: the suite apps are found (the merged search)' { (Ak @('list')).Out -like '*codemodify.net/*' }
-# the two publishers (the owner, 2026-12-03): App Katalog and CEF appkatalog.net's, the suite codemodify.net's (gold)
-if ($Live) {
-	foreach ($pair in @(@('appkatalog.net/appkatalog', '^(green|gold|platinum)'), @('codemodify.net/secretvault', '^(gold|platinum)'))) {
-		$info = (Ak @('info', $pair[0])).Out -split "`r?`n"
-		$level = ($info | Where-Object { $_ -match '^level\s+' } | Select-Object -First 1) -replace '^level\s+', ''
-		$who = ($info | Where-Object { $_ -match '^publisher\s+' } | Select-Object -First 1) -replace '^publisher\s+', ''
-		if ($level -match $pair[1]) { Ok "publishers: $($pair[0]): publisher $who, level $level" } else { Bad "publishers: $($pair[0]): level '$level', publisher '$who'" }
-	}
-}
+# App Katalog's own things are not apps of its list (the owner, 2026-12-03): no appkatalog.net entry,
+# the built-in registry not among the person's; About (self) has its version
+$own = @(((Ak @('list')).Out -split "`r?`n") | Where-Object { $_ -match '^appkatalog\.net/' })
+if ($own.Count -eq 0) { Ok 'own: appkatalog list shows nothing of appkatalog.net (App Katalog, its runtime)' } else { Bad "own: appkatalog list shows: $($own -join ' | ')" }
+if ((Ak @('registry', 'list')).Out -match ' appkatalog\.net ') { Bad 'own: appkatalog registry list shows appkatalog.net' } else { Ok 'own: appkatalog registry list does not show appkatalog.net' }
+if ((Ak @('registry', 'list', '--all')).Out -match 'appkatalog\.net.*built in') { Ok 'own: registry list --all shows it built in' } else { Bad 'own: registry list --all does not mark appkatalog.net built in' }
+$selfv = (((Ak @('self')).Out -split "`r?`n") | Where-Object { $_ -match '^version\s+' } | Select-Object -First 1) -replace '^version\s+', ''
+$akv = (((Ak @('--version')).Out).Trim() -split '\s+')[-1]
+if ($selfv -and $selfv -eq $akv) { Ok "own: appkatalog self (About) says App Katalog $selfv" } else { Bad "own: appkatalog self says '$selfv', appkatalog --version '$akv'" }
 
 # ---- 2. each app ----
 $Apps = Get-Content (Join-Path $Root 'apps.txt') | Where-Object { $_ } | ForEach-Object {
@@ -400,6 +400,18 @@ foreach ($a in $Apps) {
 	$procs = Get-Process | Where-Object { $_.Path -and $_.Path -like "$appDir\*" }
 	if ($procs) { $left += "running: $(@($procs).Count) process(es) from the removed app ($((@($procs) | ForEach-Object { $_.Name }) -join ','))" }
 	if ($left.Count -eq 0) { Ok "uninstall ${n}: nothing left (folder, shims, Start menu, Run key, data, processes)" } else { Bad "uninstall ${n}: left: $($left -join '; ')" }
+}
+
+# the two publishers, once their apps were installed (a level is worked out at a publisher's first install; the owner, 2026-12-03): App Katalog and CEF appkatalog.net's, the suite codemodify.net's (gold)
+if ($Live) {
+	foreach ($pair in @(@('appkatalog.net/appkatalog', '^(green|gold|platinum)'), @('codemodify.net/secretvault', '^(gold|platinum)'))) {
+		$info = (Ak @('info', $pair[0])).Out -split "`r?`n"
+		$level = ($info | Where-Object { $_ -match '^level\s+' } | Select-Object -First 1) -replace '^level\s+', ''
+		$who = ($info | Where-Object { $_ -match '^publisher\s+' } | Select-Object -First 1) -replace '^publisher\s+', ''
+		if ($level -match $pair[1]) { Ok "publishers: $($pair[0]): publisher $who, level $level" }
+		elseif (-not $level -and $pair[0] -like 'appkatalog.net/*') { Note "publishers: $($pair[0]): no level: nothing of appkatalog.net installed here (its key pinned at a first install)" }
+		else { Bad "publishers: $($pair[0]): level '$level', publisher '$who'" }
+	}
 }
 
 # ---- 5. uninstall App Katalog ----

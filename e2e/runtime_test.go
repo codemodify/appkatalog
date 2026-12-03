@@ -51,16 +51,16 @@ func TestRuntimeSharedByApps(t *testing.T) {
 	d := newDaemon(t, nil)
 	d.join(w, true)
 
-	// not installed: listed only when searched for
-	rows, err := d.s.Catalogue(background, akapi.Filter{})
-	must(t, err)
-	if slices.ContainsFunc(rows, func(row akapi.Row) bool { return row.ID == "example.com/cef" }) {
-		t.Fatal("a runtime no app needs is in the list")
-	}
-	rows, err = d.s.Catalogue(background, akapi.Filter{Words: "cef"})
-	must(t, err)
-	if !slices.ContainsFunc(rows, func(row akapi.Row) bool { return row.ID == "example.com/cef" && row.Runtime }) {
-		t.Fatalf("a runtime searched for is not listed as one: %+v", rows)
+	// never an app of the list, searched for or not (the owner, 2026-12-03): an app's details
+	// and App Katalog's About show it
+	var err error
+	for _, words := range []string{"", "cef"} {
+		var rows []akapi.Row
+		rows, err = d.s.Catalogue(background, akapi.Filter{Words: words})
+		must(t, err)
+		if slices.ContainsFunc(rows, func(row akapi.Row) bool { return row.ID == "example.com/cef" }) {
+			t.Fatalf("a runtime is in the list (words %q)", words)
+		}
 	}
 	if row := rowOf(t, d, "example.com/fatone"); len(row.Requires) != 1 || row.Requires[0] != "App cef 1.0 or later" {
 		t.Fatalf("fatone's row says it needs %q", row.Requires)
@@ -81,6 +81,12 @@ func TestRuntimeSharedByApps(t *testing.T) {
 	row := rowOf(t, d, "example.com/cef")
 	if !row.Runtime || row.Command != "" || len(row.UIs) != 0 || !slices.Equal(row.NeededBy, []string{"App fatone"}) {
 		t.Fatalf("the runtime's row: runtime %v, command %q, UIs %v, needed by %q", row.Runtime, row.Command, row.UIs, row.NeededBy)
+	}
+	if rows, _ := d.s.Catalogue(background, akapi.Filter{Installed: true}); slices.ContainsFunc(rows, func(row akapi.Row) bool { return row.ID == "example.com/cef" }) {
+		t.Fatal("the runtime installed is in the list")
+	}
+	if self, err := d.s.Self(background); err != nil || len(self.Runtimes) != 1 || self.Runtimes[0].ID != "example.com/cef" || self.Runtimes[0].Version != "1.0" {
+		t.Fatalf("About's runtimes: %+v, %v", self.Runtimes, err)
 	}
 
 	// the second shares it: no second install

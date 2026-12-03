@@ -432,3 +432,56 @@ func licenceURL(spdx, url string) string {
 	}
 	return "https://spdx.org/licenses/" + spdx + ".html"
 }
+
+// userRegistries are the registries the person's lists show: never the
+// edition's own, built in (appkatalog.net, the platform; the owner,
+// 2026-12-03), as the page's (web/src/words.ts).
+func userRegistries(registries []akapi.Registry) []akapi.Registry {
+	shown := make([]akapi.Registry, 0, len(registries))
+	for _, registry := range registries {
+		if !registry.BuiltIn {
+			shown = append(shown, registry)
+		}
+	}
+	return shown
+}
+
+// aboutText is About's line on App Katalog itself: its version and update
+// (the page's aboutText).
+func aboutText(self akapi.SelfInfo) string {
+	version := "App Katalog " + self.Version
+	switch {
+	case self.Job != "":
+		return version + ": updating to " + self.Latest
+	case self.Update && self.Held:
+		return version + ": " + self.Latest + " is out, updates held"
+	case self.Update:
+		return version + ": " + self.Latest + " is out (appkatalog self update)"
+	case self.Latest != "":
+		return version + ": up to date"
+	}
+	return version
+}
+
+// runtimesText is About's runtimes line: "Runtimes: CEF 156.0.28, used by App Katalog".
+func runtimesText(self akapi.SelfInfo) string {
+	var parts []string
+	for _, runtime := range self.Runtimes {
+		part := titleOrID(runtime.Title, runtime.ID) + " " + runtime.Version
+		if len(runtime.NeededBy) > 0 {
+			part += ", used by " + strings.Join(runtime.NeededBy, ", ")
+		}
+		parts = append(parts, part)
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "Runtimes: " + strings.Join(parts, "; ")
+}
+
+func titleOrID(title, id string) string {
+	if title != "" {
+		return title
+	}
+	return id
+}

@@ -377,7 +377,17 @@ func keyIDs(keys []format.ProofKey) string {
 func (thisRef *Service) Trust(context.Context) ([]akapi.Publisher, error) {
 	thisRef.lock.Lock()
 	defer thisRef.lock.Unlock()
-	return thisRef.publisherRows(), nil
+	// App Katalog's own publisher (appkatalog.net: the platform, not a publisher; the owner,
+	// 2026-12-03) is not listed, unless its key needs the person (changed, missing)
+	self, _, _ := format.SplitAppID(thisRef.options.SelfApp)
+	rows := []akapi.Publisher{}
+	for _, row := range thisRef.publisherRows() {
+		if row.ID == self && self != "" && row.Changed == nil && !row.KeyMissing {
+			continue
+		}
+		rows = append(rows, row)
+	}
+	return rows, nil
 }
 
 func (thisRef *Service) publisherRows() []akapi.Publisher {

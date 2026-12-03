@@ -227,7 +227,8 @@ func (thisRef *Service) AddRegistry(ctx context.Context, request akapi.AddRegist
 // registryRow is a registry as the API shows it; under the lock.
 func (thisRef *Service) registryRow(state *registryState) akapi.Registry {
 	row := akapi.Registry{ID: state.ID, URL: state.URL, Enabled: state.Enabled, Root: state.Root, FirstUse: state.FirstUse,
-		Serial: state.Serial, Refreshed: state.Refreshed, Problem: state.Problem, Follow: state.Follow, Via: state.Via}
+		Serial: state.Serial, Refreshed: state.Refreshed, Problem: state.Problem, Follow: state.Follow, Via: state.Via,
+		BuiltIn: thisRef.builtIn(state)}
 	if rules := thisRef.machineRules(); rules != nil && !rules.RegistryAllowed(state.ID) {
 		row.Problem = "not for this machine: your organisation's fleet does not let its group use it"
 	}
@@ -240,6 +241,23 @@ func (thisRef *Service) registryRow(state *registryState) akapi.Registry {
 		}
 	}
 	return row
+}
+
+// builtIn is whether a registry is the edition's own, baked in (Options.Default).
+func (thisRef *Service) builtIn(state *registryState) bool {
+	defaults := thisRef.options.Default
+	return defaults.URL != "" && state.URL == defaults.URL && (defaults.Root == "" || state.Root == defaults.Root)
+}
+
+// builtInLocked is why a registry cannot be removed, turned off or moved:
+// the edition's own ("" when it can).
+func (thisRef *Service) builtInLocked(id string) string {
+	for _, state := range thisRef.registries.Registries {
+		if state.ID == id && thisRef.builtIn(state) {
+			return "the registry " + id + " is App Katalog's own, built in: it stays"
+		}
+	}
+	return ""
 }
 
 // Registries are the registries, in order.
@@ -275,7 +293,7 @@ func (thisRef *Service) RemoveRegistry(_ context.Context, id string) ([]akapi.Re
 	if err != nil {
 		return nil, err
 	}
-	if why := thisRef.brandLocked(id); why != "" {
+	if why := thisRef.brandLocked(id) + thisRef.builtInLocked(id); why != "" {
 		return nil, refused("%s", why)
 	}
 	if thisRef.registries.Registries[i].Via != "" && !slices.Contains(thisRef.registries.Declined, id) {
@@ -295,7 +313,7 @@ func (thisRef *Service) EnableRegistry(_ context.Context, request akapi.EnableRe
 	if err != nil {
 		return nil, err
 	}
-	if why := thisRef.brandLocked(request.ID); why != "" && !request.Enabled {
+	if why := thisRef.brandLocked(request.ID) + thisRef.builtInLocked(request.ID); why != "" && !request.Enabled {
 		return nil, refused("%s", why)
 	}
 	thisRef.registries.Registries[i].Enabled = request.Enabled
@@ -310,6 +328,9 @@ func (thisRef *Service) MoveRegistry(_ context.Context, request akapi.MoveReques
 	i, err := thisRef.findRegistry(request.ID)
 	if err != nil {
 		return nil, err
+	}
+	if why := thisRef.builtInLocked(request.ID); why != "" {
+		return nil, refused("%s", why)
 	}
 	moving := thisRef.registries.Registries[i]
 	list := slices.Delete(thisRef.registries.Registries, i, i+1)

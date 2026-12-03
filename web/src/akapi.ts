@@ -262,6 +262,7 @@ export interface Registry {
 	apps: number;
 	follow?: boolean;
 	via?: string;
+	built_in?: boolean;
 }
 
 export interface RemoteClient {
@@ -333,6 +334,23 @@ export interface Row {
 	runtime?: boolean;
 	needed_by?: string[] | null;
 	requires?: string[] | null;
+}
+
+export interface SelfInfo {
+	app: string;
+	version: string;
+	latest?: string;
+	update?: boolean;
+	held?: boolean;
+	job?: string;
+	runtimes: SelfRuntime[] | null;
+}
+
+export interface SelfRuntime {
+	id: string;
+	title: string;
+	version: string;
+	needed_by: string[] | null;
 }
 
 export interface SetActiveRequest {
@@ -437,6 +455,7 @@ export interface Katalog {
 	RemoteToken(input: RemoteTokenRequest, options?: CallOptions): Promise<RemoteToken>;
 	Remove(input: RemoveRequest, options?: CallOptions): Promise<Job>;
 	RemoveRegistry(input: string, options?: CallOptions): Promise<Registry[] | null>;
+	Self(options?: CallOptions): Promise<SelfInfo>;
 	SetActive(input: SetActiveRequest, options?: CallOptions): Promise<SetActiveResult>;
 	SetChannel(input: ChannelRequest, options?: CallOptions): Promise<Row>;
 	SetPolicy(input: PolicyRequest, options?: CallOptions): Promise<Row>;
@@ -447,6 +466,7 @@ export interface Katalog {
 	Trust(options?: CallOptions): Promise<Publisher[] | null>;
 	Unpin(input: UnpinRequest, options?: CallOptions): Promise<Pin[] | null>;
 	Update(input: UpdateRequest, options?: CallOptions): Promise<Job[] | null>;
+	UpdateSelf(options?: CallOptions): Promise<SelfInfo>;
 }
 
 // newKatalog returns a Katalog whose methods call the side that offers it.
@@ -483,6 +503,7 @@ export function newKatalog(caller: Caller): Katalog {
 		RemoteToken: (input: RemoteTokenRequest, options?: CallOptions) => caller.call(KatalogAPI + ".RemoteToken", { value: input }, "value", options) as Promise<RemoteToken>,
 		Remove: (input: RemoveRequest, options?: CallOptions) => caller.call(KatalogAPI + ".Remove", { value: input }, "value", options) as Promise<Job>,
 		RemoveRegistry: (input: string, options?: CallOptions) => caller.call(KatalogAPI + ".RemoveRegistry", { value: input }, "value", options) as Promise<Registry[] | null>,
+		Self: (options?: CallOptions) => caller.call(KatalogAPI + ".Self", {}, "value", options) as Promise<SelfInfo>,
 		SetActive: (input: SetActiveRequest, options?: CallOptions) => caller.call(KatalogAPI + ".SetActive", { value: input }, "value", options) as Promise<SetActiveResult>,
 		SetChannel: (input: ChannelRequest, options?: CallOptions) => caller.call(KatalogAPI + ".SetChannel", { value: input }, "value", options) as Promise<Row>,
 		SetPolicy: (input: PolicyRequest, options?: CallOptions) => caller.call(KatalogAPI + ".SetPolicy", { value: input }, "value", options) as Promise<Row>,
@@ -493,6 +514,7 @@ export function newKatalog(caller: Caller): Katalog {
 		Trust: (options?: CallOptions) => caller.call(KatalogAPI + ".Trust", {}, "value", options) as Promise<Publisher[] | null>,
 		Unpin: (input: UnpinRequest, options?: CallOptions) => caller.call(KatalogAPI + ".Unpin", { value: input }, "value", options) as Promise<Pin[] | null>,
 		Update: (input: UpdateRequest, options?: CallOptions) => caller.call(KatalogAPI + ".Update", { value: input }, "value", options) as Promise<Job[] | null>,
+		UpdateSelf: (options?: CallOptions) => caller.call(KatalogAPI + ".UpdateSelf", {}, "value", options) as Promise<SelfInfo>,
 	};
 }
 
@@ -545,6 +567,7 @@ export interface KatalogImplementation {
 	RemoteToken(input: RemoteTokenRequest, context: HandlerContext): Promise<RemoteToken> | RemoteToken;
 	Remove(input: RemoveRequest, context: HandlerContext): Promise<Job> | Job;
 	RemoveRegistry(input: string, context: HandlerContext): Promise<Registry[] | null> | Registry[] | null;
+	Self(context: HandlerContext): Promise<SelfInfo> | SelfInfo;
 	SetActive(input: SetActiveRequest, context: HandlerContext): Promise<SetActiveResult> | SetActiveResult;
 	SetChannel(input: ChannelRequest, context: HandlerContext): Promise<Row> | Row;
 	SetPolicy(input: PolicyRequest, context: HandlerContext): Promise<Row> | Row;
@@ -555,6 +578,7 @@ export interface KatalogImplementation {
 	Trust(context: HandlerContext): Promise<Publisher[] | null> | Publisher[] | null;
 	Unpin(input: UnpinRequest, context: HandlerContext): Promise<Pin[] | null> | Pin[] | null;
 	Update(input: UpdateRequest, context: HandlerContext): Promise<Job[] | null> | Job[] | null;
+	UpdateSelf(context: HandlerContext): Promise<SelfInfo> | SelfInfo;
 }
 
 // implementKatalog offers implementation as Katalog, to the side that calls it.
@@ -593,6 +617,7 @@ export function implementKatalog(implementation: KatalogImplementation): Impleme
 			RemoteToken: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.RemoteToken(input as RemoteTokenRequest, context) },
 			Remove: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.Remove(input as RemoveRequest, context) },
 			RemoveRegistry: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.RemoveRegistry(input as string, context) },
+			Self: { input: false, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.Self(context) },
 			SetActive: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.SetActive(input as SetActiveRequest, context) },
 			SetChannel: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.SetChannel(input as ChannelRequest, context) },
 			SetPolicy: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.SetPolicy(input as PolicyRequest, context) },
@@ -603,6 +628,7 @@ export function implementKatalog(implementation: KatalogImplementation): Impleme
 			Trust: { input: false, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.Trust(context) },
 			Unpin: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.Unpin(input as UnpinRequest, context) },
 			Update: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.Update(input as UpdateRequest, context) },
+			UpdateSelf: { input: false, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.UpdateSelf(context) },
 		},
 	};
 }

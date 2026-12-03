@@ -107,6 +107,13 @@ else
 	check "registry: the suite registry added by hand instead" as "appkatalog registry add $SUITE_URL/ --key $(cat "$ROOT/suite-root.pub")"
 fi
 check "registry: the suite's apps are listed" as "appkatalog list | grep -q codemodify.net/"
+# App Katalog's own things are not apps of its list (the owner, 2026-12-03)
+n=$(as "appkatalog list" 2>/dev/null | grep -c '^appkatalog\.net/')
+[ "$n" = 0 ] && ok "own: appkatalog list shows nothing of appkatalog.net (App Katalog, its runtime)" || bad "own: appkatalog list shows $n appkatalog.net entries"
+as "appkatalog registry list" 2>/dev/null | grep -q ' appkatalog\.net ' && bad "own: appkatalog registry list shows appkatalog.net" || ok "own: appkatalog registry list does not show appkatalog.net"
+selfv=$(as "appkatalog self" 2>/dev/null | sed -n 's/^version *//p')
+akv=$(as "appkatalog --version" 2>/dev/null | awk '{print $NF}')
+[ -n "$selfv" ] && [ "$selfv" = "$akv" ] && ok "own: appkatalog self (About) says App Katalog $selfv" || bad "own: appkatalog self says '$selfv', appkatalog --version '$akv'"
 
 # App Katalog's own GUI (macOS: the thin GUI, WKWebView through AppKit without cgo, goframework
 # v0.0.6), started as the person does, in the scratch home, then ended

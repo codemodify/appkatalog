@@ -562,6 +562,7 @@ func (thisRef *view) showStorage(storage akapi.Storage) {
 // setRegistries keeps the registries and offers them in the filter, by
 // name (spec 6.3: never the URL).
 func (thisRef *view) setRegistries(registries []akapi.Registry) {
+	registries = userRegistries(registries)
 	thisRef.registries = registries
 	chosen := ""
 	if index := thisRef.registry.Index(); index > 0 && index < len(thisRef.registryIDs) {

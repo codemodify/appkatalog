@@ -63,7 +63,7 @@ func (thisRef *Service) catalogueState() akapi.CatalogueState {
 	state := akapi.CatalogueState{Revision: revision.Add(1), Problems: []akapi.Problem{}}
 	for _, id := range thisRef.knownIDs() {
 		if row, ok := thisRef.row(id); ok {
-			if row.Update {
+			if row.Update && !thisRef.hidden(row) {
 				state.Updates++
 			}
 			for _, mark := range row.Marks {

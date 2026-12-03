@@ -15,7 +15,7 @@ import { restore } from "./appearance.ts";
 import { mountTitleBar } from "./titlebar.ts";
 import { openSettings, refreshSettings } from "./settings.ts";
 import { cancel, call, copyButton, guiCall, install, jobFor, onCatalogue, onJobs, retry, running, state, tellCatalogue, tellJobs, update, updateAll } from "./store.ts";
-import { badges, canRun, uiWord, failureText, installCommand, installTip, isInstalled, mainAction, managed, over, phaseText, progressOf, sortRows, storageText, detailsTitle, titleOf } from "./words.ts";
+import { badges, canRun, uiWord, failureText, installCommand, installTip, isInstalled, mainAction, managed, over, phaseText, progressOf, sortRows, storageText, detailsTitle, titleOf, userRegistries } from "./words.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const list = $("list");
@@ -126,7 +126,7 @@ async function fetchRows(): Promise<void> {
 			call((k) => k.Storage()),
 		]);
 		if (registries) {
-			state.registries = registries;
+			state.registries = userRegistries(registries);
 			showRegistries();
 		}
 		if (storage) {

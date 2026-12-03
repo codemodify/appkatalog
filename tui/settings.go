@@ -56,6 +56,7 @@ type settingsView struct {
 	trust     *ui.Flex
 	orgGroup  *ui.Flex
 	about     *widgets.Label
+	self      *widgets.Label // App Katalog itself: its version, its update, the runtimes (the owner, 2026-12-03)
 	credit    *widgets.Label
 	ownOnly   *widgets.Label
 	addRows   []ui.Widget
@@ -191,6 +192,8 @@ func (thisRef *settingsView) show() {
 
 	thisRef.about = widgets.NewLabel("")
 	thisRef.about.SetWrap(true)
+	thisRef.self = widgets.NewLabel("App Katalog")
+	thisRef.self.SetWrap(true)
 	thisRef.credit = widgets.NewLabel("Powered by App Katalog")
 	thisRef.credit.SetTone(widgets.ToneMuted)
 	thisRef.ownOnly = widgets.NewLabel("This edition adds only its own registries.")
@@ -205,7 +208,7 @@ func (thisRef *settingsView) show() {
 		settingsGroup("Storage", cacheRow),
 		settingsGroup("Trust", thisRef.trust),
 		thisRef.orgGroup,
-		settingsGroup("About", thisRef.about, thisRef.credit),
+		settingsGroup("About", thisRef.about, thisRef.self, thisRef.credit),
 	)
 	thisRef.showBrand()
 	page.SetGap(1)
@@ -268,8 +271,13 @@ func (thisRef *settingsView) reload() {
 		if err != nil {
 			return err
 		}
+		self, err := katalog.Self(ctx)
+		if err != nil {
+			return err
+		}
 		view.app.Do(func() {
 			if view.settings == thisRef {
+				thisRef.self.SetText(strings.TrimSpace(aboutText(self) + "\n" + runtimesText(self)))
 				thisRef.showSettings(settings)
 				view.setRegistries(registries)
 				thisRef.showRegistries(registries)
@@ -314,6 +322,7 @@ func (thisRef *settingsView) change(edit func(*akapi.Settings)) {
 
 // showRegistries shows the registries in order, each row kept and patched.
 func (thisRef *settingsView) showRegistries(registries []akapi.Registry) {
+	registries = userRegistries(registries)
 	shown := make([]ui.Widget, 0, len(registries))
 	seen := map[string]bool{}
 	for index, registry := range registries {

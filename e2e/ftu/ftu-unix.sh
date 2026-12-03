@@ -379,22 +379,24 @@ else
 	check "registry: the suite registry added by hand instead (as Settings' Add does)" as "appkatalog registry add $SUITE_URL/ --key $(cat "$ROOT/suite-root.pub")"
 fi
 check "registry: the suite's apps are found (appkatalog search hello world: the merged search)" as "appkatalog list | grep -q codemodify.net/"
-# the two publishers (the owner, 2026-12-03): App Katalog and CEF are appkatalog.net's (its proof at
-# appkatalog.net, a further place to come: green, gold once served), the suite codemodify.net's (gold)
-if [ -n "$LIVE" ]; then
-	for pair in "appkatalog.net/appkatalog green|gold|platinum" "codemodify.net/secretvault gold|platinum"; do
-		id=${pair%% *} want=${pair#* }
-		level=$(as "appkatalog info $id" 2>/dev/null | sed -n 's/^level *//p' | head -n 1)
-		publisher=$(as "appkatalog info $id" 2>/dev/null | sed -n 's/^publisher *//p' | head -n 1)
-		if printf '%s' "$level" | grep -Eq "^($want)"; then ok "publishers: $id: publisher ${publisher:-?}, level $level"; else bad "publishers: $id: level '$level' (want $want), publisher '${publisher:-?}'"; fi
-	done
-fi
+# App Katalog's own things are not apps of its list (the owner, 2026-12-03): no appkatalog.net
+# entry (App Katalog, its runtime), no built-in registry among the person's; About (self) has its version
+n=$(as "appkatalog list" 2>/dev/null | grep -c '^appkatalog\.net/')
+[ "$n" = 0 ] && ok "own: appkatalog list shows nothing of appkatalog.net (App Katalog, its runtime)" || bad "own: appkatalog list shows $n appkatalog.net entries: $(as 'appkatalog list' | grep '^appkatalog\.net/' | cut -c1-80 | tr '\n' ' ')"
+as "appkatalog registry list" 2>/dev/null | grep -q ' appkatalog\.net ' && bad "own: appkatalog registry list shows appkatalog.net" || ok "own: appkatalog registry list does not show appkatalog.net"
+as "appkatalog registry list --all" 2>/dev/null | grep -q 'appkatalog\.net.*built in' && ok "own: registry list --all shows it built in" || bad "own: registry list --all: $(as 'appkatalog registry list --all' 2>&1 | grep appkatalog | cut -c1-120)"
+akv=$(as "appkatalog --version" 2>/dev/null | awk '{print $NF}')
+selfv=$(as "appkatalog self" 2>/dev/null | sed -n 's/^version *//p')
+[ -n "$selfv" ] && [ "$selfv" = "$akv" ] && ok "own: appkatalog self (About) says App Katalog $selfv ($(as 'appkatalog self' | sed -n 's/^update *//p'))" || bad "own: appkatalog self says '$selfv', appkatalog --version '$akv'"
 
 # ---- 1b. the shared CEF (spec 2.5): App Katalog's fat GUI ships without CEF, one CEF on the machine ----
 cefs() { # the CEF libraries on the machine, but the gate's own files and those the system had before
 	# (desk's image keeps the framework's development CEF: /opt/gfcef, desktop-web-fat.py's run folder)
 	find / -xdev \( -path /proc -o -path "$ROOT" \) -prune -o -name libcef.so -print 2>/dev/null | grep -vxF -f "$ROOT/cefs-before.txt"
 }
+# a runtime is never an app of the list (the owner, 2026-12-03): the CLI's info and self show it
+cef_installed() { as "appkatalog info $CEF_APP" 2>/dev/null | grep -Eq '  installed [0-9]'; }
+cef_text() { as "appkatalog info $CEF_APP" 2>/dev/null | grep -E '^(latest|runtime) ' | tr -s ' ' | tr '\n' ' ' | cut -c1-200; }
 maps_cef() { # pattern: a process of the person matching it maps the shared runtime's libcef.so
 	for p in $(upids "$1"); do grep -q "/\.appkatalog/apps/$CEF_APP/[^/]*/libcef\.so" "/proc/$p/maps" 2>/dev/null && return 0; done
 	return 1
@@ -406,7 +408,7 @@ if [ -f "$ROOT/fattest.txt" ] && [ -n "${APPKATALOG_NO_DEPS:-}" ]; then
 	FAT_APP=$(sed -n 1p "$ROOT/fattest.txt") CEF_APP=$(sed -n 2p "$ROOT/fattest.txt")
 	want="sudo apt install"
 	case $PM in pacman) want="sudo pacman -S" ;; pkg) want="sudo pkg install" ;; esac
-	if as "appkatalog list --installed" 2>/dev/null | grep -q "^$CEF_APP "; then bad "cef: the CEF runtime installed though its system libraries are missing"
+	if cef_installed; then bad "cef: the CEF runtime installed though its system libraries are missing"
 	else ok "cef: no CEF runtime installed: its system libraries are not on this system (the package installed without its dependencies)"; fi
 	as "appkatalog registry add file://$ROOT/fattest/ --key $(cat "$ROOT/fattest-root.pub")" >/dev/null 2>&1
 	if out=$(as "appkatalog install $FAT_APP" 2>&1); then bad "cef: $FAT_APP installed without CEF's system libraries"
@@ -422,11 +424,13 @@ elif [ -f "$ROOT/fattest.txt" ]; then
 	FAT_APP=$(sed -n 1p "$ROOT/fattest.txt") CEF_APP=$(sed -n 2p "$ROOT/fattest.txt")
 	CEFPLACE=$UHOME/.local/lib/desktop-web/cef
 	i=0
-	until as "appkatalog list --installed" 2>/dev/null | grep -q "^$CEF_APP " || [ $i -ge 600 ]; do sleep 5; i=$((i + 5)); done
-	if as "appkatalog list --installed" 2>/dev/null | grep -q "^$CEF_APP "; then
-		ok "cef: the CEF runtime installed for App Katalog's GUI, nothing by hand ($(as "appkatalog list --installed" | grep "^$CEF_APP " | tr -s ' ' | cut -c1-160))"
+	until cef_installed || [ $i -ge 600 ]; do sleep 5; i=$((i + 5)); done
+	if cef_installed; then
+		ok "cef: the CEF runtime installed for App Katalog's GUI, nothing by hand ($(cef_text))"
+		as "appkatalog list" 2>/dev/null | grep -q "^$CEF_APP " && bad "cef: the runtime is listed as an app" || ok "cef: the runtime is not listed as an app (appkatalog list)"
+		as "appkatalog self" 2>/dev/null | grep -q "^runtime .*used by App Katalog" && ok "cef: About shows it ($(as "appkatalog self" | grep '^runtime' | tr -s ' ' | cut -c1-120))" || bad "cef: appkatalog self shows no runtime: $(as 'appkatalog self' 2>&1 | tr '\n' ' ' | cut -c1-200)"
 	else
-		bad "cef: no CEF runtime ($CEF_APP) installed in 10 minutes: $(as 'appkatalog list --installed' 2>&1 | tail -n 6 | tr '\n' ' ' | cut -c1-400)"
+		bad "cef: no CEF runtime ($CEF_APP) installed in 10 minutes: $(cef_text)"
 	fi
 	api=$(ls "$CEFPLACE" 2>/dev/null | head -n 1)
 	target=$(readlink "$CEFPLACE/$api" 2>/dev/null)
@@ -451,7 +455,7 @@ elif [ -f "$ROOT/fattest.txt" ]; then
 		notrun "cef: App Katalog's GUI on the shared CEF: no display in this VM"
 	fi
 	check "cef: the second fat app's registry added (fat.test, the gate's own)" as "appkatalog registry add file://$ROOT/fattest/ --key $(cat "$ROOT/fattest-root.pub")"
-	jobs_before=$(as "appkatalog list --installed" 2>/dev/null | grep -c "^$CEF_APP ")
+	jobs_before=$(cef_installed && echo 1 || echo 0)
 	check "cef: $FAT_APP installed (a fat app shipped without CEF, needing it)" as "appkatalog install $FAT_APP"
 	n=$(cefs | wc -l | tr -d ' ')
 	if [ "$n" = 1 ] && [ "$jobs_before" = 1 ]; then ok "cef: $FAT_APP reuses it, no second copy (one libcef.so on the machine)"
@@ -471,9 +475,9 @@ elif [ -f "$ROOT/fattest.txt" ]; then
 		notrun "cef: $FAT_APP's window: no display in this VM"
 	fi
 	check "cef: $FAT_APP removed (with its data: its desktop-web profile)" as "appkatalog remove $FAT_APP --data"
-	if as "appkatalog list --installed" 2>/dev/null | grep -q "^$CEF_APP .*needed by App Katalog" && [ -n "$(cefs)" ]; then
-		ok "cef: the runtime stays, App Katalog's GUI needs it ($(as "appkatalog list --installed" | grep "^$CEF_APP " | tr -s ' ' | cut -c1-160))"
-	else bad "cef: the runtime after $FAT_APP's removal: $(as "appkatalog list --installed" 2>&1 | grep "$CEF_APP" | cut -c1-200)"; fi
+	if as "appkatalog info $CEF_APP" 2>/dev/null | grep -q "^runtime .*needed by App Katalog" && [ -n "$(cefs)" ]; then
+		ok "cef: the runtime stays, App Katalog's GUI needs it ($(cef_text))"
+	else bad "cef: the runtime after $FAT_APP's removal: $(cef_text)"; fi
 	if out=$(as "appkatalog remove $CEF_APP" 2>&1); then bad "cef: removing the runtime App Katalog's GUI needs was not refused"
 	else ok "cef: removing it by hand is refused ($(echo "$out" | tail -n 1 | cut -c1-160))"; fi
 	as "appkatalog registry remove fat.test" >/dev/null 2>&1
@@ -731,6 +735,20 @@ while IFS='|' read -r id gui tui wui daemon libs; do
 		bad "uninstall $name: left:$left"
 	fi
 done <"$ROOT/apps.txt"
+
+# the two publishers, once their apps were installed (a level is worked out at a publisher's first install;
+# the owner, 2026-12-03): App Katalog and CEF are appkatalog.net's (its proof at
+# appkatalog.net, a further place to come: green, gold once served), the suite codemodify.net's (gold)
+if [ -n "$LIVE" ]; then
+	for pair in "appkatalog.net/appkatalog green|gold|platinum" "codemodify.net/secretvault gold|platinum"; do
+		id=${pair%% *} want=${pair#* }
+		level=$(as "appkatalog info $id" 2>/dev/null | sed -n 's/^level *//p' | head -n 1)
+		publisher=$(as "appkatalog info $id" 2>/dev/null | sed -n 's/^publisher *//p' | head -n 1)
+		if printf '%s' "$level" | grep -Eq "^($want)"; then ok "publishers: $id: publisher ${publisher:-?}, level $level"
+		elif [ -z "$level" ] && [ "${id%%/*}" = appkatalog.net ]; then note "publishers: $id: no level: nothing of appkatalog.net installed here (its key pinned at a first install: the CEF runtime on Linux amd64)"
+		else bad "publishers: $id: level '$level' (want $want), publisher '${publisher:-?}'"; fi
+	done
+fi
 
 # ---- 5. uninstall App Katalog: nothing of it left ----
 mkdir -p "$ROOT/logs/appkatalog" && cp -R "$UHOME/.data/appkatalog/logs" "$ROOT/logs/appkatalog/" 2>/dev/null; cp /tmp/ftu-*.log "$ROOT/logs/" 2>/dev/null

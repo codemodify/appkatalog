@@ -279,3 +279,7 @@ func (thisRef *fakeKatalog) Brand(context.Context) (akapi.BrandInfo, error) {
 	defer thisRef.lock.Unlock()
 	return thisRef.brand, nil
 }
+
+func (thisRef *fakeKatalog) Self(context.Context) (akapi.SelfInfo, error) {
+	return akapi.SelfInfo{App: "appkatalog.net/appkatalog", Version: "2026.12.02", Latest: "2026.12.02", Runtimes: []akapi.SelfRuntime{}}, nil
+}

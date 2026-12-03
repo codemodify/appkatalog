@@ -131,7 +131,9 @@ var commands = map[string]any{
 	"unpin":            &unpinFlags{},
 	"pins":             &noFlags{},
 	"run":              &runFlags{},
-	"registry list":    &noFlags{},
+	"registry list":    &registryListFlags{},
+	"self":             &noFlags{},
+	"self update":      &noFlags{},
 	"registry add":     &registryAddFlags{},
 	"registry remove":  &registryIDFlags{},
 	"registry enable":  &registryIDFlags{},
@@ -177,6 +179,10 @@ type remoteTokenFlags struct {
 
 type remoteRevokeFlags struct {
 	Name string `argName:"name" flagRequired:"true" flagDescription:"the remote client's name"`
+}
+
+type registryListFlags struct {
+	All bool `flagName:"all" flagDescription:"also App Katalog's own registry, built in (its directory)"`
 }
 
 type fleetJoinFlags struct {
@@ -278,8 +284,12 @@ func newCLI() (*cliflags.Command, error) {
 	); err != nil {
 		return nil, err
 	}
+	self := &cliflags.Command{Name: "self", Description: "App Katalog itself: its version, its update, the runtimes", Flags: commands["self"], Handler: selfShow}
+	if err := self.AddCommand(sub("self", "update", "Update App Katalog now when a newer version is out", selfUpdate)); err != nil {
+		return nil, err
+	}
 	if err := root.AddGroup("Setup and state",
-		registry, trust,
+		self, registry, trust,
 		leaf("jobs", "The jobs [--follow]", jobsCommand),
 		leaf("cancel", "Cancel a job: <job>", cancel),
 		cache,
@@ -615,7 +625,7 @@ func pins(*cliflags.Invocation) error {
 	})
 }
 
-func registryList(*cliflags.Invocation) error {
+func registryList(inv *cliflags.Invocation) error {
 	api, err := katalog()
 	if err != nil {
 		return err
@@ -624,19 +634,38 @@ func registryList(*cliflags.Invocation) error {
 	if err != nil {
 		return err
 	}
-	return showRegistries(registries)
+	return showRegistriesAll(registries, inv.Flags.(*registryListFlags).All)
 }
 
-func showRegistries(registries []akapi.Registry) error {
-	return out(map[string]any{"registries": registries}, func(w io.Writer) {
+func showRegistries(registries []akapi.Registry) error { return showRegistriesAll(registries, false) }
+
+// showRegistriesAll lists the registries: App Katalog's own, built in (its
+// directory, appkatalog.net: the platform, not a publisher; the owner,
+// 2026-12-03), only with all, marked "built in".
+func showRegistriesAll(registries []akapi.Registry, all bool) error {
+	builtIn := map[string]bool{}
+	shown := []akapi.Registry{}
+	for _, each := range registries {
+		if each.BuiltIn {
+			builtIn[each.ID] = true
+		}
+		if all || !each.BuiltIn {
+			shown = append(shown, each)
+		}
+	}
+	return out(map[string]any{"registries": shown}, func(w io.Writer) {
 		var rows [][]string
-		for i, each := range registries {
+		for i, each := range shown {
 			state := "on"
 			if !each.Enabled {
 				state = "off"
 			}
 			from := ""
 			switch {
+			case each.BuiltIn:
+				from = "built in"
+			case each.Via != "" && builtIn[each.Via]:
+				from = "listed by App Katalog's directory"
 			case each.Via != "":
 				from = "listed by " + each.Via
 			case each.Follow:
@@ -1037,4 +1066,54 @@ func shortTime(stamp string) string {
 		return at.Local().Format("2006-01-02")
 	}
 	return stamp
+}
+
+// selfShow is App Katalog itself (the owner, 2026-12-03: never an app of its
+// own list): its version whatever installed it, its update, the runtimes.
+func selfShow(*cliflags.Invocation) error {
+	api, err := katalog()
+	if err != nil {
+		return err
+	}
+	self, err := api.Self(current.ctx)
+	if err != nil {
+		return err
+	}
+	return showSelf(self)
+}
+
+func showSelf(self akapi.SelfInfo) error {
+	return out(self, func(w io.Writer) {
+		fmt.Fprintf(w, "version    %s\n", self.Version)
+		switch {
+		case self.Job != "":
+			fmt.Fprintf(w, "update     %s, updating (job %s)\n", self.Latest, self.Job)
+		case self.Update && self.Held:
+			fmt.Fprintf(w, "update     %s is out, updates held\n", self.Latest)
+		case self.Update:
+			fmt.Fprintf(w, "update     %s is out: %s self update\n", self.Latest, program)
+		case self.Latest != "":
+			fmt.Fprintln(w, "update     up to date")
+		}
+		for _, runtime := range self.Runtimes {
+			title := runtime.Title
+			if title == "" {
+				title = runtime.ID
+			}
+			fmt.Fprintf(w, "runtime    %s %s, used by %s\n", title, runtime.Version, strings.Join(runtime.NeededBy, ", "))
+		}
+	})
+}
+
+// selfUpdate updates App Katalog now when a newer version is out.
+func selfUpdate(*cliflags.Invocation) error {
+	api, err := katalog()
+	if err != nil {
+		return err
+	}
+	self, err := api.UpdateSelf(current.ctx)
+	if err != nil {
+		return err
+	}
+	return showSelf(self)
 }

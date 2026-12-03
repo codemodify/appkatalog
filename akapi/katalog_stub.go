@@ -53,6 +53,7 @@ func init() {
 		protocol.Method{Name: "RemoteToken", Func: Katalog.RemoteToken},
 		protocol.Method{Name: "Remove", Func: Katalog.Remove},
 		protocol.Method{Name: "RemoveRegistry", Func: Katalog.RemoveRegistry},
+		protocol.Method{Name: "Self", Func: Katalog.Self},
 		protocol.Method{Name: "SetActive", Func: Katalog.SetActive},
 		protocol.Method{Name: "SetChannel", Func: Katalog.SetChannel},
 		protocol.Method{Name: "SetPolicy", Func: Katalog.SetPolicy},
@@ -63,6 +64,7 @@ func init() {
 		protocol.Method{Name: "Trust", Func: Katalog.Trust},
 		protocol.Method{Name: "Unpin", Func: Katalog.Unpin},
 		protocol.Method{Name: "Update", Func: Katalog.Update},
+		protocol.Method{Name: "UpdateSelf", Func: Katalog.UpdateSelf},
 	)
 }
 
@@ -231,6 +233,18 @@ func (thisRef katalogStub) Storage(ctx context.Context) (Storage, error) {
 func (thisRef katalogStub) EnsureEdition(ctx context.Context) ([]Job, error) {
 	var out []Job
 	err := thisRef.caller.Invoke(ctx, katalogAPI+".EnsureEdition", nil, &out)
+	return out, err
+}
+
+func (thisRef katalogStub) Self(ctx context.Context) (SelfInfo, error) {
+	var out SelfInfo
+	err := thisRef.caller.Invoke(ctx, katalogAPI+".Self", nil, &out)
+	return out, err
+}
+
+func (thisRef katalogStub) UpdateSelf(ctx context.Context) (SelfInfo, error) {
+	var out SelfInfo
+	err := thisRef.caller.Invoke(ctx, katalogAPI+".UpdateSelf", nil, &out)
 	return out, err
 }
 

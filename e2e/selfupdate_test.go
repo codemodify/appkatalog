@@ -14,7 +14,7 @@ import (
 	"github.com/codemodify/appkatalog/internal/pack"
 )
 
-// TestSelfUpdate is appkatalog updating itself (spec 1.1): codemodify.net/
+// TestSelfUpdate is appkatalog updating itself (spec 1.1): appkatalog.net/
 // appkatalog 0.2.0 in a registry, its commands appkatalog's programs (its
 // appkatalogd a real daemon built at 0.2.0); the running 0.1.0 daemon
 // installs it at its first refresh, stops and becomes the copy's
@@ -25,7 +25,7 @@ func TestSelfUpdate(t *testing.T) {
 		t.Skip("builds a daemon for the fixture's linux platforms; reads /proc")
 	}
 	u := newUser(t)
-	w := newWorldAs(t, "codemodify.net")
+	w := newWorldAs(t, "appkatalog.net") // App Katalog is appkatalog.net's (2026-12-03)
 	w.release(app{name: "appkatalog", version: "0.1.5", seq: 1}) // the source made
 	src := filepath.Join(w.dir, "src", "appkatalog")
 	var source map[string]any
@@ -56,7 +56,7 @@ func TestSelfUpdate(t *testing.T) {
 	u.stop()
 	u.start() // its first refresh: the update, then the restart
 	pid := u.daemon.Process.Pid
-	copyFolder := filepath.Join(u.home, ".appkatalog", "apps", "codemodify.net", "appkatalog", "0.2.0")
+	copyFolder := filepath.Join(u.home, ".appkatalog", "apps", "appkatalog.net", "appkatalog", "0.2.0")
 	waitFor(t, "the daemon became the 0.2.0 copy's", func() bool {
 		exe, _ := os.Readlink(fmt.Sprintf("/proc/%d/exe", pid))
 		return strings.HasPrefix(exe, copyFolder+string(filepath.Separator))

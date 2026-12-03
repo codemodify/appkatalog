@@ -95,6 +95,11 @@ type Katalog interface {
 	// here and has not (its desktop UI's runtime, spec 2.5), or gives the
 	// ones running; none when nothing is missing.
 	EnsureEdition(ctx context.Context) ([]Job, error)
+	// Self is App Katalog itself: its version, its update, the runtimes.
+	Self(ctx context.Context) (SelfInfo, error)
+	// UpdateSelf updates App Katalog now when its registry has a newer
+	// version (a held update too: the person asked), then restarts it.
+	UpdateSelf(ctx context.Context) (SelfInfo, error)
 	// ClearCache empties the download and picture cache.
 	ClearCache(ctx context.Context) (Storage, error)
 	// Doctor checks the daemon's side of things.
@@ -532,6 +537,37 @@ type Registry struct {
 	// names the registry whose directory listed this one.
 	Follow bool   `json:"follow,omitempty"`
 	Via    string `json:"via,omitempty"`
+	// BuiltIn is the edition's own registry, baked into appkatalogd (the
+	// directory, appkatalog.net: the platform, not a publisher; the owner
+	// 2026-12-03): never removed, turned off or moved, and not listed with
+	// the user's registries (the UIs leave it out; the CLI's --all shows it).
+	BuiltIn bool `json:"built_in,omitempty"`
+}
+
+// SelfInfo is App Katalog itself (Settings' About, the CLI's self): never
+// an app of its own list (the owner, 2026-12-03).
+type SelfInfo struct {
+	// App is its own app's ID; Version the running daemon's.
+	App     string `json:"app"`
+	Version string `json:"version"`
+	// Latest is the newest version its registry offers ("" none known);
+	// Update says it is newer than Version; Held that updates wait (the
+	// person's hold, the organisation's pin or update window).
+	Latest string `json:"latest,omitempty"`
+	Update bool   `json:"update,omitempty"`
+	Held   bool   `json:"held,omitempty"`
+	// Job is a self-update running ("" none).
+	Job string `json:"job,omitempty"`
+	// Runtimes are the runtimes installed (spec 2.5), with what needs each.
+	Runtimes []SelfRuntime `json:"runtimes"`
+}
+
+// SelfRuntime is a runtime installed, and what needs it.
+type SelfRuntime struct {
+	ID       string   `json:"id"`
+	Title    string   `json:"title"`
+	Version  string   `json:"version"`
+	NeededBy []string `json:"needed_by"`
 }
 
 // AddRegistryRequest adds a registry.
