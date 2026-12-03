@@ -46,6 +46,14 @@ func uninstall(inv *cliflags.Invocation) error {
 		if err != nil {
 			problems = append(problems, "the installed apps could not be read: "+err.Error())
 		}
+		// the runtimes installed, never rows of the list (the owner, 2026-12-03): App Katalog's own
+		if self, err := api.Self(current.ctx); err == nil {
+			for _, runtime := range self.Runtimes {
+				if details, err := api.App(current.ctx, runtime.ID); err == nil {
+					rows = append(rows, details.Row)
+				}
+			}
+		}
 		// the apps first, then the runtimes left (spec 2.5: those installed
 		// for the apps go with them; the one App Katalog's UI needs, or one the
 		// person installed, here)

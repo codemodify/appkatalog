@@ -745,7 +745,7 @@ if [ -n "$LIVE" ]; then
 		level=$(as "appkatalog info $id" 2>/dev/null | sed -n 's/^level *//p' | head -n 1)
 		publisher=$(as "appkatalog info $id" 2>/dev/null | sed -n 's/^publisher *//p' | head -n 1)
 		if printf '%s' "$level" | grep -Eq "^($want)"; then ok "publishers: $id: publisher ${publisher:-?}, level $level"
-		elif [ -z "$level" ] && [ "${id%%/*}" = appkatalog.net ]; then note "publishers: $id: no level: nothing of appkatalog.net installed here (its key pinned at a first install: the CEF runtime on Linux amd64)"
+		elif [ "${id%%/*}" = appkatalog.net ] && case $publisher in *first-install*) true ;; *) false ;; esac; then note "publishers: $id: no level: nothing of appkatalog.net installed here (its key pinned at a first install: the CEF runtime on Linux amd64)"
 		else bad "publishers: $id: level '$level' (want $want), publisher '${publisher:-?}'"; fi
 	done
 fi

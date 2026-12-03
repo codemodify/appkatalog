@@ -409,7 +409,7 @@ if ($Live) {
 		$level = ($info | Where-Object { $_ -match '^level\s+' } | Select-Object -First 1) -replace '^level\s+', ''
 		$who = ($info | Where-Object { $_ -match '^publisher\s+' } | Select-Object -First 1) -replace '^publisher\s+', ''
 		if ($level -match $pair[1]) { Ok "publishers: $($pair[0]): publisher $who, level $level" }
-		elseif (-not $level -and $pair[0] -like 'appkatalog.net/*') { Note "publishers: $($pair[0]): no level: nothing of appkatalog.net installed here (its key pinned at a first install)" }
+		elseif ($pair[0] -like 'appkatalog.net/*' -and $who -like '*first-install*') { Note "publishers: $($pair[0]): no level: nothing of appkatalog.net installed here (its key pinned at a first install)" }
 		else { Bad "publishers: $($pair[0]): level '$level', publisher '$who'" }
 	}
 }
