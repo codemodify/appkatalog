@@ -725,7 +725,7 @@ def upload_site(out, args):
     lines = send(["--dry-run"])
     outside = []
     for line in lines:
-        path = line.split(" ", 1)[1] if " " in line else line
+        path = line.split(None, 1)[1] if len(line.split(None, 1)) > 1 else line  # rsync pads "*deleting" with spaces
         if path in ("./", ".") or path.split("/", 1)[0] in tops:
             continue
         outside.append(line)
