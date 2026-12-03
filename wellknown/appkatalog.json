@@ -1,0 +1,28 @@
+{
+	"kind": "appkatalog/publisher",
+	"schema": 1,
+	"publisher": "appkatalog.net",
+	"name": {
+		"en": "App Katalog"
+	},
+	"url": "https://appkatalog.net",
+	"keys": [
+		{
+			"id": "49b223fbfdb308da",
+			"public": "ed25519:tXtwf9eGPzft7Q4am_Nj0oOgkJiRb-VKTd8ZVPIf_pQ",
+			"added": "2026-12-03T16:04:55Z"
+		}
+	],
+	"rotations": [],
+	"revoked": [],
+	"registries": [
+		{
+			"id": "appkatalog.net",
+			"url": "https://appkatalog.net/registry/",
+			"root": "5f30ab544685222d:ed25519:3xSe5TY8qB8TtKwHQ2f-EjNQs0-RRreECu7cXSY_RTU"
+		}
+	],
+	"also": [
+		"github.com/codemodify/appkatalog"
+	]
+}
