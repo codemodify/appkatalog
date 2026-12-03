@@ -50,8 +50,8 @@ The scan for secret key text then covers the sites and every build log.
     https://appkatalog.net/                       App Katalog's downloads (the owner,
                                                   2026-12-03): the OS packages (latest and
                                                   dated names), appkatalog.sh, appkatalog.ps1,
-                                                  each with .sha256 and .ed25519 (index.html
-                                                  stays the owner's)
+                                                  each with .sha256 and .ed25519; index.html,
+                                                  the page listing the publishers
     https://appkatalog.net/registry/              the directory registry alone:
                                                   its keyring, index, listing of
                                                   codemodify.net's registry; no app
@@ -141,9 +141,9 @@ AK_VERSION = time.strftime("%Y.%m.%d")  # every version is the release's date (t
 APP_VERSION = gate.V1
 # what the dry run owns in each web root: rsync filters, in order; only these are changed or deleted
 OWNED = {
-    # the directory and App Katalog's downloads at the root (the owner, 2026-12-03); nothing else
-    # (index.html stays the owner's; no proof: appkatalog.net publishes nothing)
-    AK_SITE: ["/registry/***", "/appkatalog.sh", "/appkatalog.sh.*", "/appkatalog.ps1", "/appkatalog.ps1.*", "/appkatalog-*"],
+    # the directory, App Katalog's downloads at the root and the page listing the publishers (the
+    # owner, 2026-12-03: index.html is the build's now; no proof: appkatalog.net publishes nothing)
+    AK_SITE: ["/registry/***", "/index.html", "/appkatalog.sh", "/appkatalog.sh.*", "/appkatalog.ps1", "/appkatalog.ps1.*", "/appkatalog-*"],
     SUITE_SITE: ["/.well-known/", "/.well-known/appkatalog.json", "/appkatalog/***"],
 }
 ORDER = [SUITE_SITE, AK_SITE]  # the directory's target first
@@ -357,8 +357,8 @@ def build(out, args):
     gate.pk(packager, "registry", "check", directory, "--root", (dir_keys / "root.pub").read_text().strip())
     report.append("ok   appkatalog.net's directory registry lists codemodify.net's (no app of its own)")
 
-    # the two web roots: appkatalog.net the directory and App Katalog's downloads at its root;
-    # codemodify.net its registry (App Katalog's app and the suite's),
+    # the two web roots: appkatalog.net the directory, App Katalog's downloads at its root and the
+    # page listing the publishers; codemodify.net its registry (App Katalog's app and the suite's),
     # the one proof
     site = out / "site"
     shutil.rmtree(site, ignore_errors=True)
@@ -370,7 +370,8 @@ def build(out, args):
     shutil.copy(proof, suite_root / ".well-known/appkatalog.json")
     if any((ak_root / "registry").glob("files")) or any((ak_root / "registry" / "apps").glob("*")):
         fail("appkatalog.net's directory carries apps or files")
-
+    level = write_index(ak_root, directory, registry, proof, args.ak_version)
+    report.append(f"ok   appkatalog.net's index.html: the install lines, the installers, the publishers ({level})")
     # the same proof for the further place, the repository codemodify/wellknown (the owner pushes it)
     wellknown = out / "github-codemodify-wellknown"
     shutil.rmtree(wellknown, ignore_errors=True)
@@ -461,6 +462,152 @@ def secret_texts(folders):
     return [s for s in found if len(s) >= 16]
 
 
+PAGE_CSS = """:root{color-scheme:light dark;--bg:#fafafa;--fg:#1d2024;--muted:#5c636b;--card:#fff;--line:#dde1e5;--accent:#1d6fd6;--code:#eef1f4}
+@media (prefers-color-scheme:dark){:root{--bg:#16181b;--fg:#e6e8ea;--muted:#a0a7ae;--card:#1f2226;--line:#30353a;--accent:#6aa9ff;--code:#272b30}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:760px;margin:0 auto;padding:40px 16px 56px}h1{font-size:2rem;margin:0 0 4px}h2{font-size:1.15rem;margin:32px 0 10px}
+p.lead{color:var(--muted);margin:0 0 8px}a{color:var(--accent)}code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9rem}
+pre{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:6px 0;overflow-x:auto;white-space:pre}
+.label{color:var(--muted);font-size:.9rem;margin:12px 0 0}table{width:100%;border-collapse:collapse;font-size:.95rem}
+td,th{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:10px 0}
+.card h3{margin:0 0 4px;font-size:1.05rem}.meta{color:var(--muted);font-size:.9rem}footer{color:var(--muted);font-size:.85rem;margin-top:36px}
+.copy{display:flex;gap:8px;align-items:stretch;margin:4px 0}.copy pre{flex:1;margin:0;user-select:all;-webkit-user-select:all}
+.copy button{font:inherit;font-size:.85rem;border:1px solid var(--line);background:var(--code);color:var(--fg);border-radius:8px;padding:0 12px;cursor:pointer}
+.copy button:hover{border-color:var(--accent)}"""
+
+# the Copy buttons: shown only where a script runs (the boxes are selectable without one)
+PAGE_SCRIPT = """for (const b of document.querySelectorAll("button[data-copy]")) {
+  b.hidden = false;
+  b.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent); b.textContent = "Copied"; }
+    catch { b.textContent = "Select it"; }
+    setTimeout(() => (b.textContent = "Copy"), 1500);
+  });
+}"""
+
+# the installers the page links, per system: (system, [(label, file)]), the latest's fixed names
+PAGE_INSTALLERS = [
+    ("Windows", [("x64", "appkatalog-windows-amd64.msi"), ("Arm64", "appkatalog-windows-arm64.msi")]),
+    ("macOS", [("Intel", "appkatalog-macos-amd64.pkg"), ("Apple silicon", "appkatalog-macos-arm64.pkg")]),
+    ("Debian, Ubuntu", [("x64", "appkatalog-linux-amd64.deb"), ("Arm64", "appkatalog-linux-arm64.deb")]),
+    ("Fedora", [("x64", "appkatalog-linux-amd64.rpm"), ("Arm64", "appkatalog-linux-arm64.rpm")]),
+    ("Arch", [("x64", "appkatalog-linux-amd64.pkg.tar.zst"), ("Arm64", "appkatalog-linux-arm64.pkg.tar.zst")]),
+    ("FreeBSD", [("x64", "appkatalog-freebsd-amd64.pkg"), ("Arm64", "appkatalog-freebsd-arm64.pkg")]),
+]
+
+
+def proof_level(domain, proof_text):
+    """A publisher's proof level, checked now as App Katalog does: each place
+    serving a proof file with the same keys counts (its domain's
+    /.well-known/appkatalog.json, each further place: a forge account's
+    wellknown repository, a domain's .well-known); 1 green, 2 gold, 3 or
+    more platinum (internal/format Level)."""
+    import urllib.request
+    proof = json.loads(proof_text)
+    keys = sorted(k["public"] for k in proof.get("keys", []))
+    places = [f"https://{domain}/.well-known/appkatalog.json"]
+    for place in proof.get("also", []):
+        host, _, account = place.partition("/")
+        if host == "github.com" and account:
+            places.append(f"https://raw.githubusercontent.com/{account}/wellknown/HEAD/appkatalog.json")
+        elif host == "gitlab.com" and account:
+            places.append(f"https://gitlab.com/{account}/wellknown/-/raw/HEAD/appkatalog.json")
+        elif host == "codeberg.org" and account:
+            places.append(f"https://codeberg.org/{account}/wellknown/raw/branch/main/appkatalog.json")
+        elif not account:
+            places.append(f"https://{host}/.well-known/appkatalog.json")
+    proven = 0
+    for url in places:
+        try:
+            with urllib.request.urlopen(url, timeout=20) as answer:
+                served = json.loads(answer.read(1 << 20))
+            if sorted(k["public"] for k in served.get("keys", [])) == keys:
+                proven += 1
+        except Exception:
+            pass
+    return {0: "", 1: "green", 2: "gold"}.get(proven, "platinum"), proven, len(places)
+
+
+def write_index(root, directory, registry, proof, ak_version):
+    """appkatalog.net's index.html (the owner, 2026-12-03): what App Katalog is,
+    how to install it, and the publishers its directory lists, made from the
+    directory registry; static, no script, no outside file, light and dark."""
+    from html import escape
+    source = json.loads((directory / "registry.json").read_text())
+    publishers = []
+    for entry in source.get("directory", []):
+        name = (entry.get("name") or {}).get("en") or entry["id"]
+        apps = 0
+        if entry["id"] == SUITE_SITE:  # the registry built here: its apps, runtimes aside
+            for path in (registry / "apps" / SUITE_SITE).glob("*.json"):
+                if path.name.count(".") == 1:
+                    data = json.loads(path.read_text())
+                    if data.get("versions") and not data["versions"][-1]["release"].get("runtime"):
+                        apps += 1
+            level, proven, places = proof_level(entry["id"], proof.read_text())
+        else:
+            level, proven, places = "", 0, 0
+        publishers.append((name, entry["id"], level, proven, places, apps, entry["url"], entry["root"]))
+    rows = "".join(f"<tr><th>{escape(system)}</th><td>" + " &middot; ".join(
+        f'<a href="{escape(file)}">{escape(label)}</a>' for label, file in files if (root / file).exists()) + "</td></tr>\n"
+        for system, files in PAGE_INSTALLERS)
+    def box(ident, text, label):
+        return (f'<p class="label">{label}</p><div class="copy"><pre><code id="{ident}">{escape(text)}</code></pre>'
+                f'<button type="button" data-copy="{ident}" hidden>Copy</button></div>')
+    cards = "".join(
+        f'<div class="card"><h3><a href="https://{escape(domain)}/">{escape(name)}</a></h3>'
+        f'<div class="meta">{escape(domain)}'
+        + (f" &middot; proof level <strong>{escape(level)}</strong> ({proven} of {places} places checked serve its keys)" if level else "")
+        + (f" &middot; {apps} apps" if apps else "") + "</div>"
+        + box(f"url-{n}", url, "Registry URL")
+        + box(f"key-{n}", root, "Its root key (the add form's key field: without it, the key the registry shows is trusted at first use)")
+        + '<p class="meta">In App Katalog: Settings &rarr; Registries &rarr; paste the URL and the key &rarr; Add registry.</p>'
+        + box(f"cli-{n}", f"appkatalog registry add {url} --key {root}", "Or on the command line")
+        + "</div>\n"
+        for n, (name, domain, level, proven, places, apps, url, root) in enumerate(publishers))
+    page = f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>App Katalog</title>
+<meta name="description" content="Find, install and update apps from signed registries.">
+<style>
+{PAGE_CSS}
+</style>
+</head>
+<body>
+<main>
+<h1>App Katalog</h1>
+<p class="lead">Find, install and update apps from signed registries: every app checked by its publisher's keys, each publisher proven where it already is.</p>
+
+<h2>Install</h2>
+<p class="label">Linux, the BSDs, macOS</p>
+<pre><code>curl -fsSL {SITE_URL}appkatalog.sh | sh</code></pre>
+<p class="label">Windows (PowerShell)</p>
+<pre><code>irm {SITE_URL}appkatalog.ps1 | iex</code></pre>
+<p class="label">Or an installer, App Katalog {escape(ak_version)}:</p>
+<table>
+{rows}</table>
+<p class="meta">Each file has a <code>.sha256</code> and an <code>.ed25519</code> signature beside it (codemodify.net's publisher key).</p>
+
+<h2>Publishers</h2>
+<p class="meta">The registries this directory lists. App Katalog finds their apps through it; to add one by hand, take its URL and key below.</p>
+{cards}
+<footer>App Katalog is published by <a href="https://codemodify.net/">codemodify.net</a>. This directory: <code>{DIRECTORY_URL}</code></footer>
+</main>
+<script>
+{PAGE_SCRIPT}
+</script>
+</body>
+</html>
+"""
+    (root / "index.html").write_text(page)
+    shown = [f"{name} {level or 'level unchecked'} {apps} apps" for name, _, level, _, _, apps, _, _ in publishers]
+    return ", ".join(shown)
+
+
 def registry_keys(packager, folder):
     """A registry's throwaway keys only (root, index, approval: appkatalog.net
     publishes nothing); the secret files 0600, nothing printed."""
@@ -542,6 +689,18 @@ def upload(out, args):
     changes = {}
     for name in ORDER:
         dest = f"{host}:{roots[name]}" if host else roots[name]
+        # a file the site now owns that was the owner's before (appkatalog.net's index.html, the
+        # owner, 2026-12-03): its copy kept in OUT/owner-files/ before it is ever replaced
+        for kept in [p for p in OWNED[name] if "*" not in p and not p.endswith("/") and p != "/.well-known/appkatalog.json"]:
+            local = out / "owner-files" / name / kept.lstrip("/")
+            if not local.exists():
+                local.parent.mkdir(parents=True, exist_ok=True)
+                source = f"{host}:{roots[name]}{kept}" if host else roots[name] + kept
+                command = ["rsync", "-t", source, str(local)]
+                if host:
+                    command[1:1] = ["-e", " ".join(ssh_command(host)[:-1])]
+                done = subprocess.run(command, capture_output=True, text=True)
+                say(f"{name}{kept}: the copy before " + (f"kept in owner-files/{name}{kept}" if done.returncode == 0 else "not fetched (none there?)"))
         code, lines, errors = rsync(out / "site" / name, dest, name, host, ["--dry-run"])
         if code != 0:
             fail(f"rsync --dry-run to {name}'s root (exit {code}): {' '.join(errors)[-400:] or 'no message (ssh?)'}")
