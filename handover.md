@@ -1540,6 +1540,32 @@ Katalog's own GUI, the bootstrap); framework: goframework R422
   vfs-source-disk for it). live3's site predates both: a new live build
   carries them (the live-track agent's).
 
+## appkatalog.net's store pages (the owner, 2026-12-03)
+`appkatalog-registry site OUT --key <directory root>` (internal/site; aa5e4bd)
+makes appkatalog.net's static site from https://appkatalog.net/registry/ and
+every registry it lists, each checked as App Katalog does (index chain,
+pinned manifests, app and release signatures by the proof location's keys,
+else the vouched ones; the proof level as the daemon works it out). Pages:
+`/`, `/publishers/`, `/apps/`, `/<publisher>/` (its registry URL and root to
+copy, Settings -> Registries, the CLI line, tabs, the numbered list),
+`/<publisher>/<app>/`; assets under `/store/`. The publishers' list has its
+own template (files/publishers.html) and stylesheet (publishers.css): the
+owner is sending another browsing pattern for it. Release-owned paths are
+never written (Reserved). `live.py build --with-site` (8671f00) lays the
+pages at appkatalog.net's root and upload then owns them (store_paths);
+off by default, nothing uploaded yet. Checked: e2e TestSite; the live
+registries (19 pages, 0 broken links, headless Chromium shots in light, dark
+and phone width); on desk, a fresh App Katalog with no directory,
+`appkatalog registry add https://codemodify.net/appkatalog/registry/` (the
+page's URL) then `list`: the 15 apps (inside a qemu-img snapshot, restored).
+Regenerate:
+```sh
+go build -o /tmp/r ./registry && /tmp/r site OUT --key 5f30ab544685222d:ed25519:3xSe5TY8qB8TtKwHQ2f-EjNQs0-RRreECu7cXSY_RTU
+```
+Waiting on the owner: the look and wording, the categories (from the
+freedesktop menu categories: Office, Media, Graphics, Internet, Utilities,
+System, Runtimes), whether runtimes (CEF) show in the lists, and going live.
+
 ## Next steps
 0. For the next release (the owner, 2026-11-21): system requirements
    declared in the manifest (media-player-video's daemon needs libmpv on
