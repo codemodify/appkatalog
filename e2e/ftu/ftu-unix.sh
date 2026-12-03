@@ -379,6 +379,16 @@ else
 	check "registry: the suite registry added by hand instead (as Settings' Add does)" as "appkatalog registry add $SUITE_URL/ --key $(cat "$ROOT/suite-root.pub")"
 fi
 check "registry: the suite's apps are found (appkatalog search hello world: the merged search)" as "appkatalog list | grep -q codemodify.net/"
+# the two publishers (the owner, 2026-12-03): App Katalog and CEF are appkatalog.net's (its proof at
+# appkatalog.net, a further place to come: green, gold once served), the suite codemodify.net's (gold)
+if [ -n "$LIVE" ]; then
+	for pair in "appkatalog.net/appkatalog green|gold|platinum" "codemodify.net/secretvault gold|platinum"; do
+		id=${pair%% *} want=${pair#* }
+		level=$(as "appkatalog info $id" 2>/dev/null | sed -n 's/^level *//p' | head -n 1)
+		publisher=$(as "appkatalog info $id" 2>/dev/null | sed -n 's/^publisher *//p' | head -n 1)
+		if printf '%s' "$level" | grep -Eq "^($want)"; then ok "publishers: $id: publisher ${publisher:-?}, level $level"; else bad "publishers: $id: level '$level' (want $want), publisher '${publisher:-?}'"; fi
+	done
+fi
 
 # ---- 1b. the shared CEF (spec 2.5): App Katalog's fat GUI ships without CEF, one CEF on the machine ----
 cefs() { # the CEF libraries on the machine, but the gate's own files and those the system had before

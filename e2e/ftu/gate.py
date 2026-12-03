@@ -266,10 +266,10 @@ def make_keys(packager, keys, publisher, name):
 
 
 # the second fat app (spec 2.5): fat.test/fat-hello, desktop-web fat shipped
-# without CEF (build --no-cef), needing codemodify.net/cef, in a registry of
+# without CEF (build --no-cef), needing appkatalog.net/cef (another publisher's runtime), in a registry of
 # its own (fat.test, throwaway keys) the VM reads from ROOT/fattest/: test
 # tooling, never on a site
-FAT_APP, FAT_REGISTRY, CEF_APP, CEF_RANGE = "fat.test/fat-hello", "fat.test", "codemodify.net/cef", ">=156.0.28"
+FAT_APP, FAT_REGISTRY, CEF_APP, CEF_RANGE = "fat.test/fat-hello", "fat.test", "appkatalog.net/cef", ">=156.0.28"  # appkatalog.net publishes CEF (2026-12-03)
 FAT_PLATFORM = "linux/amd64"
 
 

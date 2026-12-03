@@ -28,7 +28,7 @@ func TestBuildWithoutCEF(t *testing.T) {
 	if err := json.Unmarshal(data, &source); err != nil {
 		t.Fatal(err)
 	}
-	source["requires"] = map[string]any{"linux/amd64": []any{map[string]any{"app": "codemodify.net/cef", "versions": ">=156.0.28"}}}
+	source["requires"] = map[string]any{"linux/amd64": []any{map[string]any{"app": "appkatalog.net/cef", "versions": ">=156.0.28"}}}
 	data, _ = json.Marshal(source)
 	write(t, filepath.Join(dir, SourceFile), data, 0o644)
 	slim := build(t, dir, "1.0.0", BuildOptions{NoCEF: true, Out: filepath.Join(t.TempDir(), "out")})
@@ -39,7 +39,7 @@ func TestBuildWithoutCEF(t *testing.T) {
 	if fat.Release.Platforms["linux/amd64"].File.Unpacked <= slim.Release.Platforms["linux/amd64"].File.Unpacked {
 		t.Fatal("without --no-cef CEF's files were left out too")
 	}
-	if got := slim.Release.RequiresFor("linux", "amd64"); len(got) != 1 || got[0].App != "codemodify.net/cef" {
+	if got := slim.Release.RequiresFor("linux", "amd64"); len(got) != 1 || got[0].App != "appkatalog.net/cef" {
 		t.Fatalf("the release requires %+v", got)
 	}
 }
@@ -61,7 +61,7 @@ func TestCEFRuntimeSource(t *testing.T) {
 	write(t, filepath.Join(cef, "include/cef_app.h"), []byte("h"), 0o644)
 	write(t, filepath.Join(cef, "README.txt"), []byte("readme"), 0o644)
 	out := filepath.Join(t.TempDir(), "cef")
-	options := CEFRuntimeOptions{CEF: cef, Out: out, App: "codemodify.net/cef", API: 6, Platform: "linux/amd64", NoStrip: true}
+	options := CEFRuntimeOptions{CEF: cef, Out: out, App: "appkatalog.net/cef", API: 6, Platform: "linux/amd64", NoStrip: true}
 	if err := CEFRuntime(options); !errors.Is(err, ErrSource) || !strings.Contains(err.Error(), "LICENSE.txt") {
 		t.Fatalf("without CEF's licences: %v", err)
 	}

@@ -54,13 +54,13 @@ func TestDescribe(t *testing.T) {
 // raised (known run-together names split), any other title as published.
 func TestDisplayTitle(t *testing.T) {
 	for _, c := range []struct{ id, title, want string }{
-		{"codemodify.net/appkatalog", "appkatalog", "App Katalog"},
+		{"appkatalog.net/appkatalog", "appkatalog", "App Katalog"},
 		{"codemodify.net/secretvault", "secretvault", "Secret Vault"},
 		{"x.example/notes", "quick notes", "Quick Notes"},
 		{"x.example/iview", "iView", "iView"},
 		{"x.example/chat", "Chat (LAN)", "Chat (LAN)"},
 	} {
-		if got := DisplayTitle(c.id, c.title, "codemodify.net/appkatalog"); got != c.want {
+		if got := DisplayTitle(c.id, c.title, "appkatalog.net/appkatalog"); got != c.want {
 			t.Errorf("%s %q: %q, not %q", c.id, c.title, got, c.want)
 		}
 	}

@@ -27,7 +27,7 @@ type CEFRuntimeOptions struct {
 	// Out is the source folder made: appkatalog-app.json and
 	// dist/<os>-<arch>/, ready for Build.
 	Out string
-	// App is the runtime's ID (codemodify.net/cef); Publisher its
+	// App is the runtime's ID (appkatalog.net/cef); Publisher its
 	// publisher's name.
 	App, Publisher string
 	// API is the wrapper's API version (cwv_api_version): the runtime's

@@ -165,7 +165,7 @@ APP_VERSION = gate.V1
 OWNED = {
     # the directory and App Katalog's downloads at the root (the owner, 2026-12-03); nothing else
     # (index.html stays the owner's; no proof: appkatalog.net publishes nothing)
-    AK_SITE: ["/registry/***", "/appkatalog.sh", "/appkatalog.sh.*", "/appkatalog.ps1", "/appkatalog.ps1.*", "/appkatalog-*"],
+    AK_SITE: ["/registry/***", "/.well-known/", "/.well-known/appkatalog.json", "/appkatalog.sh", "/appkatalog.sh.*", "/appkatalog.ps1", "/appkatalog.ps1.*", "/appkatalog-*"],
     SUITE_SITE: ["/.well-known/", "/.well-known/appkatalog.json", "/appkatalog/***"],
 }
 ORDER = [SUITE_SITE, AK_SITE]  # the directory's target first
@@ -246,92 +246,39 @@ def build(out, args):
         # codemodify.net: the one publisher (App Katalog's and the suite's) and its registry;
         # appkatalog.net: only its directory registry's keys, no publisher
         gate.make_keys(packager, keys / "suite", SUITE_SITE, "codemodify")
-        registry_keys(packager, keys / "appkatalog")
+        gate.make_keys(packager, keys / "appkatalog", AK_SITE, "App Katalog")  # appkatalog.net publishes App Katalog
         suite_keys = keys / "suite"
         publisher = keys / "publisher"  # self-release.sh's --publisher-keys
         dir_keys = keys / "appkatalog"
     work = out / "work"
     work.mkdir(exist_ok=True)
 
-    # codemodify.net's registry made first (init, keyring): its proof file names it and lists the
-    # further place github.com/codemodify; that proof is the one every release here carries
-    pre = work / "pre"
+    # codemodify.net: the suite's publisher, its registry (the suite's apps alone since 2026-12-03:
+    # App Katalog and CEF are appkatalog.net's); its proof names the registry and lists the
+    # further place github.com/codemodify
+    suite_pre = work / "suite-pre"
     builds = work / "builds"
-    for folder in (pre, builds):
+    for folder in (suite_pre, builds):
         shutil.rmtree(folder, ignore_errors=True)
     if args.apps_from:
-        # the suite's apps as published (their files byte for byte): that registry, App Katalog's
-        # release of this version taken out of it for self-release.sh to add again
-        shutil.copytree(Path(args.apps_from), pre / "registry", ignore=LOCAL_ONLY)
-        listed = json.loads((pre / "registry/apps/codemodify.net/appkatalog.json").read_text())
-        if any(v["release"]["version"] == args.ak_version for v in listed.get("versions", [])):
-            gate.pk(packager, "registry", "remove", pre / "registry", f"codemodify.net/appkatalog@{args.ak_version}", "--force")
-        report.append(f"ok   the suite's apps from {args.apps_from} (as published); App Katalog {args.ak_version} made again")
+        # the suite's apps as published (their files byte for byte): that registry, without what
+        # was App Katalog's there before (codemodify.net/appkatalog, codemodify.net/cef)
+        shutil.copytree(Path(args.apps_from), suite_pre / "registry", ignore=LOCAL_ONLY)
+        for name in ("appkatalog", "cef"):
+            path = suite_pre / "registry/apps" / SUITE_SITE / f"{name}.json"
+            if path.exists():
+                for version in json.loads(path.read_text()).get("versions", []):
+                    gate.pk(packager, "registry", "remove", suite_pre / "registry", f"{SUITE_SITE}/{name}@{version['release']['version']}", "--force")
+        report.append(f"ok   the suite's apps from {args.apps_from} (as published); codemodify.net/appkatalog and codemodify.net/cef taken out")
     else:
-        gate.pk(packager, "registry", "init", pre / "registry", SUITE_SITE, "--url", SUITE_URL, "--name", "codemodify", "--home", f"https://{SUITE_SITE}")
-        gate.pk(packager, "registry", "keyring", pre / "registry", "--root", suite_keys / "root.key", "--index",
+        gate.pk(packager, "registry", "init", suite_pre / "registry", SUITE_SITE, "--url", SUITE_URL, "--name", "codemodify", "--home", f"https://{SUITE_SITE}")
+        gate.pk(packager, "registry", "keyring", suite_pre / "registry", "--root", suite_keys / "root.key", "--index",
                 (suite_keys / "index.pub").read_text().strip(), "--approval", (suite_keys / "approval.pub").read_text().strip())
-    # the finished proof is made once and kept: it is published (codemodify.net, and the owner's
-    # copy in github.com/codemodify/wellknown), so a rebuild never changes it; it is made again
-    # only with the keys (--new-keys), and a build that would make another one stops
-    fresh = work / "proof-fresh"
-    shutil.rmtree(fresh, ignore_errors=True)
-    fresh.mkdir(mode=0o700)
-    shutil.copy2((publisher if real else suite_keys) / "proof.json", fresh / "proof.json")
-    gate.pk(packager, "key", "proof", fresh / "proof.json", "--also", ALSO)
-    gate.pk(packager, "registry", "proof", pre / "registry", "--proof", fresh / "proof.json")
-    if real:
-        kept = publisher / "proof.json"
-        if kept.read_bytes() == fresh.joinpath("proof.json").read_bytes():
-            report.append("ok   the proof file: the publisher folder's proof.json, byte for byte (it names the registry)")
-        elif not args.proof_name_registry:
-            fail(f"the publisher folder's proof.json does not name codemodify.net's registry ({SUITE_URL}, its root key) "
-                 "and the further place as published: give --proof-name-registry to name them in it in place "
-                 "(appkatalog-packager registry proof, make-real-keys.sh's step)")
-        else:
-            shutil.copyfile(kept, out / "proof.before.json")
-            kept.write_bytes(fresh.joinpath("proof.json").read_bytes())  # in place: the file's mode (0600) kept
-            report.append("ok   the proof file: codemodify.net's registry named in the publisher folder's proof.json, in place "
-                          "(the file before: proof.before.json); publish this one at both places")
-    elif not (publisher / "proof.json").exists():
-        publisher.mkdir(mode=0o700, exist_ok=True)
-        for name in ("publisher.key", "publisher.pub"):
-            shutil.copy2(suite_keys / name, publisher / name)
-        shutil.copy2(fresh / "proof.json", publisher / "proof.json")
-        report.append("ok   the proof file made (kept from now on; --new-keys makes another)")
-    elif (publisher / "proof.json").read_bytes() != (fresh / "proof.json").read_bytes():
-        fail("the proof file this build would make differs from the kept one (keys/publisher/proof.json, "
-             "the published one): the registry's URL or root changed? build with --new-keys to make and publish a new one")
-    else:
-        report.append("ok   the proof file kept (byte for byte the published one)")
-    shutil.rmtree(fresh)
-    proof = publisher / "proof.json"
+    proof = proof_step(out, work, packager, publisher, suite_pre / "registry", [ALSO], SUITE_SITE, real, args, report,
+                       None if real else suite_keys)
 
-    # App Katalog: self-release.sh for every platform into codemodify.net's registry (--from the
-    # one just made), its downloads for https://appkatalog.net/, appkatalog.net's directory baked
-    # into appkatalogd and added by the scripts
-    ak = work / "ak"
-    shutil.rmtree(ak / args.ak_version, ignore_errors=True)
-    command = ["sh", str(REPO / "scripts/self-release.sh"), "--version", args.ak_version, "--keys", str(suite_keys),
-               "--publisher-keys", str(publisher), "--from", str(pre), "--out", str(ak), "--base-url", SITE_URL,
-               "--registry-url", SUITE_URL, "--directory-keys", str(dir_keys), "--directory-url", DIRECTORY_URL,
-               *(["--published"] if args.published else []), *args.self_release_flag]
-    if args.cef:
-        command += ["--cef", str(Path(args.cef).resolve())]
-    say(f"self-release.sh {args.ak_version} for every platform{' (the fat GUI on linux/amd64)' if args.cef else ' (no --cef: the thin GUI on linux)'}")
-    done = gate.run(command, timeout=14400, cwd=str(REPO))
-    (out / "build/self-release.log").write_text(done.stdout + done.stderr)
-    if done.returncode != 0:
-        fail(f"self-release.sh failed (build/self-release.log): {(done.stdout + done.stderr).strip()[-400:]}")
-    release = ak / args.ak_version
-    if (release / "well-known/appkatalog.json").read_bytes() != proof.read_bytes():
-        fail("self-release.sh's proof file is not codemodify.net's")
-    report.append(f"ok   appkatalog {args.ak_version}: {len(list((release / 'downloads').iterdir()))} downloads, its app in codemodify.net's registry")
-
-    # every suite app at the version, each on the platforms it is built for, beside App Katalog
-    registry = work / "suite"
-    shutil.rmtree(registry, ignore_errors=True)
-    shutil.copytree(release / "registry", registry)
+    # every suite app at the version, each on the platforms it is built for
+    registry = suite_pre / "registry"
     published = {}
     for app in gate.APPS if not args.apps_from else []:
         if not (gate.SUITE / app / "build-all.sh").exists():
@@ -357,7 +304,7 @@ def build(out, args):
         report.append(f"ok   {app} {args.app_version}: {' '.join(platforms)}")
     if args.apps_from:  # the apps as published: their platforms from their manifests
         for app in gate.APPS:
-            path = registry / "apps/codemodify.net" / f"{app}.json"
+            path = registry / "apps" / SUITE_SITE / f"{app}.json"
             if not path.exists():
                 continue
             for version in json.loads(path.read_text())["versions"]:
@@ -367,38 +314,78 @@ def build(out, args):
         published = {p: published[p] for p in gate.PLATFORMS if p in published}
     gate.pk(packager, "registry", "build", registry, "--index-key", suite_keys / "index.key")
     gate.pk(packager, "registry", "check", registry, "--root", (suite_keys / "root.pub").read_text().strip())
+    others = sorted(p.relative_to(registry / "apps").as_posix() for p in (registry / "apps").glob("*/*.json")
+                    if not p.relative_to(registry / "apps").as_posix().startswith(SUITE_SITE + "/")
+                    or p.name.split(".")[0] in ("appkatalog", "cef"))
+    if others:
+        fail(f"codemodify.net's registry lists apps not the suite's: {' '.join(others)}")
+    report.append(f"ok   codemodify.net's registry: the suite's apps alone ({len(set(a for l in published.values() for a in l))} apps)")
 
-    # appkatalog.net's directory registry: no app, only its listing of codemodify.net's (spec 2.4)
+    # appkatalog.net: App Katalog's and CEF's publisher (the owner, 2026-12-03); its registry is the
+    # directory (a listed registry's ID is its domain, and a directory cannot list its own ID):
+    # App Katalog and its runtime in it, and its listing of codemodify.net's registry
+    ak_pre = work / "ak-pre"
+    shutil.rmtree(ak_pre, ignore_errors=True)
+    gate.pk(packager, "registry", "init", ak_pre / "registry", AK_SITE, "--url", DIRECTORY_URL, "--name", "App Katalog", "--home", f"https://{AK_SITE}")
+    gate.pk(packager, "registry", "keyring", ak_pre / "registry", "--root", dir_keys / "root.key", "--index",
+            (dir_keys / "index.pub").read_text().strip(), "--approval", (dir_keys / "approval.pub").read_text().strip())
+    ak_proof = proof_step(out, work, packager, dir_keys, ak_pre / "registry", args.ak_also, AK_SITE, real, args, report, None)
+
+    # App Katalog: self-release.sh for every platform into appkatalog.net's registry (--from the
+    # one just made), its downloads for https://appkatalog.net/, that registry baked into
+    # appkatalogd and added by the scripts
+    ak = work / "ak"
+    shutil.rmtree(ak / args.ak_version, ignore_errors=True)
+    command = ["sh", str(REPO / "scripts/self-release.sh"), "--version", args.ak_version, "--keys", str(dir_keys),
+               "--publisher-keys", str(dir_keys), "--from", str(ak_pre), "--out", str(ak), "--base-url", SITE_URL,
+               "--registry-url", DIRECTORY_URL, "--directory-keys", str(dir_keys), "--directory-url", DIRECTORY_URL,
+               *(["--published"] if args.published else []), *args.self_release_flag]
+    if args.cef:
+        command += ["--cef", str(Path(args.cef).resolve())]
+    say(f"self-release.sh {args.ak_version} for every platform{' (the fat GUI on linux/amd64)' if args.cef else ' (no --cef: the thin GUI on linux)'}")
+    done = gate.run(command, timeout=14400, cwd=str(REPO))
+    (out / "build/self-release.log").write_text(done.stdout + done.stderr)
+    if done.returncode != 0:
+        fail(f"self-release.sh failed (build/self-release.log): {(done.stdout + done.stderr).strip()[-400:]}")
+    release = ak / args.ak_version
+    if (release / "well-known/appkatalog.json").read_bytes() != ak_proof.read_bytes():
+        fail("self-release.sh's proof file is not appkatalog.net's")
+    report.append(f"ok   appkatalog {args.ak_version}: {len(list((release / 'downloads').iterdir()))} downloads, appkatalog.net/appkatalog and appkatalog.net/cef in appkatalog.net's registry")
+
+    # the directory: appkatalog.net's registry, listing codemodify.net's (spec 2.4)
     directory = work / "directory"
     shutil.rmtree(directory, ignore_errors=True)
-    gate.pk(packager, "registry", "init", directory, AK_SITE, "--url", DIRECTORY_URL, "--name", "appkatalog.net", "--home", f"https://{AK_SITE}")
-    gate.pk(packager, "registry", "keyring", directory, "--root", dir_keys / "root.key", "--index",
-            (dir_keys / "index.pub").read_text().strip(), "--approval", (dir_keys / "approval.pub").read_text().strip())
+    shutil.copytree(release / "registry", directory, ignore=LOCAL_ONLY)
     gate.pk(packager, "registry", "directory-add", directory, SUITE_URL, "--proof", proof, "--from", f"file://{registry}/")
     gate.pk(packager, "registry", "build", directory, "--index-key", dir_keys / "index.key")
     gate.pk(packager, "registry", "check", directory, "--root", (dir_keys / "root.pub").read_text().strip())
-    report.append("ok   appkatalog.net's directory registry lists codemodify.net's (no app of its own)")
+    report.append("ok   appkatalog.net's registry: App Katalog and its CEF runtime, and the directory listing codemodify.net's")
 
-    # the two web roots: appkatalog.net the directory and App Katalog's downloads at its root;
-    # codemodify.net its registry (App Katalog's app and the suite's),
-    # the one proof
+    # the two web roots: appkatalog.net its registry (the directory), App Katalog's downloads at its
+    # root, its proof; codemodify.net its registry (the suite), its proof
     site = out / "site"
     shutil.rmtree(site, ignore_errors=True)
     ak_root, suite_root = site / AK_SITE, site / SUITE_SITE
     shutil.copytree(directory, ak_root / "registry", ignore=LOCAL_ONLY)
     shutil.copytree(release / "downloads", ak_root, dirs_exist_ok=True)
+    (ak_root / ".well-known").mkdir()
+    shutil.copy(ak_proof, ak_root / ".well-known/appkatalog.json")
     shutil.copytree(registry, suite_root / "appkatalog" / "registry", ignore=LOCAL_ONLY)
     (suite_root / ".well-known").mkdir()
     shutil.copy(proof, suite_root / ".well-known/appkatalog.json")
-    if any((ak_root / "registry").glob("files")) or any((ak_root / "registry" / "apps").glob("*")):
-        fail("appkatalog.net's directory carries apps or files")
 
-    # the same proof for the further place, the repository codemodify/wellknown (the owner pushes it)
+    # the same proofs for their further places (the owner pushes them): codemodify.net's in the
+    # repository codemodify/wellknown, appkatalog.net's in codemodify/appkatalog's wellknown/
     wellknown = out / "github-codemodify-wellknown"
     shutil.rmtree(wellknown, ignore_errors=True)
     wellknown.mkdir()
     shutil.copy(proof, wellknown / "appkatalog.json")
     report.append(f"ok   the proof for {ALSO} (the repository codemodify/wellknown): {wellknown}/appkatalog.json")
+    ak_wellknown = out / "github-codemodify-appkatalog-wellknown"
+    shutil.rmtree(ak_wellknown, ignore_errors=True)
+    ak_wellknown.mkdir()
+    shutil.copy(ak_proof, ak_wellknown / "appkatalog.json")
+    report.append(f"ok   appkatalog.net's proof for its further places ({' '.join(args.ak_also) or 'none yet'}): {ak_wellknown}/appkatalog.json")
     store_paths = build_site(out, ak_root, suite_root, wellknown, dir_keys, report) if args.with_site else []
 
     # nothing local, nothing secret (the secret files' text and their secret part, in memory only)
@@ -428,7 +415,7 @@ def build(out, args):
     report.append(f"ok   no file:// URL and no secret key in the sites; the scripts download from {SITE_URL} and add {DIRECTORY_URL}")
 
     # the shared CEF runtime (codemodify.net/cef) where the build carries one: the gate's CEF steps then
-    cef = (registry / "apps" / "codemodify.net" / "cef.json").exists()
+    cef = (directory / "apps" / AK_SITE / "cef.json").exists()
     (out / "site-apps.json").write_text(json.dumps({"version": args.app_version, "ak_version": args.ak_version,
                                                      "platforms": published, "cef": cef,
                                                      "suite_root": (suite_keys / "root.pub").read_text().strip()}, indent=2) + "\n")
@@ -443,7 +430,46 @@ def build(out, args):
 
 KEY_FILES = {"registry": ("root.key", "root.pub", "index.key", "index.pub", "approval.pub"),
              "publisher": ("publisher.key", "publisher.pub", "proof.json"),
-             "directory": ("root.pub", "index.key", "index.pub", "root.key")}
+             "directory": ("root.pub", "index.key", "index.pub", "root.key", "publisher.key", "publisher.pub", "proof.json")}
+
+
+def proof_step(out, work, packager, folder, registry_folder, also, site, real, args, report, throwaway_source):
+    """A publisher's proof file, naming its registry (registry proof) and listing
+    its further places (key proof --also): the folder's proof.json byte for byte
+    where it does already; else named in it in place with --proof-name-registry
+    (the file before kept in OUT/proof.before-<site>.json), or, with throwaway
+    keys, made once from throwaway_source's and kept. Its path."""
+    fresh = work / f"proof-fresh-{site}"
+    shutil.rmtree(fresh, ignore_errors=True)
+    fresh.mkdir(mode=0o700)
+    source = throwaway_source if throwaway_source and not (folder / "proof.json").exists() else folder
+    shutil.copy2(source / "proof.json", fresh / "proof.json")
+    if also:
+        gate.pk(packager, "key", "proof", fresh / "proof.json", *[a for place in also for a in ("--also", place)])
+    gate.pk(packager, "registry", "proof", registry_folder, "--proof", fresh / "proof.json")
+    kept = folder / "proof.json"
+    made = fresh.joinpath("proof.json").read_bytes()
+    if kept.exists() and kept.read_bytes() == made:
+        report.append(f"ok   {site}'s proof file: the folder's proof.json, byte for byte (it names its registry)")
+    elif real and not args.proof_name_registry:
+        fail(f"{site}'s proof.json does not name its registry and further places ({' '.join(also) or 'none'}) as this build "
+             "would: give --proof-name-registry to write them in it in place")
+    elif real:
+        shutil.copyfile(kept, out / f"proof.before-{site}.json")
+        kept.write_bytes(made)  # in place: the file's mode (0600) kept
+        report.append(f"ok   {site}'s proof file: its registry and further places named in the folder's proof.json, in place "
+                      f"(the file before: proof.before-{site}.json); publish this one at every place")
+    elif not kept.exists() or b'"registries"' not in kept.read_bytes():  # throwaway keys: made once
+        folder.mkdir(mode=0o700, exist_ok=True)
+        for name in ("publisher.key", "publisher.pub"):
+            if not (folder / name).exists():
+                shutil.copy2(throwaway_source / name, folder / name)
+        kept.write_bytes(made)
+        report.append(f"ok   {site}'s proof file made (kept from now on; --new-keys makes another)")
+    else:
+        fail(f"{site}'s proof file this build would make differs from the kept one: the registry's URL or root changed? --new-keys")
+    shutil.rmtree(fresh)
+    return kept
 
 
 def real_keys(args):
@@ -960,6 +986,8 @@ def main():
     parser.add_argument("--directory-keys", help="build: the real keys: appkatalog.net's directory registry's folder")
     parser.add_argument("--with-site", action="store_true",
                         help="build: appkatalog.net's store pages (appkatalog-registry site) at its root: index.html, /publishers/, /apps/, /store/, each publisher's folder; upload then owns them")
+    parser.add_argument("--ak-also", action="append", default=[],
+                        help="build: a further place of appkatalog.net's proof (key proof --also), repeated: github.com/codemodify/appkatalog")
     parser.add_argument("--apps-from", help="build: the suite's apps as published, this registry folder (their files kept byte for byte); App Katalog made again")
     parser.add_argument("--proof-name-registry", action="store_true",
                         help="build, real keys: name codemodify.net's registry in the publisher folder's proof.json, in place")

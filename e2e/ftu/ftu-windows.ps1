@@ -219,6 +219,15 @@ else {
 	Check "registry: the suite registry added by hand instead$(if ($r.Code -ne 0) { ': ' + (Cut $r.Out) })" { $r.Code -eq 0 }
 }
 Check 'registry: the suite apps are found (the merged search)' { (Ak @('list')).Out -like '*codemodify.net/*' }
+# the two publishers (the owner, 2026-12-03): App Katalog and CEF appkatalog.net's, the suite codemodify.net's (gold)
+if ($Live) {
+	foreach ($pair in @(@('appkatalog.net/appkatalog', '^(green|gold|platinum)'), @('codemodify.net/secretvault', '^(gold|platinum)'))) {
+		$info = (Ak @('info', $pair[0])).Out -split "`r?`n"
+		$level = ($info | Where-Object { $_ -match '^level\s+' } | Select-Object -First 1) -replace '^level\s+', ''
+		$who = ($info | Where-Object { $_ -match '^publisher\s+' } | Select-Object -First 1) -replace '^publisher\s+', ''
+		if ($level -match $pair[1]) { Ok "publishers: $($pair[0]): publisher $who, level $level" } else { Bad "publishers: $($pair[0]): level '$level', publisher '$who'" }
+	}
+}
 
 # ---- 2. each app ----
 $Apps = Get-Content (Join-Path $Root 'apps.txt') | Where-Object { $_ } | ForEach-Object {

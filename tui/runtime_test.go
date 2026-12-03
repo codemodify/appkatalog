@@ -10,7 +10,7 @@ import (
 // A runtime (spec 2.5): its badges, not removable while needed; an app
 // says what it needs.
 func TestRuntimeWords(t *testing.T) {
-	needed := akapi.Row{ID: "codemodify.net/cef", Runtime: true, Installed: []string{"156.0.28"}, Active: "156.0.28", NeededBy: []string{"App Katalog"}}
+	needed := akapi.Row{ID: "appkatalog.net/cef", Runtime: true, Installed: []string{"156.0.28"}, Active: "156.0.28", NeededBy: []string{"App Katalog"}}
 	var texts []string
 	for _, each := range badges(needed) {
 		texts = append(texts, each.text)

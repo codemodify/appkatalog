@@ -59,7 +59,7 @@ type Options struct {
 	HTTP *http.Client
 	// Now judges expiry (zero: the clock).
 	Now time.Time
-	// SelfApp is App Katalog's own app ("codemodify.net/appkatalog"):
+	// SelfApp is App Katalog's own app ("appkatalog.net/appkatalog"):
 	// its page sends people to the installers.
 	SelfApp string
 	// Log takes the warnings (nil: none).
@@ -236,11 +236,34 @@ func Collect(ctx context.Context, options Options) (*Catalog, error) {
 		c.warn(fmt.Sprintf("the directory's root key %s was taken as it is now (no --key given)", directory.verified.Root))
 	}
 	catalog.DirectoryID, catalog.DirectoryURL = directory.verified.Body.Registry.ID, directory.fetcher.Base().String()
+	// the directory's own apps: a directory may host its own publisher's apps beside its listing
+	// (appkatalog.net publishes App Katalog and its CEF runtime there, the owner 2026-12-03: it
+	// cannot list a registry of its own ID), so it is that publisher's registry too
+	seen := map[string]bool{} // a publisher's page once: a second registry of one ID is left out, said
+	if own := (&Publisher{ID: catalog.DirectoryID, Name: directory.verified.Body.Registry.Name.In("en"), RegistryURL: catalog.DirectoryURL,
+		Root: directory.verified.Root.String(), Path: "/" + catalog.DirectoryID + "/"}); !Reserved(own.ID) {
+		if home := directory.verified.Body.Registry.Home; strings.HasPrefix(home, "https://") {
+			own.Home = home
+		}
+		c.apps(ctx, directory, own)
+		if len(own.Apps)+len(own.Runtimes) > 0 {
+			seen[own.ID] = true
+			c.level(ctx, own, directory.verified.Body)
+			catalog.Publishers = append(catalog.Publishers, own)
+			catalog.Apps = append(catalog.Apps, own.Apps...)
+			catalog.Runtimes = append(catalog.Runtimes, own.Runtimes...)
+		}
+	}
 	for _, entry := range directory.verified.Body.Directory {
 		if Reserved(entry.ID) {
 			c.warn(fmt.Sprintf("%s: left out, its page would take a name the site keeps", entry.ID))
 			continue
 		}
+		if seen[entry.ID] {
+			c.warn(fmt.Sprintf("%s (%s): left out, the publisher %s has its page already", entry.ID, entry.URL, entry.ID))
+			continue
+		}
+		seen[entry.ID] = true
 		loaded, err := c.verify(ctx, entry.URL, entry.ID, entry.Root)
 		if err != nil {
 			c.warn(fmt.Sprintf("%s (%s): left out: %v", entry.ID, entry.URL, err))

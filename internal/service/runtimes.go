@@ -45,7 +45,7 @@ func LibraryPlace(home string, system bool) string {
 }
 
 // ParseNeeds reads a need as main.GUIRuntime bakes it: "<id>@<range>"
-// or "<id> <range>" ("codemodify.net/cef@>=156.0.28"); "" is none.
+// or "<id> <range>" ("appkatalog.net/cef@>=156.0.28"); "" is none.
 func ParseNeeds(text string) ([]format.Requirement, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {

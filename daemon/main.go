@@ -65,7 +65,7 @@ var Version = "0.1.0"
 var DefaultRegistryURL, DefaultRegistryRoot string
 
 // GUIRuntime is the runtime the edition's desktop UI needs on this
-// platform, "<id>@<range>" ("codemodify.net/cef@>=156.0.28"), baked in by
+// platform, "<id>@<range>" ("appkatalog.net/cef@>=156.0.28"), baked in by
 // scripts/self-release.sh where the GUI is fat and ships without CEF
 // (spec 2.5): the daemon installs it as soon as a registry lists it.
 // Empty: the GUI needs none (thin, or CEF beside it).

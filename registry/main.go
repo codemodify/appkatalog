@@ -108,7 +108,7 @@ type (
 		Directory string `flagName:"directory" flagDefault:"https://appkatalog.net/registry/" flagDescription:"The directory registry"`
 		Key       string `flagName:"key" flagDescription:"The directory's root key, <id>:ed25519:<key> (without: taken at first use, with a warning)"`
 		Downloads string `flagName:"downloads" flagDefault:"https://appkatalog.net/" flagDescription:"Where App Katalog's installers and scripts are"`
-		SelfApp   string `flagName:"self-app" flagDefault:"codemodify.net/appkatalog" flagDescription:"App Katalog's own app: its page points to the installers"`
+		SelfApp   string `flagName:"self-app" flagDefault:"appkatalog.net/appkatalog" flagDescription:"App Katalog's own app: its page points to the installers"`
 		From      string `flagName:"from" flagDescription:"URL prefixes read from local folders, PREFIX=DIR[,PREFIX=DIR]: the web roots before an upload (the pages still show the URLs)"`
 	}
 )

@@ -1,5 +1,5 @@
 // Package selfupdate is appkatalog updating itself (spec 1.1): appkatalog
-// is an app in its own registry (codemodify.net/appkatalog; a branded
+// is an app in its own registry (appkatalog.net/appkatalog; a branded
 // edition's self_app in its brand's registry), installed and updated by
 // the daemon like any app, its programs its commands (appkatalog the
 // main one, appkatalogd, appkatalog-tui, appkatalog-wui, appkatalog-gui:
@@ -22,7 +22,7 @@ import (
 )
 
 // ID is appkatalog's own app ID.
-const ID = "codemodify.net/appkatalog"
+const ID = "appkatalog.net/appkatalog" // published by appkatalog.net (the owner, 2026-12-03; was codemodify.net/appkatalog)
 
 // handedOff is set in the newer copy's environment to its version: it
 // never hands off to that version again (a copy whose own version is not
