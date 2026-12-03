@@ -1,7 +1,7 @@
 # appkatalog's installer for Windows (the owner, 2026-11-25; spec 1.1a;
 # the readme's names):
 #
-#   irm https://codemodify.net/appkatalog/appkatalog.ps1 | iex
+#   irm https://appkatalog.net/appkatalog.ps1 | iex
 #
 # (a brand's, NAME.ps1 from its own downloads site, installs the brand's
 # edition, its registry baked in and locked)
@@ -33,7 +33,7 @@
 
 # ---- written by scripts/self-release.sh for each release ----------------
 $VersionDefault = '0.0.0'
-$BaseDefault = 'https://codemodify.net/appkatalog/'
+$BaseDefault = 'https://appkatalog.net/'
 $RegistryDefault = 'https://appkatalog.net/registry/'
 $RegistryKey = ''
 $Edition = 'appkatalog'

@@ -10,7 +10,8 @@
 #
 # writes OUT/<version>/ (OUT: out/release by default):
 #   downloads/   what the downloads site serves at its root (appkatalog's:
-#                https://codemodify.net/appkatalog/, its publisher's site;
+#                https://appkatalog.net/, the owner 2026-12-03; its app and
+#                registry stay its publisher's, codemodify.net's;
 #                a brand's: --base-url), the owner's
 #                names (2026-11-26): NAME-<os>-<arch>.<ext>, the latest version at
 #                that fixed name (a plain copy: any static host), and its dated
@@ -25,7 +26,7 @@
 #                                      matching OS package
 #                each with FILE.sha256 and FILE.ed25519 (the publisher key's
 #                signature: appkatalog-packager download-verify checks it)
-#   registry/    what BASE/registry/ serves: the publisher's registry with
+#   registry/    what --registry-url serves: the publisher's registry with
 #                the edition's own app (codemodify.net/appkatalog in
 #                codemodify.net's registry, which the suite's apps join; a
 #                brand's self_app in the brand's), its self-update's, at
@@ -58,10 +59,10 @@
 #   --brand DIR         a brand folder (appkatalog-packager brand init/sign-config):
 #                       its edition, its self_app, its locked registry (the
 #                       signed config's first; its root key KEYS' root.pub)
-#   --base-url URL      the downloads site (default https://codemodify.net/appkatalog/;
+#   --base-url URL      the downloads site (default https://appkatalog.net/;
 #                       required with --brand); the scripts pull from it
 #   --registry-url URL  the publisher's registry, the edition's own app in it
-#                       (default BASE/registry/; a brand: its config's)
+#                       (default https://codemodify.net/appkatalog/registry/; a brand: its config's)
 #   --directory-keys DIR  the plain edition's directory registry's keys (its
 #                       root.pub): baked in and added by the scripts
 #   --directory-url URL   its URL (default https://appkatalog.net/registry/)
@@ -145,7 +146,7 @@ if [ -n "$BRAND" ]; then
 	[ -f "$BRAND/brand.json" ] && [ -f "$BRAND/config.signed.json" ] || fail "--brand $BRAND: no brand.json and config.signed.json (appkatalog-packager brand init, sign-config)"
 	[ -n "$BASE_URL" ] || fail "--brand: give --base-url, the brand's downloads site"
 fi
-BASE_URL=${BASE_URL:-https://codemodify.net/appkatalog/}
+BASE_URL=${BASE_URL:-https://appkatalog.net/}
 case $BASE_URL in */) ;; *) BASE_URL=$BASE_URL/ ;; esac
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
@@ -207,7 +208,7 @@ else
 	# discovery index of publishers, hosting nothing (the owner, 2026-11-30)
 	BRAND_ID= APP=codemodify.net/appkatalog EDITION=appkatalog REGISTRY_ID=codemodify.net REGISTRY_ROOT=
 	PUBLISHER_NAME=codemodify REGISTRY_HOME=https://codemodify.net
-	REGISTRY_URL=${REGISTRY_URL:-${BASE_URL}registry/}
+	REGISTRY_URL=${REGISTRY_URL:-https://codemodify.net/appkatalog/registry/} # its publisher's registry (not the downloads')
 	[ -z "$DKEYS" ] || { [ -f "$DKEYS/root.pub" ] || fail "--directory-keys $DKEYS: no root.pub"; }
 fi
 case $REGISTRY_URL in */) ;; *) REGISTRY_URL=$REGISTRY_URL/ ;; esac

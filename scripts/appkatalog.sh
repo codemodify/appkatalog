@@ -2,7 +2,7 @@
 # appkatalog's installer for Linux, FreeBSD and macOS (the owner, 2026-11-25
 # and 2026-11-26; spec 1.1a):
 #
-#   curl -fsSL https://codemodify.net/appkatalog/appkatalog.sh | sh
+#   curl -fsSL https://appkatalog.net/appkatalog.sh | sh
 #
 # (a brand's, NAME.sh from its own downloads site, installs the brand's
 # edition, its registry baked in and locked)
@@ -52,7 +52,7 @@ set -eu
 
 # ---- written by scripts/self-release.sh for each release ----------------
 VERSION_DEFAULT='0.0.0'
-BASE_DEFAULT='https://codemodify.net/appkatalog/'
+BASE_DEFAULT='https://appkatalog.net/'
 REGISTRY_DEFAULT='https://appkatalog.net/registry/'
 REGISTRY_KEY=''
 EDITION='appkatalog'

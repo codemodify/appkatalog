@@ -149,7 +149,7 @@ if ($Method -eq 'package') {
 	$dl = Join-Path $Root 'download\appkatalog-windows-amd64.msi'
 	New-Item -ItemType Directory -Force (Split-Path $dl) | Out-Null
 	Copy-Item -LiteralPath (Join-Path $Root 'site\appkatalog-windows-amd64.msi') -Destination $dl
-	Set-Content -LiteralPath $dl -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3`r`nHostUrl=https://codemodify.net/appkatalog/appkatalog-windows-amd64.msi"
+	Set-Content -LiteralPath $dl -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3`r`nHostUrl=https://appkatalog.net/appkatalog-windows-amd64.msi"
 	Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 	function UiTexts([string]$label) {
 		$root = [System.Windows.Automation.AutomationElement]::RootElement

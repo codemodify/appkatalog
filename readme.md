@@ -43,27 +43,27 @@
 - publish `https://example.com/appkatalog/` with registry info you get from `App Katalog Packager`
 - tell `appkatalog.net` about your registry: name it in your domain's proof file (`appkatalog-packager registry proof site/ --proof appkatalog.json`, published at `https://example.com/.well-known/appkatalog.json`), then `appkatalog-packager registry submit https://example.com/appkatalog/` (listed automatically once your keys and domain check out)
 - users install `App Katalog` using install package
-	- download `https://codemodify.net/appkatalog/appkatalog-windows-arm64.msi`
-	- download `https://codemodify.net/appkatalog/appkatalog-windows-amd64.msi`
+	- download `https://appkatalog.net/appkatalog-windows-arm64.msi`
+	- download `https://appkatalog.net/appkatalog-windows-amd64.msi`
 
-	- download `https://codemodify.net/appkatalog/appkatalog-macos-arm64.pkg`
-	- download `https://codemodify.net/appkatalog/appkatalog-macos-amd64.pkg`
+	- download `https://appkatalog.net/appkatalog-macos-arm64.pkg`
+	- download `https://appkatalog.net/appkatalog-macos-amd64.pkg`
 
-	- download `https://codemodify.net/appkatalog/appkatalog-linux-arm64.pkg.tar.zst` - arch
-	- download `https://codemodify.net/appkatalog/appkatalog-linux-amd64.pkg.tar.zst`
+	- download `https://appkatalog.net/appkatalog-linux-arm64.pkg.tar.zst` - arch
+	- download `https://appkatalog.net/appkatalog-linux-amd64.pkg.tar.zst`
 
-	- download `https://codemodify.net/appkatalog/appkatalog-linux-arm64.deb` - debian/ubuntu
-	- download `https://codemodify.net/appkatalog/appkatalog-linux-amd64.deb`
+	- download `https://appkatalog.net/appkatalog-linux-arm64.deb` - debian/ubuntu
+	- download `https://appkatalog.net/appkatalog-linux-amd64.deb`
 
-	- download `https://codemodify.net/appkatalog/appkatalog-linux-arm64.rpm` - fedora
-	- download `https://codemodify.net/appkatalog/appkatalog-linux-amd64.rpm`
+	- download `https://appkatalog.net/appkatalog-linux-arm64.rpm` - fedora
+	- download `https://appkatalog.net/appkatalog-linux-amd64.rpm`
 
-	- download `https://codemodify.net/appkatalog/appkatalog-freebsd-arm64.pkg`
-	- download `https://codemodify.net/appkatalog/appkatalog-freebsd-amd64.pkg`
+	- download `https://appkatalog.net/appkatalog-freebsd-arm64.pkg`
+	- download `https://appkatalog.net/appkatalog-freebsd-amd64.pkg`
 
 - OR users install `App Katalog` using script
-	- `curl -fsSL https://codemodify.net/appkatalog/appkatalog.sh | sh` - Linux, BSDs, macOS
-	- `irm https://codemodify.net/appkatalog/appkatalog.ps1 | iex` - Windows
+	- `curl -fsSL https://appkatalog.net/appkatalog.sh | sh` - Linux, BSDs, macOS
+	- `irm https://appkatalog.net/appkatalog.ps1 | iex` - Windows
 
 - users run `App Katalog`, search for your app and install it (it searches every registry `appkatalog.net`'s directory lists, merged; your files stay on your site)
 
