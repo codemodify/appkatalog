@@ -59,15 +59,58 @@ type Forge struct {
 	// Pages is the forge's pages domain, whose subdomain <account>.<Pages>
 	// is that account's ("github.io"): the same controller (spec 3.2a).
 	Pages string
+	// RepoRaw is the proof file's URL for a further place naming a
+	// repository of an account (<host>/<account>/<repo>): its file
+	// wellknown/appkatalog.json at the default branch; "{account}" and
+	// "{repo}" are the paths. "" where the forge has none (GitLab: an
+	// account's group path has no fixed depth, so a repository is not
+	// told from a subgroup).
+	RepoRaw string
 }
 
 // Forges are the known forges (spec 3.1; a brand may add its own, M5).
 // An account's proof file is appkatalog.json in its repository wellknown,
-// at the default branch.
+// at the default branch; a further place may also name a repository of an
+// account, whose file wellknown/appkatalog.json is the proof (the owner,
+// 2026-12-03: appkatalog.net's in github.com/codemodify/appkatalog).
 var Forges = []Forge{
-	{Host: "github.com", Depth: 1, Raw: "https://raw.githubusercontent.com/{account}/wellknown/HEAD/appkatalog.json", Pages: "github.io"},
+	{Host: "github.com", Depth: 1, Raw: "https://raw.githubusercontent.com/{account}/wellknown/HEAD/appkatalog.json", Pages: "github.io",
+		RepoRaw: "https://raw.githubusercontent.com/{account}/{repo}/HEAD/wellknown/appkatalog.json"},
 	{Host: "gitlab.com", Depth: 0, Raw: "https://gitlab.com/{account}/wellknown/-/raw/HEAD/appkatalog.json", Pages: "gitlab.io"},
-	{Host: "codeberg.org", Depth: 1, Raw: "https://codeberg.org/{account}/wellknown/raw/branch/HEAD/appkatalog.json", Pages: "codeberg.page"},
+	{Host: "codeberg.org", Depth: 1, Raw: "https://codeberg.org/{account}/wellknown/raw/branch/HEAD/appkatalog.json", Pages: "codeberg.page",
+		RepoRaw: "https://codeberg.org/{account}/{repo}/raw/branch/HEAD/wellknown/appkatalog.json"},
+}
+
+// repoPlace splits a further place naming a forge repository
+// (<host>/<account>/<repo>, the forge having RepoRaw): its account's
+// publisher ID and the repository; ok false for any other place.
+func repoPlace(place string) (account, repo string, forge Forge, ok bool) {
+	host, path, hasPath := strings.Cut(place, "/")
+	if !hasPath {
+		return "", "", Forge{}, false
+	}
+	forge, isForge := forgeOf(host)
+	elements := strings.Split(path, "/")
+	if !isForge || forge.RepoRaw == "" || forge.Depth == 0 || len(elements) != forge.Depth+1 {
+		return "", "", Forge{}, false
+	}
+	return host + "/" + strings.Join(elements[:forge.Depth], "/"), elements[forge.Depth], forge, true
+}
+
+// CheckPlaceName checks a further place (spec 3.2a): a domain, a forge
+// account (a publisher ID), or a repository of a forge account
+// (<host>/<account>/<repo>, GitHub and Codeberg).
+func CheckPlaceName(place string) error {
+	if account, repo, _, ok := repoPlace(place); ok {
+		if err := CheckPublisherID(account); err != nil {
+			return err
+		}
+		if !accountRule.MatchString(repo) || strings.HasSuffix(repo, ".") || strings.Contains(repo, "..") {
+			return invalid("place", "%q: %q is not a repository name", place, repo)
+		}
+		return nil
+	}
+	return CheckPublisherID(place)
 }
 
 func forgeOf(host string) (Forge, bool) {
@@ -128,8 +171,16 @@ func CheckPublisherID(id string) error {
 }
 
 // ProofURL is where a publisher's proof file is (spec 3.1), and where a
-// further place serves it (a domain or a forge account, spec 3.2a).
+// further place serves it (a domain, a forge account, or a forge account's
+// repository, spec 3.2a).
 func ProofURL(publisher string) (string, error) {
+	if account, repo, forge, ok := repoPlace(publisher); ok {
+		if err := CheckPlaceName(publisher); err != nil {
+			return "", err
+		}
+		_, path, _ := strings.Cut(account, "/")
+		return strings.NewReplacer("{account}", path, "{repo}", repo).Replace(forge.RepoRaw), nil
+	}
 	if err := CheckPublisherID(publisher); err != nil {
 		return "", err
 	}
@@ -177,6 +228,9 @@ func Level(places int) string {
 // owner's subdomains never count twice (a public suffix list is
 // goframework R419's).
 func Controller(place string) string {
+	if account, _, _, ok := repoPlace(place); ok {
+		return account // a repository counts as its account: one controller (github.com/ana)
+	}
 	host, account, hasPath := strings.Cut(place, "/")
 	if hasPath {
 		top, _, _ := strings.Cut(account, "/")
@@ -241,12 +295,14 @@ func CheckVersion(version string) error {
 }
 
 // ownApps are the apps that are editions of appkatalog itself (spec 1.1:
-// codemodify.net/appkatalog, and a branded edition's self_app, which its
+// appkatalog.net/appkatalog, and a branded edition's self_app, which its
 // programs allow with AllowOwnApp): only they may name commands appk and
 // appkatalog*.
 var (
 	ownLock sync.Mutex
-	ownApps = map[string]bool{"codemodify.net/appkatalog": true}
+	// appkatalog.net/appkatalog since 2026-12-03 (the owner: App Katalog published by appkatalog.net);
+	// codemodify.net/appkatalog, its ID before, still its own (earlier installs' registries)
+	ownApps = map[string]bool{"appkatalog.net/appkatalog": true, "codemodify.net/appkatalog": true}
 )
 
 // AllowOwnApp makes an app an edition of appkatalog itself (a branded

@@ -412,11 +412,11 @@ func TestOwnAppCommands(t *testing.T) {
 		t.Fatal("another app took appkatalog's names")
 	}
 	for _, name := range []string{"appkatalog", "appkatalogd", "appkatalog-gui", "appk"} {
-		if err := checkAppCommand("codemodify.net/appkatalog", name); err != nil {
+		if err := checkAppCommand("appkatalog.net/appkatalog", name); err != nil {
 			t.Fatalf("appkatalog's own %s: %v", name, err)
 		}
 	}
-	if checkAppCommand("codemodify.net/appkatalog", "appkatalog-shim") == nil || checkAppCommand("codemodify.net/appkatalog", "Appkatalog") == nil {
+	if checkAppCommand("appkatalog.net/appkatalog", "appkatalog-shim") == nil || checkAppCommand("appkatalog.net/appkatalog", "Appkatalog") == nil {
 		t.Fatal("the shim's name, or a bad name")
 	}
 	if checkAppCommand("acme.example/apps", "appkatalogd") == nil {
@@ -551,7 +551,8 @@ func TestProofAlso(t *testing.T) {
 		{`"example.com"`, false},               // the publisher itself
 		{`"example.org","example.org"`, false}, // twice
 		{`"github.com"`, false},                // a forge, no account
-		{`"github.com/a/b"`, false},            // not an account
+		{`"github.com/a/b"`, true},             // the account a's repository b (its wellknown/appkatalog.json, 2026-12-03)
+		{`"github.com/a/b/c"`, false},          // no deeper
 		{`"https://example.org/"`, false},      // a URL, not a place
 		{`"Example.org"`, false},               // not lowercase
 		{`"example.org/x"`, false},             // a path on a domain
@@ -575,10 +576,25 @@ func TestProofAlso(t *testing.T) {
 		"github.com/ana":        "https://raw.githubusercontent.com/ana/wellknown/HEAD/appkatalog.json",
 		"gitlab.com/acme/tools": "https://gitlab.com/acme/tools/wellknown/-/raw/HEAD/appkatalog.json",
 		"codeberg.org/ana":      "https://codeberg.org/ana/wellknown/raw/branch/HEAD/appkatalog.json",
+		// a repository of an account (the owner, 2026-12-03): its wellknown/appkatalog.json
+		"github.com/codemodify/appkatalog": "https://raw.githubusercontent.com/codemodify/appkatalog/HEAD/wellknown/appkatalog.json",
+		"codeberg.org/ana/tool":            "https://codeberg.org/ana/tool/raw/branch/HEAD/wellknown/appkatalog.json",
 	} {
 		if got, err := ProofURL(place); err != nil || got != location {
 			t.Errorf("%s: %s, %v", place, got, err)
 		}
+	}
+	// the repository form in a proof file; never a publisher ID; a bad name refused
+	if _, err := ParseProof([]byte(fmt.Sprintf(base, `"github.com/codemodify/appkatalog","github.com/codemodify"`)), "example.com"); err != nil {
+		t.Errorf("a repository and its account as places: %v", err)
+	}
+	for _, bad := range []string{`"github.com/ana/tool/more"`, `"github.com/ana/.."`, `"github.com/ana/to..ol"`} {
+		if _, err := ParseProof([]byte(fmt.Sprintf(base, bad)), "example.com"); err == nil {
+			t.Errorf("%s passed", bad)
+		}
+	}
+	if CheckPublisherID("github.com/ana/tool") == nil {
+		t.Error("a repository taken as a publisher ID")
 	}
 }
 
@@ -596,6 +612,10 @@ func TestController(t *testing.T) {
 		"ana.codeberg.page":     "codeberg.org/ana",
 		"codeberg.org/ana":      "codeberg.org/ana",
 		"example.co.uk":         "co.uk", // counts too few, never too many
+		// a repository counts as its account: codemodify.net's github.com/codemodify and
+		// appkatalog.net's github.com/codemodify/appkatalog are one controller
+		"github.com/codemodify/appkatalog": "github.com/codemodify",
+		"codeberg.org/ana/tool":            "codeberg.org/ana",
 	} {
 		if got := Controller(place); got != controller {
 			t.Errorf("%s: %s, not %s", place, got, controller)

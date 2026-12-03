@@ -1594,7 +1594,7 @@ The same format at every proof location
 | `rotations[]` | rotation statements (3.3), each signed by the old key |
 | `revoked[]` | `{id, public, compromised_since, reason}` |
 | `registries[]` | (optional) the registries the domain owns, `{id, url, root}` (2.4) |
-| `also[]` | (optional) further places serving the same file, each a domain or a forge account (3.2a) |
+| `also[]` | (optional) further places serving the same file, each a domain, a forge account or a forge account's repository (3.2a) |
 
 **Key format (filled in):** `public` is `ed25519:` + the 32 raw bytes in
 unpadded base64url. The key ID is the first 16 hex digits of the SHA-256
@@ -1643,9 +1643,21 @@ places it controls.
   further places in `also[]`, at most 16. Each is a domain (its proof file
   at `https://<domain>/.well-known/appkatalog.json`) or a forge account
   (`github.com/<user>`, `gitlab.com/<group path>`, `codeberg.org/<user>`:
-  `appkatalog.json` in its repository `wellknown`, as 3.1). Refused: an
-  entry that is no domain or forge account (a URL, a path on a domain, a
-  bare forge), the publisher itself, an entry twice.
+  `appkatalog.json` in its repository `wellknown`, as 3.1), or a
+  repository of a forge account (the owner, 2026-12-03:
+  `github.com/<user>/<repo>`, `codeberg.org/<user>/<repo>`: the file
+  `wellknown/appkatalog.json` in that repository at its default branch,
+  `https://raw.githubusercontent.com/<user>/<repo>/HEAD/wellknown/appkatalog.json`,
+  `https://codeberg.org/<user>/<repo>/raw/branch/HEAD/wellknown/appkatalog.json`;
+  not on GitLab, whose group paths have no fixed depth, so a repository is
+  not told from a subgroup). A repository counts as its account's
+  controller (`github.com/codemodify/appkatalog` is `github.com/codemodify`),
+  so one account serving two publishers' files (codemodify.net's in
+  `codemodify/wellknown`, appkatalog.net's in `codemodify/appkatalog`)
+  raises each of them once. Refused: an entry that is no domain, forge
+  account or forge repository (a URL, a path on a domain, a bare forge,
+  deeper paths), the publisher itself, an entry twice. A repository is
+  never a publisher ID.
 
   ```json
   {

@@ -259,7 +259,7 @@ var parents = map[string]bool{"key": true, "registry": true, "store": true, "bra
 type runtimeCEFFlags struct {
 	CEF       string `flagName:"cef" flagRequired:"true" flagDescription:"CEF's Release files (resources beside libcef), fat-native's wrapper and cwv_helper built against them, LICENSE.txt and CREDITS.html"`
 	API       int    `flagName:"api" flagRequired:"true" flagDescription:"the wrapper's API version (cwv_api_version): the link desktop-web/cef/<API>"`
-	App       string `flagName:"app" flagDefault:"codemodify.net/cef" flagDescription:"the runtime's ID"`
+	App       string `flagName:"app" flagDefault:"appkatalog.net/cef" flagDescription:"the runtime's ID"`
 	Publisher string `flagName:"publisher" flagDescription:"the publisher's name (default its ID)"`
 	Platform  string `flagName:"platform" flagDefault:"linux/amd64" flagDescription:"the platform the files are for"`
 	NoStrip   bool   `flagName:"no-strip" flagDescription:"keep the libraries' debug information"`
@@ -280,7 +280,7 @@ func newCLI(out io.Writer) (*cliflags.Command, error) {
 			name+" key new --out publisher.key --publisher example.com --name Example --also github.com/example"),
 		command("proof", "List or take out the further places serving a proof file (each proves the publisher once more: gold, platinum), and print every location to publish it at (FILE [--also PLACE] [--drop PLACE])",
 			keyProofFlags{}, func(flags any) error { return keyProof(out, flags.(keyProofFlags)) },
-			name+" key proof appkatalog.json --also example.org --also codeberg.org/example"),
+			name+" key proof appkatalog.json --also example.org --also codeberg.org/example --also github.com/example/tool"),
 		command("pem", "Print a public key as PEM (SubjectPublicKeyInfo), as openssl reads it: the key an install script pins (--key FILE | --public KEY)",
 			keyPEMFlags{}, func(flags any) error { return keyPEM(out, flags.(keyPEMFlags)) },
 			name+" key pem --key appkatalog.key"),
@@ -720,8 +720,12 @@ func publishAt(proof format.Proof) string {
 		if i > 0 {
 			what = "a further place"
 		}
-		if _, account, forge := strings.Cut(location[0], "/"); forge {
-			what += ", the file appkatalog.json in its repository " + account + "/wellknown, default branch"
+		if _, path, forge := strings.Cut(location[0], "/"); forge {
+			if strings.Count(path, "/") == 1 && strings.Contains(location[1], "/HEAD/wellknown/") || strings.Contains(location[1], "/branch/HEAD/wellknown/") {
+				what += ", the file wellknown/appkatalog.json in its repository " + path + ", default branch"
+			} else {
+				what += ", the file appkatalog.json in its repository " + path + "/wellknown, default branch"
+			}
 		}
 		fmt.Fprintf(&text, "#   %s  (%s: %s)\n", location[1], location[0], what)
 	}

@@ -952,8 +952,8 @@ func ParseProof(data []byte, publisher string) (Proof, error) {
 	listed := map[string]bool{publisher: true}
 	for i, place := range proof.Also {
 		field := fmt.Sprintf("proof.also[%d]", i)
-		if err := CheckPublisherID(place); err != nil {
-			return proof, fmt.Errorf("%s: %w (a place is a domain or a forge account)", field, err)
+		if err := CheckPlaceName(place); err != nil {
+			return proof, fmt.Errorf("%s: %w (a place is a domain, a forge account, or a forge account's repository)", field, err)
 		}
 		if listed[place] {
 			return proof, invalid(field, "%q is listed twice, or is the publisher itself", place)
