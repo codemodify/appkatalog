@@ -243,7 +243,7 @@ def build(out, args):
         shutil.copytree(Path(args.apps_from), pre / "registry", ignore=LOCAL_ONLY)
         listed = json.loads((pre / "registry/apps/codemodify.net/appkatalog.json").read_text())
         if any(v["release"]["version"] == args.ak_version for v in listed.get("versions", [])):
-            gate.pk(packager, "registry", "remove", pre / "registry", f"codemodify.net/appkatalog@{args.ak_version}")
+            gate.pk(packager, "registry", "remove", pre / "registry", f"codemodify.net/appkatalog@{args.ak_version}", "--force")
         report.append(f"ok   the suite's apps from {args.apps_from} (as published); App Katalog {args.ak_version} made again")
     else:
         gate.pk(packager, "registry", "init", pre / "registry", SUITE_SITE, "--url", SUITE_URL, "--name", "codemodify", "--home", f"https://{SUITE_SITE}")
