@@ -1418,6 +1418,54 @@ release build: the owner's real keys, the published goframework v0.0.6.
   --systems mac --methods pkg`, the password on stdin); rebuild and upload
   within 7 days (the index expires); then tag (the owner's call).
 
+### The date versions (the owner, 2026-12-02): every app at 2026.12.02
+Every app's version is its release's date (yyyy.mm.dd), App Katalog's too.
+- **Apps:** each build-all.sh takes `VERSION` (default "dev") and sets it by
+  `-ldflags -X` into every program's version variable (main.Version and the
+  apps' package-level ones), the one place; the Go defaults are "dev"
+  (commits: commander 06e88f0, commander-gui 5c93f93, -tui 35b0ce2, -wui
+  dc3977a, comms-chat-lan e278daf, comms-chat-team e1f4944, comms-mail
+  5feb72b, media-player-image ec2c4d2, -music 0ab362c, -podcast 2a15073,
+  -video 59c5f63 (build-native.py too: -X main.Version, addresses hidden in
+  its ssh and scp messages), office-calculator 6035de6, -documents 1407f0d,
+  -present e11b323, -sheets e7e187f, secretvault 2b6215e). Left as they are,
+  being protocol or API versions rather than the app's: every *api.Version
+  const (commanderapi 1.1.0, podcastapi "0.0.1", ...), chatwire's
+  ProtocolVersion, comms-mail's APIVersion, MCP's ProtocolVersion; and
+  commander-wui's page (web/src/main.ts `Version = "0.0.1"`, in the built
+  app.js): the browser client's own label in its hello to commanderd.
+- **Gate (f497a52):** V1 today's date, V2 yyyy.mm.dd.1; each app built with
+  VERSION; after each install the daemon's, TUI's and GUI's `--version` must
+  name the version installed (v1.txt in the bundle).
+- **Live (live-release, real keys, published v0.0.6):** 13 apps and App
+  Katalog at 2026.12.02 on every platform (media-player-video's darwin
+  daemons built once the Mac answered again), uploaded (the 0.0.1 files
+  deleted, only /appkatalog/ and appkatalog.net /registry/). The proof is byte
+  for byte the key folder's at codemodify.net and in github.com/codemodify/wellknown
+  (the publisher shows gold). The final site's check:
+
+  | system | method | ok | FAIL | notrun | --version ok |
+  |---|---|---|---|---|---|
+  | desk | package | 275 | 0 | 0 | 39 |
+  | desk | script | 274 | 0 | 0 | 39 |
+  | arch | package | 239 | 0 | 1 | 39 |
+  | arch | script | 238 | 0 | 1 | 39 |
+  | w11 | package | 259 | 0 | 0 | 39 |
+  | w11 | script | 257 | 0 | 0 | 39 |
+  | mac | payload | 175 | 0 | 16 | 39 |
+  | mac | pkg (the owner, sudo) | 180 | 0 | 14 | 39 |
+
+  fbsd: not run. Three times, the gate's online preparation (`pkg fetch mpv`)
+  timed out at 30 min because FreeBSD's pkg mirror crawls from the VM (about 60 KB/s;
+  the mirror answers the host at once). Its 63 FreeBSD binaries were run
+  in fbsd by hand instead: all print 2026.12.02. Rerun fbsd when the mirror
+  is fast again. Linux: 63 binaries' --version on the host, all 2026.12.02. On the way: appkatalog.net's HTTPS failed for about 4
+  minutes (a TLS handshake EOF from an address other than codemodify.net's;
+  the owner's side), and the run in that window had downloads time out
+  (desk/arch package, a w11 stall); FreeBSD's pkg mirror is very slow from
+  the fbsd VM, so the gate's online `pkg fetch mpv` preparation timed out
+  (30 min) twice.
+
 ## The shared CEF (the owner, 2026-11-30: CEF an independent package through App Katalog)
 Design: docs/spec.md 2.5 (runtimes and dependencies) and 1.1b (App
 Katalog's own GUI, the bootstrap); framework: goframework R422
