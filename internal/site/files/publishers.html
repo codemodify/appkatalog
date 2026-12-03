@@ -1,0 +1,28 @@
+{{/* The publishers' list: its own template and stylesheet
+     (store/publishers.css), so its layout and browsing can be swapped
+     without touching the other pages (the owner, 2026-12-03). Used by
+     /publishers/ and the home page's Publishers block. */}}
+{{define "publisherlist"}}<ol class="publishers">
+{{range $i, $p := .}}<li class="publisher">
+<details>
+<summary><span class="num">{{num $i}}</span><span class="what"><span class="name">{{$p.Name}}</span><span class="by">{{$p.ID}} · {{plural (len $p.Apps) "app" "apps"}} · {{template "level" $p}}</span></span><span class="oc" aria-hidden="true"></span></summary>
+<div class="panel">
+<p class="label">Its registry, to add in App Katalog</p>
+<div class="box"><code id="reg-{{$p.ID}}">{{$p.RegistryURL}}</code>{{template "copy" (print "reg-" $p.ID)}}</div>
+<p class="muted">{{template "levelWords" $p}}</p>
+<p><a class="go" href="{{$p.Path}}">{{$p.Name}}: its apps and how to add it →</a></p>
+</div>
+</details>
+</li>
+{{else}}<li class="empty">No publisher is listed yet.</li>
+{{end}}</ol>{{end}}
+
+{{define "publishers"}}{{template "head" .}}
+<h1>{{.Title}}</h1>
+<p class="subtitle">{{.Subtitle}}</p>
+{{template "publisherlist" .Catalog.Publishers}}
+<section class="note">
+<h2>Publish here</h2>
+<p>A publisher hosts its own registry and proves its domain; appkatalog.net lists it once the domain's proof file names the registry and its root key. <code>appkatalog-packager registry submit https://example.com/appkatalog/</code></p>
+</section>
+{{template "foot" .}}{{end}}

@@ -1,0 +1,6 @@
+{{define "apps"}}{{template "head" .}}
+<h1>{{.Title}}</h1>
+<p class="subtitle">{{.Subtitle}}</p>
+{{template "tabs" .Tabs}}
+{{template "applist" .Apps}}
+{{template "foot" .}}{{end}}

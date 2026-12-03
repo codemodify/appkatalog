@@ -1,0 +1,31 @@
+{{define "publisher"}}{{template "head" .}}{{with .Publisher}}
+<h1>{{.Name}}</h1>
+<p class="subtitle">{{.ID}} · {{plural (len .Apps) "app" "apps"}} · {{template "level" .}}{{if .Home}} · <a href="{{.Home}}" rel="nofollow noopener">{{.Home}}</a>{{end}}</p>
+
+<section class="add" id="add">
+<h2>Add {{.Name}} to App Katalog</h2>
+<p class="label">Its registry</p>
+<div class="box big"><code id="reg">{{.RegistryURL}}</code>{{template "copy" "reg"}}</div>
+<p>In App Katalog: <b>Settings → Registries</b>, paste it, then <b>Add registry</b>. Its apps then appear in App Katalog's list.</p>
+<p class="label">Its root key (optional: paste it in the key field to check the registry is {{.Name}}'s from the start)</p>
+<div class="box"><code id="root">{{.Root}}</code>{{template "copy" "root"}}</div>
+<p class="label">Or in a terminal</p>
+<div class="box"><code id="cli">appkatalog registry add {{.RegistryURL}} --key {{.Root}}</code>{{template "copy" "cli"}}</div>
+</section>
+{{end}}
+<section>
+<h2>Apps</h2>
+{{template "tabs" .Tabs}}
+{{template "applist" .Apps}}
+</section>
+{{with .Publisher}}
+<section class="proof">
+<h2>Who it is</h2>
+<p>{{template "levelWords" .}}. App Katalog checks the same when it installs; levels never block an install.</p>
+<ul class="places">
+{{range .Places}}<li><a href="{{.URL}}" rel="nofollow noopener">{{.Name}}</a>: {{if eq .State "proven"}}proven{{else if eq .State "same owner"}}proven, the same owner as {{.SameAs}} (counted once){{else}}does not count: {{.Problem}}{{end}}</li>
+{{end}}</ul>
+<p class="muted">Listed by {{$.Catalog.DirectoryID}}{{if .Checked}}, checked {{.Checked}}{{end}}.</p>
+</section>
+{{end}}
+{{template "foot" .}}{{end}}

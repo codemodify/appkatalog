@@ -1,0 +1,40 @@
+{{define "home"}}{{template "head" .}}
+<h1>App Katalog</h1>
+<p class="subtitle">Find and install apps from the publishers who make them: each publisher keeps its own signed registry, and App Katalog on your machine checks every app before it installs.</p>
+
+<section class="block" id="install">
+<h2>Install App Katalog</h2>
+<p class="label">Linux, the BSDs, macOS</p>
+<div class="box"><code id="one-sh">curl -fsSL {{download .Catalog.Downloads "appkatalog.sh"}} | sh</code>{{template "copy" "one-sh"}}</div>
+<p class="label">Windows (PowerShell)</p>
+<div class="box"><code id="one-ps">irm {{download .Catalog.Downloads "appkatalog.ps1"}} | iex</code>{{template "copy" "one-ps"}}</div>
+<details class="installers">
+<summary>Installers <span class="oc" aria-hidden="true"></span></summary>
+<table>
+<thead><tr><th>System</th><th>Kind</th><th>Processor</th><th>File</th></tr></thead>
+<tbody>
+{{range .Installers}}<tr><td>{{.System}}</td><td>{{.Kind}}</td><td>{{.Arch}}</td><td><a href="{{download $.Catalog.Downloads .File}}">{{.File}}</a> <a class="muted" href="{{download $.Catalog.Downloads .File}}.sha256">sha256</a></td></tr>
+{{end}}</tbody>
+</table>
+</details>
+</section>
+
+<section class="block">
+<h2>Publishers</h2>
+{{template "publisherlist" (firstPublishers 5 .Catalog.Publishers)}}
+<p class="all"><a href="/publishers/">All publishers ({{len .Catalog.Publishers}}) →</a></p>
+</section>
+
+<section class="block">
+<h2>Recent apps</h2>
+{{template "applist" (first 5 .Recent)}}
+<p class="all"><a href="/apps/">All apps ({{len .Catalog.Apps}}) →</a></p>
+</section>
+
+<section class="block">
+<h2>Categories</h2>
+<ul class="categories">
+{{range .Tabs}}{{if ne .Slug "all"}}<li><a href="/apps/#{{.Slug}}">{{.Name}}</a> <span class="count">{{.Count}}</span></li>
+{{end}}{{end}}</ul>
+</section>
+{{template "foot" .}}{{end}}

@@ -1,0 +1,134 @@
+/* appkatalog.net: the store's pages. Light and dark from the system; no
+   outside file. The publishers' list has its own sheet, publishers.css. */
+:root {
+	--bg: #fbfbf9;
+	--fg: #1c1c1a;
+	--muted: #6b6b66;
+	--line: #e3e2dc;
+	--panel: #f2f1ec;
+	--accent: #1f5fbf;
+	--green: #2f7d32;
+	--gold: #9a6b00;
+	--platinum: #5a6670;
+	--mono: ui-monospace, "SFMono-Regular", "DejaVu Sans Mono", Menlo, Consolas, monospace;
+	color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+	:root {
+		--bg: #161615;
+		--fg: #e9e8e3;
+		--muted: #9b9a93;
+		--line: #2e2e2b;
+		--panel: #20201e;
+		--accent: #79a8f0;
+		--green: #7cc47f;
+		--gold: #e0b54a;
+		--platinum: #b4c0ca;
+	}
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+	margin: 0 auto;
+	max-width: 52rem;
+	padding: 0 16px 3rem;
+	background: var(--bg);
+	color: var(--fg);
+	font: 16px/1.55 system-ui, -apple-system, "Segoe UI", "Noto Sans", "DejaVu Sans", sans-serif;
+	overflow-wrap: anywhere;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover, a:focus-visible { text-decoration: underline; }
+h1 { font-size: 2rem; line-height: 1.2; margin: 2rem 0 .25rem; letter-spacing: -.01em; }
+h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; }
+p { margin: .5rem 0; }
+code { font-family: var(--mono); font-size: .9em; }
+.muted, .count { color: var(--muted); }
+.subtitle { color: var(--muted); font-size: 1.05rem; margin-bottom: 1.25rem; }
+.label { color: var(--muted); font-size: .85rem; margin: 1rem 0 .25rem; }
+
+.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 1.5rem; padding: 1rem 0; border-bottom: 1px solid var(--line); }
+.brand { color: var(--fg); font-weight: 700; }
+.sections { display: flex; gap: 1.25rem; }
+.sections a { color: var(--muted); }
+.sections a[aria-current] { color: var(--fg); font-weight: 600; }
+
+.foot { margin-top: 4rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: .9rem; }
+.foot nav { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
+
+/* a copyable line */
+.box { display: flex; align-items: center; gap: .5rem; border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: .5rem .5rem .5rem .75rem; }
+.box code { flex: 1; min-width: 0; user-select: all; word-break: break-all; }
+.box.big code { font-size: 1rem; }
+.box + .box { margin-top: .5rem; }
+button { font: inherit; color: inherit; }
+.copy { flex: none; border: 1px solid var(--line); background: var(--bg); border-radius: 4px; padding: .15rem .6rem; cursor: pointer; font-size: .85rem; }
+.copy:hover { border-color: var(--accent); }
+
+/* the category tabs: All and each category, filtering the list in place */
+.tabs { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin: 0 0 .5rem; border-bottom: 1px solid var(--line); }
+.tabs button { border: 0; background: none; padding: .4rem 0; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabs button[aria-pressed="true"] { color: var(--fg); border-bottom-color: var(--fg); }
+.tabs .count { font-size: .8em; }
+
+/* the numbered list; each item opens a panel in place */
+.items { list-style: none; margin: 0; padding: 0; }
+.item { border-bottom: 1px solid var(--line); }
+.item[hidden] { display: none; }
+.items summary, .installers summary { display: flex; align-items: baseline; gap: 1rem; padding: .8rem 0; cursor: pointer; list-style: none; }
+.items summary::-webkit-details-marker, .installers summary::-webkit-details-marker { display: none; }
+.num { font-family: var(--mono); color: var(--muted); font-size: .85rem; flex: none; }
+.num::before, .num::after { content: "_"; }
+.what { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.name { font-weight: 600; }
+.by { color: var(--muted); font-size: .9rem; }
+.oc { flex: none; color: var(--accent); font-size: .85rem; }
+.oc::after { content: "Open"; }
+details[open] > summary .oc::after { content: "Close"; }
+.panel { padding: 0 0 1rem 3.25rem; }
+.panel .icon { float: right; margin: 0 0 .5rem 1rem; border-radius: 12px; }
+.panel::after { content: ""; display: block; clear: both; }
+.go { font-weight: 500; }
+.all { margin-top: .75rem; }
+.empty { color: var(--muted); padding: .8rem 0; }
+
+.block { margin-top: 2.5rem; }
+.categories { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
+.installers { margin-top: 1rem; }
+.installers summary { padding: .5rem 0; font-weight: 600; }
+table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+th, td { text-align: left; padding: .35rem .75rem .35rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 500; }
+
+/* the proof levels */
+.level { font-size: .8rem; font-weight: 600; padding: 0 .4rem; border-radius: 3px; border: 1px solid currentColor; white-space: nowrap; }
+.level-green { color: var(--green); }
+.level-gold { color: var(--gold); }
+.level-platinum { color: var(--platinum); }
+.level-none { color: var(--muted); font-weight: 400; }
+
+/* a publisher's and an app's page */
+.add { margin-top: 1.5rem; padding: 1rem 1.25rem; border: 1px solid var(--line); border-radius: 8px; }
+.add h2 { margin-top: .25rem; }
+.places { padding-left: 1.25rem; }
+.crumbs { margin-top: 1.5rem; color: var(--muted); font-size: .9rem; }
+.apphead { display: flex; gap: 1.25rem; align-items: center; }
+.apphead h1 { margin-top: .5rem; }
+.apphead .icon { flex: none; border-radius: 18px; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: .3rem 1.25rem; margin: 1.5rem 0; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; }
+.description { max-width: 40rem; }
+.description img { max-width: 100%; }
+.shots figure { margin: 0 0 1.5rem; }
+.shots img { max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+.shots figcaption { color: var(--muted); font-size: .9rem; }
+
+@media (max-width: 34rem) {
+	h1 { font-size: 1.6rem; }
+	.panel { padding-left: 0; }
+	.apphead .icon { width: 64px; height: 64px; }
+	.facts { grid-template-columns: 1fr; gap: 0; }
+	.facts dd { margin-bottom: .5rem; }
+	.platforms, .libraries { font-size: .85rem; }
+}

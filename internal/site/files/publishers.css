@@ -1,0 +1,12 @@
+/* The publishers' list (/publishers/ and the home page's block): kept
+   apart from site.css so its layout and browsing can be swapped alone
+   (the owner, 2026-12-03). A numbered list; each publisher opens a panel
+   in place with its registry URL. */
+.publishers { list-style: none; margin: 0; padding: 0; }
+.publisher { border-bottom: 1px solid var(--line); }
+.publishers summary { display: flex; align-items: baseline; gap: 1rem; padding: .8rem 0; cursor: pointer; list-style: none; }
+.publishers summary::-webkit-details-marker { display: none; }
+.publishers .panel { padding: 0 0 1rem 3.25rem; }
+@media (max-width: 34rem) {
+	.publishers .panel { padding-left: 0; }
+}

@@ -10,6 +10,7 @@
 //
 //	appkatalog-registry --config store.json          # serve
 //	appkatalog-registry curator-token --name NAME     # a new curator token, and the line for curators
+//	appkatalog-registry site OUT --key ROOT            # appkatalog.net's static pages from the directory (internal/site)
 //
 // The registry folder is made first with appkatalog-packager registry init
 // (its URL the service's /registry/) and registry keyring (the root key
@@ -29,9 +30,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/codemodify/appkatalog/internal/sign"
+	"github.com/codemodify/appkatalog/internal/site"
 	"github.com/codemodify/appkatalog/internal/store"
 	app "goframework.io/app-as-service"
 	"goframework.io/cliflags"
@@ -100,6 +103,14 @@ type (
 	tokenFlags struct {
 		Name string `flagName:"name" flagRequired:"true" flagDescription:"The curator's name"`
 	}
+	siteFlags struct {
+		Out       string `argName:"out" flagRequired:"true" flagDescription:"The folder to write: new, empty, or a site made before (replaced)"`
+		Directory string `flagName:"directory" flagDefault:"https://appkatalog.net/registry/" flagDescription:"The directory registry"`
+		Key       string `flagName:"key" flagDescription:"The directory's root key, <id>:ed25519:<key> (without: taken at first use, with a warning)"`
+		Downloads string `flagName:"downloads" flagDefault:"https://appkatalog.net/" flagDescription:"Where App Katalog's installers and scripts are"`
+		SelfApp   string `flagName:"self-app" flagDefault:"codemodify.net/appkatalog" flagDescription:"App Katalog's own app: its page points to the installers"`
+		From      string `flagName:"from" flagDescription:"URL prefixes read from local folders, PREFIX=DIR[,PREFIX=DIR]: the web roots before an upload (the pages still show the URLs)"`
+	}
 )
 
 func main() {
@@ -118,6 +129,15 @@ func main() {
 				fmt.Printf("token (give it to %s, once): %s\nfor store.json's curators: %q: %q\n", name, text, name, store.TokenDigest(text))
 				return nil
 			}})
+		if err != nil {
+			return root, err
+		}
+		err = root.AddCommand(&cliflags.Command{Name: "site", Description: "Make appkatalog.net's static pages from the directory registry and the registries it lists (each checked as App Katalog does)",
+			Flags: siteFlags{}, Examples: []string{
+				"appkatalog-registry site out/site --key 5f30ab544685222d:ed25519:...",
+				"appkatalog-registry site out/site --from https://appkatalog.net/=site/appkatalog.net,https://codemodify.net/=site/codemodify.net",
+			},
+			Handler: func(i *cliflags.Invocation) error { return makeSite(i.Flags.(siteFlags)) }})
 		return root, err
 	})
 	if err == nil {
@@ -270,6 +290,38 @@ func serve(file string) error {
 			return err
 		},
 	})
+	return nil
+}
+
+// makeSite collects the directory's registries and writes the pages.
+func makeSite(flags siteFlags) error {
+	from := map[string]string{}
+	for _, pair := range strings.Split(flags.From, ",") {
+		if pair = strings.TrimSpace(pair); pair == "" {
+			continue
+		}
+		prefix, folder, ok := strings.Cut(pair, "=")
+		if !ok || !strings.HasPrefix(prefix, "https://") || folder == "" {
+			return fmt.Errorf("--from %q: PREFIX=DIR, the prefix an https:// URL", pair)
+		}
+		if !strings.HasSuffix(prefix, "/") {
+			prefix += "/"
+		}
+		from[prefix] = folder
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	defer cancel()
+	catalog, err := site.Collect(ctx, site.Options{Directory: flags.Directory, Root: flags.Key, Downloads: flags.Downloads, From: from, SelfApp: flags.SelfApp,
+		Log: func(text string) { fmt.Fprintln(os.Stderr, "warning:", text) }})
+	if err != nil {
+		return err
+	}
+	if err := site.Write(flags.Out, catalog); err != nil {
+		return err
+	}
+	pages, _ := site.Pages(catalog)
+	fmt.Printf("%s: %d pages, %d pictures; %d publishers, %d apps; %d warnings\n", flags.Out, len(pages), len(catalog.Pictures), len(catalog.Publishers), len(catalog.Apps), len(catalog.Warnings))
+	fmt.Printf("its top-level paths: %s\n", strings.Join(site.Paths(catalog), " "))
 	return nil
 }
 

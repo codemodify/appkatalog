@@ -1,0 +1,61 @@
+{{define "head"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>{{if eq .Section "home"}}App Katalog{{else}}{{.Title}} · App Katalog{{end}}</title>
+<link rel="stylesheet" href="/store/site.css">
+{{range .Styles}}<link rel="stylesheet" href="{{.}}">
+{{end}}<script src="/store/site.js" defer></script>
+</head>
+<body>
+<header class="top">
+<a class="brand" href="/">App Katalog</a>
+<nav class="sections" aria-label="Sections">
+<a href="/publishers/"{{if eq .Section "publishers"}} aria-current="page"{{end}}>Publishers</a>
+<a href="/apps/"{{if eq .Section "apps"}} aria-current="page"{{end}}>Apps</a>
+<a href="/#install">Install</a>
+</nav>
+</header>
+<main>
+{{end}}
+
+{{define "foot"}}</main>
+<footer class="foot">
+<nav aria-label="More">
+<a href="/">Home</a>
+<a href="/publishers/">Publishers</a>
+<a href="/apps/">Apps</a>
+<a href="/#install">Install App Katalog</a>
+</nav>
+<p class="muted">The directory registry: <code>{{.Catalog.DirectoryURL}}</code></p>
+<p class="muted">Every app here installs from its publisher's own registry, checked by App Katalog on your machine. Made {{.Catalog.Made.Format "2006-01-02 15:04"}} UTC from the signed registries.</p>
+</footer>
+</body>
+</html>
+{{end}}
+
+{{define "copy"}}<button type="button" class="copy" data-copy="{{.}}" hidden>Copy</button>{{end}}
+
+{{define "level"}}{{if .Level}}<span class="level level-{{.Level}}">{{title .Level}}</span>{{else}}<span class="level level-none">Not proven</span>{{end}}{{end}}
+
+{{define "levelWords"}}{{if .Level}}{{title .Level}}: proven in {{plural .Proven "place" "places"}}{{else}}Not proven{{if .ProofProblem}}: {{.ProofProblem}}{{end}}{{end}}{{end}}
+
+{{define "tabs"}}{{if gt (len .) 2}}<nav class="tabs" aria-label="Categories" hidden>{{range .}}<button type="button" data-tab="{{.Slug}}">{{.Name}} <span class="count">{{.Count}}</span></button>{{end}}</nav>{{end}}{{end}}
+
+{{define "applist"}}<ol class="items" data-list>
+{{range $i, $app := .}}<li class="item" data-cat="{{slug $app.Category}}" id="{{$app.Publisher.ID}}/{{$app.Name}}">
+<details>
+<summary><span class="num">{{num $i}}</span><span class="what"><span class="name">{{$app.Title}}</span><span class="by">{{$app.Publisher.Name}} · {{$app.Category}}</span></span><span class="oc" aria-hidden="true"></span></summary>
+<div class="panel">
+{{if $app.Icon}}<img class="icon" src="{{$app.Icon.Path}}" width="64" height="64" alt="">{{end}}
+<p>{{$app.Summary}}</p>
+<p class="muted">Version {{$app.Version}}{{if $app.Published}}, {{$app.Published}}{{end}} · {{platforms $app.Platforms}}{{if $app.Requires}} · needs {{range $j, $need := $app.Requires}}{{if $j}}, {{end}}{{$need.Title}}{{end}}{{end}}{{if $app.Libraries}} · needs system libraries{{end}}</p>
+<p><a class="go" href="{{$app.Path}}">{{$app.Title}}: the details and how to install →</a></p>
+</div>
+</details>
+</li>
+{{end}}</ol>{{end}}
