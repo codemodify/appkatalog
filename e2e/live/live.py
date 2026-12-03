@@ -314,9 +314,10 @@ def build(out, args):
         published = {p: published[p] for p in gate.PLATFORMS if p in published}
     gate.pk(packager, "registry", "build", registry, "--index-key", suite_keys / "index.key")
     gate.pk(packager, "registry", "check", registry, "--root", (suite_keys / "root.pub").read_text().strip())
+    # the apps it lists: each app's manifest <name>.json (the hash-named copies are earlier indexes', kept a while)
     others = sorted(p.relative_to(registry / "apps").as_posix() for p in (registry / "apps").glob("*/*.json")
-                    if not p.relative_to(registry / "apps").as_posix().startswith(SUITE_SITE + "/")
-                    or p.name.split(".")[0] in ("appkatalog", "cef"))
+                    if p.name.count(".") == 1 and (not p.relative_to(registry / "apps").as_posix().startswith(SUITE_SITE + "/")
+                                                   or p.name.split(".")[0] in ("appkatalog", "cef")))
     if others:
         fail(f"codemodify.net's registry lists apps not the suite's: {' '.join(others)}")
     report.append(f"ok   codemodify.net's registry: the suite's apps alone ({len(set(a for l in published.values() for a in l))} apps)")
