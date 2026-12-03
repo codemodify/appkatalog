@@ -1602,9 +1602,19 @@ Regenerate:
 ```sh
 go build -o /tmp/r ./registry && /tmp/r site OUT --key 5f30ab544685222d:ed25519:3xSe5TY8qB8TtKwHQ2f-EjNQs0-RRreECu7cXSY_RTU
 ```
-Waiting on the owner: the look, the publishers' browsing pattern (being
-sent), the categories (Office, Media, Graphics, Internet, Utilities, System
-from the menu categories), going live.
+**Live since 2026-12-03 (the owner: "go live")**: `live.py upload-site
+--site <the site folder> --host www-static --appkatalog-net-root ...
+--codemodify-net-root ...` sends only the store's names (index.html,
+publishers, apps, categories, store, codemodify.net) to appkatalog.net's root;
+no release rebuilt or re-signed. The dry run listed 90 new files and
+index.html, nothing else; the server's sha256 of the 488 other files on both
+roots were the same after; over https the 82 release files on appkatalog.net
+were byte-identical (by sha256 or length and ETag), the pages and every
+install, registry and download link answered 200. The owner's "coming soon"
+index.html was kept in that run's OUT/owner-files/appkatalog.net/. To
+update the pages: regenerate, then upload-site again (it replaces only
+those names). Waiting on the owner: the publishers' browsing pattern (being
+sent), the categories.
 
 ## Next steps
 0. For the next release (the owner, 2026-11-21): system requirements

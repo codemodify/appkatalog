@@ -100,6 +100,16 @@ upload then owns them too; the first upload that replaces the owner's
 index.html keeps its copy in OUT/owner-files/ first. Without it nothing
 changes: index.html stays the owner's.
 
+upload-site --site DIR (the owner, 2026-12-03: "go live"): only the store's
+pages, appkatalog-registry site's folder, to appkatalog.net's root, nothing of
+a release rebuilt or re-signed. Its top-level names (index.html, publishers,
+apps, categories, store, a folder per publisher) are the only rsync filters;
+a name the release owns (registry, appkatalog.sh, appkatalog.ps1,
+appkatalog-*) is refused. The owner's index.html it replaces is kept first in
+OUT/owner-files/; the dry run must list nothing outside those names; every
+other file on both roots is hashed on the server (sha256sum over ssh) before
+and after and must be unchanged; OUT/site-published.json records it.
+
 unpublish: removes from the server exactly the files published.json lists
 (the last upload's), then the folders that are left empty; nothing else.
 
@@ -624,6 +634,100 @@ def upload(out, args):
     say(f"published; published.json records it (unpublish removes exactly its {len(manifest['files'])} files)")
 
 
+SITE_KEEP = re.compile(r"^(registry|appkatalog\.sh.*|appkatalog\.ps1.*|appkatalog-.*)$")
+
+
+def remote(host, command, timeout=1800):
+    """A command in a POSIX shell on the host (or here, without a host)."""
+    full = ssh_command(host) + [command] if host else ["sh", "-c", command]
+    return subprocess.run(full, capture_output=True, text=True, errors="replace", timeout=timeout)
+
+
+def root_hashes(host, root, skip):
+    """Every file under root but those under the top-level names skip: path -> sha256 (on the host)."""
+    done = remote(host, f"cd {shlex.quote(root)} && find . -type f -print0 | xargs -0 -r sha256sum")
+    if done.returncode != 0:
+        fail(f"hashing {root} on the server (exit {done.returncode}): {done.stderr.strip()[-300:]}")
+    hashes = {}
+    for line in done.stdout.splitlines():
+        digest, _, path = line.partition("  ")
+        path = path.removeprefix("./")
+        if path.split("/", 1)[0] not in skip:
+            hashes[path] = digest
+    return hashes
+
+
+def upload_site(out, args):
+    if not args.site:
+        fail("upload-site: give --site, the folder appkatalog-registry site wrote")
+    site = Path(args.site).resolve()
+    if not (site / "store" / "site.txt").is_file():
+        fail(f"{site}: no store/site.txt: not a folder appkatalog-registry site wrote")
+    tops = sorted(p.name for p in site.iterdir())
+    for name in tops:
+        if SITE_KEEP.match(name) or name.startswith("."):
+            fail(f"{site}/{name}: a name the release owns on {AK_SITE}: refused")
+    filters = [f"--include=/{n}" if (site / n).is_file() else f"--include=/{n}/***" for n in tops] + ["--exclude=*"]
+    roots = roots_of(args)
+    host = "" if args.local else args.host
+    root = roots[AK_SITE]
+    dest = f"{host}:{root}" if host else root
+
+    # the owner's index.html, kept before it is replaced
+    kept = out / "owner-files" / AK_SITE / "index.html"
+    if "index.html" in tops and not kept.exists():
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        command = ["rsync", "-t", f"{dest}/index.html", str(kept)]
+        if host:
+            command[1:1] = ["-e", " ".join(ssh_command(host)[:-1])]
+        fetched = subprocess.run(command, capture_output=True, text=True)
+        say(f"{AK_SITE}/index.html: the owner's copy " + (f"kept in {kept}" if fetched.returncode == 0 else "not fetched (none there?)"))
+
+    say("hashing both roots on the server (all but the store's names)")
+    before = {name: root_hashes(host, roots[name], tops if name == AK_SITE else []) for name in ORDER}
+    rsync_base = ["rsync", "-rlt", "--omit-dir-times", "--delete", "--delete-delay", "--delay-updates", "--chmod=D755,F644", "--itemize-changes", *filters]
+    if host:
+        rsync_base[1:1] = ["-e", " ".join(ssh_command(host)[:-1])]
+
+    def send(extra):
+        done = subprocess.run(rsync_base + extra + [f"{site}/", f"{dest}/"], capture_output=True, text=True, errors="replace")
+        if done.returncode != 0:
+            fail(f"rsync to {AK_SITE}'s root (exit {done.returncode}): {done.stderr.strip()[-400:]}")
+        return [line for line in done.stdout.splitlines() if line.strip()]
+
+    lines = send(["--dry-run"])
+    outside = []
+    for line in lines:
+        path = line.split(" ", 1)[1] if " " in line else line
+        if path in ("./", ".") or path.split("/", 1)[0] in tops:
+            continue
+        outside.append(line)
+    sends = [l for l in lines if l[:2] in ("<f", ">f")]
+    deletes = [l for l in lines if l.startswith("*deleting")]
+    say(f"{AK_SITE}: {len(sends)} files to send, {len(deletes)} to delete, all under {' '.join(tops)}")
+    for line in lines:
+        print(f"  {AK_SITE}: {line}")
+    if outside:
+        fail("the dry run lists changes outside the store's names: " + "; ".join(outside[:5]))
+    if args.dry_run:
+        say("--dry-run: nothing changed")
+        return
+    if not ask(f"send the store's pages to {AK_SITE}?", args.yes):
+        say("not sent")
+        return
+    lines = send([])
+    after = {name: root_hashes(host, roots[name], tops if name == AK_SITE else []) for name in ORDER}
+    for name in ORDER:
+        if before[name] != after[name]:
+            changed = sorted(set(before[name].items()) ^ set(after[name].items()))
+            fail(f"{name}: files outside the store's changed: {changed[:5]}")
+    say(f"sent ({len(lines)} changes); every other file on {' and '.join(ORDER)} unchanged ({sum(len(h) for h in after.values())} files, by sha256)")
+    files = [{"path": p.relative_to(site).as_posix(), "size": p.stat().st_size, "sha256": sha256(p)} for p in sorted(site.rglob("*")) if p.is_file()]
+    (out / "site-published.json").write_text(json.dumps({"uploaded": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "host": host or "(local)",
+                                                          "root": root, "paths": tops, "owner_index": str(kept), "files": files}, indent=1) + "\n")
+    say(f"published; {out / 'site-published.json'} records it")
+
+
 def unpublish(out, args):
     path = Path(args.manifest) if args.manifest else out / "published.json"
     if not path.exists():
@@ -843,7 +947,7 @@ def serve_command(out, args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("what", choices=["build", "upload", "unpublish", "check", "serve", "tunnel"])
+    parser.add_argument("what", choices=["build", "upload", "upload-site", "unpublish", "check", "serve", "tunnel"])
     parser.add_argument("system", nargs="?", help=argparse.SUPPRESS)  # tunnel's (gate.py's FTU_SITE_HOOK)
     parser.add_argument("--out", default=os.environ.get("LIVE_OUT", str(REPO / "out" / "live")))
     parser.add_argument("--cef", help="build: the fat GUI's relocatable runtime for linux/amd64 (self-release.sh --cef)")
@@ -866,6 +970,7 @@ def main():
     parser.add_argument("--appkatalog-net-root", help="upload, unpublish: appkatalog.net's web root on the host")
     parser.add_argument("--codemodify-net-root", help="upload, unpublish: codemodify.net's web root on the host")
     parser.add_argument("--local", action="store_true", help="upload, unpublish: the roots are folders on this machine (a test)")
+    parser.add_argument("--site", help="upload-site: the folder appkatalog-registry site wrote")
     parser.add_argument("--dry-run", action="store_true", help="upload, unpublish: list the changes only")
     parser.add_argument("--yes", action="store_true", help="upload, unpublish: do not ask")
     parser.add_argument("--manifest", help="unpublish: the manifest of what is on the server (default out/published.json)")
@@ -882,6 +987,8 @@ def main():
         build(out, args)
     elif args.what == "upload":
         upload(out, args)
+    elif args.what == "upload-site":
+        upload_site(out, args)
     elif args.what == "unpublish":
         unpublish(out, args)
     elif args.what == "check":
