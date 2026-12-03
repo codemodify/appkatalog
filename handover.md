@@ -1498,6 +1498,46 @@ App Katalog's 2026.12.02 removed (--force) and made again).
   b98046e): appkatalog.net becomes a store site of its own generator.
 - comms-chat-lan's no-server message: dropped by the owner (unchanged).
 
+### appkatalog.net publishes App Katalog; the platform, not a publisher (2026-12-03)
+Still 2026.12.02; the 13 suite apps byte for byte (their 151 archives).
+- **Publisher** (933afe3): App Katalog and CEF are appkatalog.net/appkatalog
+  and appkatalog.net/cef 156.0.28, signed by appkatalog.net's publisher key
+  (~/appkatalog-keys/appkatalog.net/publisher.key, the owner's), in
+  **appkatalog.net's registry, which is the directory**
+  (https://appkatalog.net/registry/): a listed registry's ID is its domain
+  and a directory cannot list its own ID, so a second registry of ID
+  appkatalog.net could not be listed (and would clash in clients, keyed by
+  ID). Same root/index/approval keys. codemodify.net's registry
+  (https://codemodify.net/appkatalog/registry/) holds the 13 suite apps
+  alone. appkatalog.net's proof names that registry and lists
+  github.com/codemodify/appkatalog; it is served at
+  https://appkatalog.net/.well-known/appkatalog.json (owned by upload) and
+  committed byte for byte as wellknown/appkatalog.json in this repository
+  (fb689b3); once dev is pushed and is the default branch,
+  https://raw.githubusercontent.com/codemodify/appkatalog/HEAD/wellknown/appkatalog.json
+  makes appkatalog.net gold (green until then).
+- **Repository places** (bf59f17): github.com/<user>/<repo> and
+  codeberg.org/<user>/<repo> as further places (wellknown/appkatalog.json
+  at the default branch), counted as their account; not GitLab. Spec 3.2a.
+- **The platform** (84900be): the built-in registry is marked
+  (Registry.BuiltIn), never removed, turned off or moved, and left out of
+  every UI's registries (CLI `registry list --all` shows it "built in"); App
+  Katalog's own app and runtimes are never rows of any list or count; Self
+  and UpdateSelf (daemon), Settings' About (page, TUI: "App Katalog
+  2026.12.02: up to date", Update to X, "Runtimes: CEF 156.0.28, used by App
+  Katalog"), the CLI's `appkatalog self` and `self update`. Trust hides App
+  Katalog's publisher unless its key needs the person. The store
+  (internal/site) shows no appkatalog.net page (its home keeps Get App
+  Katalog); the old /appkatalog.net/ store pages were removed by hand
+  (upload-site owns only the current names: a store without a page it had
+  leaves that folder; for the store agent).
+- live.py: `--ak-also` (appkatalog.net's further places), `--apps-from`
+  takes codemodify.net/appkatalog and /cef out of the suite's registry,
+  proof_step for both publishers; upload-site's rsync parsing fixed (f371003).
+- **Not updated:** e2e/ftu/gate.py's offline gate staging (stage) still
+  builds the old layout (App Katalog in codemodify.net's registry); the live
+  path is current. To do before the next offline gate.
+
 ## The shared CEF (the owner, 2026-11-30: CEF an independent package through App Katalog)
 Design: docs/spec.md 2.5 (runtimes and dependencies) and 1.1b (App
 Katalog's own GUI, the bootstrap); framework: goframework R422
